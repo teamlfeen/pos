@@ -19,6 +19,7 @@ use App\Support\RichText;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -400,6 +401,27 @@ class TableRequests
     }
 
     /** إشعار من يبيع في الفرع (جرس الويب وتطبيق النادل) */
+    /**
+     * وصول طلب المنيو للمتجر (عند إرساله، أو بعد تأكد دفعه الإلكتروني): بالقبول التلقائي (TAS-3935) يُقبل فورًا ويصل قسم التجهيز
+     * بلا مستخدم («قُبل تلقائيًا» في سجله)، والمجدول يُحجز حتى موعد تحضيره. وما تعذّر قبوله يبقى بانتظار القبول. ثم يُبلَّغ الموظفون.
+     */
+    public function arrive(TableRequest $req, string $title, string $body): ?RestaurantOrder
+    {
+        $order = null;
+        $branch = $req->branch;
+        if ($req->status === 'pending' && $req->service && $branch && MenuOrdering::acceptMode($branch) === 'auto' && ! RestaurantOrders::cashierSends($branch)
+            && ($register = CashRegister::forOrders($branch) ?? CashRegister::query()->where('branch_id', $branch->id)->orderBy('id')->first())) {
+            try {
+                [$order] = $this->accept($req, null, $register);
+            } catch (ValidationException $e) {
+                Log::info('Menu order not auto-accepted', ['request' => $req->id, 'error' => collect($e->errors())->flatten()->first()]);
+            }
+        }
+        $this->notify($req, $order ? __(':t — قُبل تلقائيًا (رقم :n)', ['t' => $title, 'n' => $order->number]) : $title, $body);
+
+        return $order;
+    }
+
     public function announce(TableRequest $req, string $title, string $body): void
     {
         $this->notify($req, $title, $body);

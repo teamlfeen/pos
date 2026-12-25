@@ -24018,5 +24018,16 @@
     "من أيام سابقة": "From previous days",
     "طلبات مدفوعة من أيام سابقة لم تُحرَّك تذاكرها، والغالب أنها سُلّمت. أغلقها «قُدّم» إن كانت سُلّمت، ولا ترفضها إلا إن لم تُسلَّم.": "Paid orders from previous days whose tickets were never moved; most likely they were handed over. Close them as served if they were, and reject them only if they were not.",
     "قُدّمت كلها": "All served",
-    "تصنيفات تبدو أصنافها جاهزة (:list): اختر «لا تُرسل إلى المطبخ» لها إن كانت تُسلَّم كما هي، حتى لا تُنشئ تذكرة تحضير.": "These categories look ready-made (:list): mark them “Do not send to the kitchen” if they are handed over as they are, so they do not create a preparation ticket."
+    "تصنيفات تبدو أصنافها جاهزة (:list): اختر «لا تُرسل إلى المطبخ» لها إن كانت تُسلَّم كما هي، حتى لا تُنشئ تذكرة تحضير.": "These categories look ready-made (:list): mark them “Do not send to the kitchen” if they are handed over as they are, so they do not create a preparation ticket.",
+    "طلبه العميل :name من :channel": "Ordered by customer :name via :channel",
+    "طلبه عميل من :channel": "Ordered by a customer via :channel",
+    "قبله": "Accepted by",
+    "قُبل تلقائيًا": "Accepted automatically",
+    "طلبه العميل، وقبله :name": "Ordered by the customer, accepted by :name",
+    "طلبه العميل، وقُبل تلقائيًا": "Ordered by the customer, accepted automatically",
+    "قبول الطلبات": "Accepting orders",
+    "يدويًا من صفحة الطلبات": "Manually from the Orders page",
+    "تلقائيًا فور وصول الطلب": "Automatically as soon as the order arrives",
+    "تلقائيًا: يصل الطلب إلى المطبخ مباشرة (المدفوع إلكترونيًا بعد تأكد الدفع، والمجدول قبل موعده بمدة التحضير). يدويًا: ينتظر في «بانتظار القبول» بصفحة الطلبات حتى يقبله موظف. ويشمل الاستلام والتوصيل والطلب المحلي من رابط المنيو، أما طلب رمز الطاولة فيتبع إعداد «رمز الطاولة».": "Automatically: the order goes straight to the kitchen (online-paid orders once the payment is confirmed, scheduled orders ahead of their time by the preparation time). Manually: it waits under “Awaiting acceptance” on the Orders page until a staff member accepts it. This covers pickup, delivery and dine-in orders from the menu link; table QR orders follow the “Table QR” setting.",
+    ":t — قُبل تلقائيًا (رقم :n)": ":t — accepted automatically (No. :n)"
 }

@@ -20,7 +20,7 @@ class OrderTimeline
     {
         $order->loadMissing('user:id,name', 'invoice', 'tickets.user:id,name');
         $events = OrderEvent::with('user:id,name')->where('restaurant_order_id', $order->id)->get();
-        $rows = collect([self::row($order->created_at, $order->user ? __('أُنشئ الطلب') : __('وصل الطلب من المنيو'), $order->user?->name)]);
+        $rows = self::origin($order);
         $kitchenLogged = $events->contains(fn ($e) => str_starts_with($e->event, 'kitchen_'));
         foreach ($order->tickets->sortBy('id') as $t) {
             /** @var KitchenTicket $t */
@@ -43,6 +43,28 @@ class OrderTimeline
         }
 
         return self::sorted($rows);
+    }
+
+    /**
+     * بداية الطلب (TAS-3935): طلب المنيو أو المتجر يبدأ بطلب العميل نفسه («طلبه العميل منى من المنيو»، ومدفوع إن دفع)،
+     * ثم «قبله» الموظف أو «قُبل تلقائيًا». ومن قبِله لا يُعرض منشئًا. وطلب نقطة البيع «أُنشئ الطلب» باسم من أدخله.
+     */
+    private static function origin(RestaurantOrder $order): Collection
+    {
+        $req = $order->menuRequest()->first();
+        $online = ! $req && $order->online_order_id ? OnlineOrder::find($order->online_order_id) : null;
+        if (! $req && ! $online) {
+            return collect([self::row($order->created_at, $order->user ? __('أُنشئ الطلب') : __('وصل الطلب من المنيو'), $order->user?->name)]);
+        }
+        $name = $req ? ($req->contact['name'] ?? null) ?: \App\Models\Party::whereKey($req->party_id)->value('name') : $online->customer_name;
+        $channel = $req ? __('المنيو') : __('المتجر الإلكتروني');
+        $title = $name ? __('طلبه العميل :name من :channel', ['name' => $name, 'channel' => $channel]) : __('طلبه عميل من :channel', ['channel' => $channel]);
+        $rows = collect([self::row($req?->created_at ?? $online->created_at, $title, null, $req?->paid_at || $online?->online_payment_id ? __('مدفوع إلكترونيًا') : null)]);
+        $at = $req?->handled_at ?? $online?->accepted_at ?? $order->created_at;
+        $by = $req ? ($req->handled_by ? \App\Models\User::whereKey($req->handled_by)->value('name') : null) : $order->user?->name;
+        $rows->push(self::row($at, $by ? __('قبله') : __('قُبل تلقائيًا'), $by));
+
+        return $rows;
     }
 
     /** @return list<array{at: string, title: string, by: ?string, note: ?string}> */

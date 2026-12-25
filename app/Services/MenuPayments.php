@@ -305,7 +305,7 @@ class MenuPayments
         $c = (array) $req->contact;
         $title = __('طلب :m مدفوع من المنيو: :name', ['m' => MenuOrdering::requestLabel($req), 'name' => $c['name'] ?? '']);
         $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($req->items ?? [], 0, 4))).(count($req->items ?? []) > 4 ? '…' : '');
-        DB::afterCommit(fn () => app(TableRequests::class)->announce($req, $title, $what));
+        DB::afterCommit(fn () => app(TableRequests::class)->arrive($req->fresh(), $title, $what));
 
         return true;
     }

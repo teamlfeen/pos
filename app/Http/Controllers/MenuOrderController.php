@@ -60,7 +60,7 @@ class MenuOrderController extends Controller
         return view('menu-orders.index', [
             'tab' => $tab, 'service' => $service, 'counts' => $counts, 'branches' => $branches,
             'requests' => $tab === 'pending' ? $pending->orderBy('id')->limit(100)->get() : collect(),
-            'orders' => $tab === 'pending' ? null : (clone $base)->with('diningTable:id,name', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest')
+            'orders' => $tab === 'pending' ? null : (clone $base)->with('diningTable:id,name', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest', 'menuRequest')
                 ->with(['invoice' => fn ($w) => $w->select('id', 'public_id', 'number', 'kind', 'status', 'total')->withSum('creditNotes as returned_total', 'total')])
                 ->withExists(['events as kitchen_rejected' => fn ($w) => $w->whereIn('event', ['rejected', 'cancelled'])])
                 ->when(in_array($tab, ['paid', 'returned'], true), fn ($w) => $w->returned($tab === 'returned'), fn ($w) => $w->where('status', $tab))->when($tab !== 'open', fn ($w) => $w->where('closed_at', '>=', now()->subDays(30))->latest('closed_at'), fn ($w) => $w->oldest())

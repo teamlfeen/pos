@@ -187,6 +187,17 @@
                             </fieldset>
                         @endforeach
                     </div>
+                    {{-- قبول الطلبات (TAS-3935): تلقائي يصل قسم التجهيز مباشرة، أو يدوي من صفحة الطلبات (ورمز الطاولة له إعداده table_qr) --}}
+                    @php $am = old('ordering.accept', \App\Services\MenuOrdering::acceptMode($branch)); @endphp
+                    <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700"><fieldset data-accept-mode>
+                        <legend class="font-semibold">{{ __('قبول الطلبات') }}</legend>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                            @foreach (\App\Services\MenuOrdering::ACCEPT_MODES as $k => $t)
+                                <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="ordering[accept]" value="{{ $k }}" class="size-4" @checked($am === $k)>{{ __($t) }}</label>
+                            @endforeach
+                        </div>
+                        <p class="mt-2 text-xs text-slate-500">{{ __('تلقائيًا: يصل الطلب إلى المطبخ مباشرة (المدفوع إلكترونيًا بعد تأكد الدفع، والمجدول قبل موعده بمدة التحضير). يدويًا: ينتظر في «بانتظار القبول» بصفحة الطلبات حتى يقبله موظف. ويشمل الاستلام والتوصيل والطلب المحلي من رابط المنيو، أما طلب رمز الطاولة فيتبع إعداد «رمز الطاولة».') }}</p>
+                    </fieldset></div>
                     {{-- من يطلب (TAS-3157): عميل سريع، أو دخول بالجوال تُحفظ به طلباته ونقاطه، أو يختار العميل --}}
                     @php $cm = old('ordering.customer', \App\Services\MenuOrdering::customerMode($branch, false)); $smsOn = \App\Services\StoreCustomers::enabled(); @endphp
                     <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700"><fieldset data-customer-mode>

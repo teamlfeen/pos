@@ -66,7 +66,7 @@
                 @forelse ($orders as $o)
                     @php $b = $branches->firstWhere('id', $o->branch_id); $contact = $o->contact(); @endphp
                     <tr data-menu-order="{{ $o->public_id }}">
-                        <td class="whitespace-nowrap"><span class="font-semibold tabular-nums">#{{ $o->number }}</span>@if ($o->user) <span class="badge" title="{{ __('أدخله :name', ['name' => $o->user->name]) }}">{{ $o->user->name }}</span>@endif
+                        <td class="whitespace-nowrap"><span class="font-semibold tabular-nums">#{{ $o->number }}</span>@if ($o->menuRequest || $o->online_order_id){{-- طلبه العميل من القناة، ومن قبِله ليس منشئه (TAS-3935) --}} <span class="badge" title="{{ $o->user ? __('طلبه العميل، وقبله :name', ['name' => $o->user->name]) : __('طلبه العميل، وقُبل تلقائيًا') }}">{{ $o->menuRequest ? __('المنيو') : __('المتجر الإلكتروني') }}</span>@elseif ($o->user) <span class="badge" title="{{ __('أدخله :name', ['name' => $o->user->name]) }}">{{ $o->user->name }}</span>@endif
                             <div class="text-xs text-slate-500 tabular-nums">{{ $o->created_at->timezone($tz)->format('Y-m-d H:i') }}@if ($branches->count() > 1) · {{ $b?->name }}@endif</div>
                             {{-- الحالة تحت الرقم على الجوال، فعمود الحالة خارج العرض --}}
                             @if ($o->status !== 'open')@php [$tone, $label] = $states[$st = $o->closedState()]; @endphp<div class="mt-1 sm:hidden"><span class="badge {{ $tone ? 'badge-'.$tone : '' }}">{{ $label }}</span></div>@endif</td>

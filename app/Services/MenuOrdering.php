@@ -145,6 +145,14 @@ class MenuOrdering
         return $effective && $m !== 'guest' && ! StoreCustomers::enabled() ? 'guest' : $m;
     }
 
+    /** قبول طلبات المنيو (TAS-3935): auto = تُقبل فور وصولها (والمدفوع إلكترونيًا بعد تأكد الدفع) وتصل قسم التجهيز، والمجدول في موعد تحضيره؛ manual = بانتظار القبول من صفحة الطلبات */
+    public const ACCEPT_MODES = ['manual' => 'يدويًا من صفحة الطلبات', 'auto' => 'تلقائيًا فور وصول الطلب'];
+
+    public static function acceptMode(Branch $branch): string
+    {
+        return (($branch->menu_ordering ?? [])['accept'] ?? 'manual') === 'auto' ? 'auto' : 'manual';
+    }
+
     /** وحدات أقصى مدة للطلب المسبق وحد كل منها (TAS-3637): حتى سنة */
     public const AHEAD_UNITS = ['day' => 366, 'month' => 12, 'year' => 1];
 
@@ -514,6 +522,7 @@ class MenuOrdering
         return $r + [
             'ordering.pickup.schedule' => ['nullable', 'boolean'],
             'ordering.customer' => ['nullable', 'in:'.implode(',', array_keys(self::CUSTOMER_MODES))],
+            'ordering.accept' => ['nullable', 'in:'.implode(',', array_keys(self::ACCEPT_MODES))],
             'ordering.dine_in.seating' => ['nullable', 'array'], 'ordering.dine_in.seating.*' => ['in:'.implode(',', array_keys(self::SEATING))],
             'ordering.dine_in.sessions' => ['nullable', 'array'], 'ordering.dine_in.sessions.*' => ['in:'.implode(',', array_keys(self::SESSIONS))],
             'ordering.dine_in.guests' => ['nullable', 'boolean'], 'ordering.dine_in.max_guests' => ['nullable', 'integer', 'min:1', 'max:50'],
@@ -601,6 +610,7 @@ class MenuOrdering
         $first = collect($points)->first(fn ($p) => $p['on'] ?? true) ?? [];
         $out['point'] = ['on' => (bool) ($in['point']['on'] ?? false)] + Arr::only($first, ['name', 'address', 'map', 'note', 'lat', 'lng']);
         $out['customer'] = isset(self::CUSTOMER_MODES[$in['customer'] ?? '']) ? $in['customer'] : self::customerMode($branch, false);
+        $out['accept'] = isset(self::ACCEPT_MODES[$in['accept'] ?? '']) ? $in['accept'] : self::acceptMode($branch);
         // تعديل العميل لطلبه المجدول (TAS-3403): مسموح أم لا، وحتى كم دقيقة قبل الموعد
         $chg = MenuOrderChanges::settings($branch);
         $out['changes'] = isset($in['changes']) ? ['customer' => (bool) ($in['changes']['customer'] ?? false), 'until' => max(0, min(1440, (int) ($in['changes']['until'] ?? $chg['until'])))] : $chg;
@@ -1045,7 +1055,7 @@ class MenuOrdering
         $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : '');
         $title = $at ? __('طلب :m مجدول :t من المنيو: :name', ['m' => self::label($branch, $method), 't' => $contact['time'], 'name' => $contact['name']])
             : __('طلب :m من المنيو: :name', ['m' => self::label($branch, $method), 'name' => $contact['name']]);
-        $this->requests->announce($req, $title, $what);
+        $this->requests->arrive($req, $title, $what);
 
         return $req;
     }
