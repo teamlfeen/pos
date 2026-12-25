@@ -141,7 +141,11 @@ class MenuOrderOriginTest extends TestCase
         $this->order(['method' => 'pickup', 'name' => 'شهد', 'phone' => '0530731034'])->assertCreated();
         $req = TableRequest::sole();
         $this->actingAs($this->owner);
-        $this->get(route('menu-orders.index', ['tab' => 'board']))->assertOk()->assertSee('data-order-board', false)->assertSee(__('بانتظار التسليم'));
+        // المتابعة صفحة مستقلة (TAS-3941): لها رابط في القائمة، وصفحة الطلبات بلا تبويبها، والرابط القديم يحوّل إليها
+        $this->get(route('menu-orders.tracking'))->assertOk()->assertSee('data-order-board', false)->assertSee(__('بانتظار التسليم'))->assertSee('mo-history', false)
+            ->assertSee('menu-orders?tab=pending', false);
+        $this->get(route('menu-orders.index', ['tab' => 'board']))->assertRedirect(route('menu-orders.tracking'));
+        $this->get(route('menu-orders.index'))->assertOk()->assertDontSee('data-order-board', false)->assertSee(route('menu-orders.tracking'), false);
         $board = fn () => $this->getJson(route('menu-orders.board'))->assertOk()->json();
         $b = $board();
         $this->assertSame(1, $b['counts']['pending']);

@@ -11,7 +11,7 @@
 <p class="mt-3 text-xs text-slate-500">{{ __('متأخر: بانتظار القبول أكثر من :a دقائق، أو في المطبخ أطول من مدة التحضير، أو جاهز ولم يُسلَّم بعد :r دقيقة.', ['a' => \App\Services\OrderBoard::LATE['pending'], 'r' => \App\Services\OrderBoard::LATE['ready']]) }}</p>
 <script>
 (() => {
-    const URL_ = @json(route('menu-orders.board')), PENDING = @json(request()->fullUrlWithQuery(['tab' => 'pending', 'page' => null]));
+    const URL_ = @json(route('menu-orders.board')), PENDING = @json(route('menu-orders.index', ['tab' => 'pending']));
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
     const AR = document.documentElement.lang === 'ar';
     let skew = 0, data = null;

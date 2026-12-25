@@ -122,6 +122,8 @@ class Navigation
                 ['restaurant.delivery.index', 'طلبات التطبيقات', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', $food && $u->can('sell') && \App\Models\DeliveryChannel::query()->where('establishment_id', $u->establishment_id)->exists()],
                 // «الطلبات» تحت المبيعات (طلب حسن 25/12، TAS-3930): صفحة طلبات القناة، ويُسمّى المتجر باسمه فقط إن ظهرت معه صفحة المنيو
                 ['menu-orders.index', 'الطلبات', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $menuOrders = $u->can('sell') && $food && in_array('menu', $channels ?? [], true)],
+                // لوحة المراحل الحية صفحة مستقلة عن قوائم الطلبات (طلب حسن 25/12، TAS-3941)
+                ['menu-orders.tracking', 'متابعة الطلبات', 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z', $menuOrders],
                 ['online-orders.index', $menuOrders ? 'طلبات المتجر الإلكتروني' : 'الطلبات', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('sell') && (! $channels || in_array('store', $channels, true) || (in_array('menu', $channels, true) && ! $food))],
                 // طلب الفاتورة يُدفع على الصندوق، والورديات للصناديق، فلا تظهران لمتجر إلكتروني وحده (TAS-3558)
                 ['invoice-requests.index', 'طلبات الفواتير', 'M8 10h8M8 14h5M5 4h14v16H5z', $pos && $u->can('request-invoice')],

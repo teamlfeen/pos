@@ -1493,6 +1493,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::post('/requests/{tableRequest}/{action}', 'request')->wherePublicId('tableRequest')->whereIn('action', ['accept', 'reject'])->name('requests');
+        Route::get('/tracking', 'tracking')->name('tracking');
         Route::get('/board', 'board')->name('board');
         Route::get('/{order}/timeline', 'timeline')->wherePublicId('order')->name('timeline');
         Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['deliver', 'complete', 'cancel'])->name('action');
