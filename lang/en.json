@@ -24029,5 +24029,6 @@
     "يدويًا من صفحة الطلبات": "Manually from the Orders page",
     "تلقائيًا فور وصول الطلب": "Automatically as soon as the order arrives",
     "تلقائيًا: يصل الطلب إلى المطبخ مباشرة (المدفوع إلكترونيًا بعد تأكد الدفع، والمجدول قبل موعده بمدة التحضير). يدويًا: ينتظر في «بانتظار القبول» بصفحة الطلبات حتى يقبله موظف. ويشمل الاستلام والتوصيل والطلب المحلي من رابط المنيو، أما طلب رمز الطاولة فيتبع إعداد «رمز الطاولة».": "Automatically: the order goes straight to the kitchen (online-paid orders once the payment is confirmed, scheduled orders ahead of their time by the preparation time). Manually: it waits under “Awaiting acceptance” on the Orders page until a staff member accepts it. This covers pickup, delivery and dine-in orders from the menu link; table QR orders follow the “Table QR” setting.",
-    ":t — قُبل تلقائيًا (رقم :n)": ":t — accepted automatically (No. :n)"
+    ":t — قُبل تلقائيًا (رقم :n)": ":t — accepted automatically (No. :n)",
+    "متأخر: بانتظار القبول أكثر من :a دقائق، أو في المطبخ أطول من مدة التحضير، أو جاهز ولم يُسلَّم بعد :r دقيقة.": "Late: awaiting acceptance for more than :a minutes, in the kitchen longer than the preparation time, or ready and not handed over after :r minutes."
 }

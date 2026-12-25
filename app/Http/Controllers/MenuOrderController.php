@@ -27,7 +27,7 @@ use Illuminate\View\View;
 class MenuOrderController extends Controller
 {
     /** المرتجعة: مدفوع رُد مبلغه كاملًا أو رفضه المطبخ، فلا يظهر في «المكتملة» (TAS-3930) */
-    public const TABS = ['pending' => 'بانتظار القبول', 'open' => 'المفتوحة', 'paid' => 'المكتملة', 'returned' => 'المرتجعة', 'cancelled' => 'الملغاة'];
+    public const TABS = ['board' => 'المتابعة', 'pending' => 'بانتظار القبول', 'open' => 'المفتوحة', 'paid' => 'المكتملة', 'returned' => 'المرتجعة', 'cancelled' => 'الملغاة'];
 
     public function __construct(private readonly MenuOrdersDesk $desk) {}
 
@@ -56,11 +56,12 @@ class MenuOrderController extends Controller
         $counts['returned'] = $closedToday()->returned()->count();
         $counts['paid'] = ($counts['paid'] ?? 0) - $counts['returned'];
         $counts['pending'] = (clone $pending)->count();
+        $counts['board'] = $counts['pending'] + ($counts['open'] ?? 0);
 
         return view('menu-orders.index', [
             'tab' => $tab, 'service' => $service, 'counts' => $counts, 'branches' => $branches,
             'requests' => $tab === 'pending' ? $pending->orderBy('id')->limit(100)->get() : collect(),
-            'orders' => $tab === 'pending' ? null : (clone $base)->with('diningTable:id,name', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest', 'menuRequest')
+            'orders' => in_array($tab, ['pending', 'board'], true) ? null : (clone $base)->with('diningTable:id,name', 'party:id,public_id,name,phone', 'user:id,name', 'branch:id,name', 'prepaidRequest', 'menuRequest')
                 ->with(['invoice' => fn ($w) => $w->select('id', 'public_id', 'number', 'kind', 'status', 'total')->withSum('creditNotes as returned_total', 'total')])
                 ->withExists(['events as kitchen_rejected' => fn ($w) => $w->whereIn('event', ['rejected', 'cancelled'])])
                 ->when(in_array($tab, ['paid', 'returned'], true), fn ($w) => $w->returned($tab === 'returned'), fn ($w) => $w->where('status', $tab))->when($tab !== 'open', fn ($w) => $w->where('closed_at', '>=', now()->subDays(30))->latest('closed_at'), fn ($w) => $w->oldest())
@@ -69,6 +70,15 @@ class MenuOrderController extends Controller
                 'sales' => (float) $closedToday()->returned(false)->sum('total')],
             'form' => $this->form($request, $branches),
         ]);
+    }
+
+    /** لوحة المتابعة (TAS-3935): الطلبات الحية بمراحلها، يحدّثها السكربت كل بضع ثوانٍ */
+    public function board(Request $request): JsonResponse
+    {
+        $branches = $this->branches($request);
+        abort_if($branches->isEmpty(), 404);
+
+        return response()->json(['now' => now()->toIso8601String()] + \App\Services\OrderBoard::build($branches));
     }
 
     /** بيانات «طلب جديد»: الفروع بأنواع طلبها وطاولاتها، والأصناف، والعملاء */

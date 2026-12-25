@@ -133,4 +133,36 @@ class MenuOrderOriginTest extends TestCase
         $this->assertSame(__('مدفوع إلكترونيًا'), $rows[0]['note']);
         $this->assertTrue(KitchenTicket::where('restaurant_order_id', $order->id)->exists());
     }
+
+    /** لوحة المتابعة: بانتظار القبول، ثم في المطبخ، ثم جاهز، ثم بانتظار التسليم، والمتأخر في عموده */
+    public function test_the_order_board_follows_each_order_through_its_stages(): void
+    {
+        $this->enable(['pickup' => ['on' => 1, 'minutes' => 15]]);
+        $this->order(['method' => 'pickup', 'name' => 'شهد', 'phone' => '0530731034'])->assertCreated();
+        $req = TableRequest::sole();
+        $this->actingAs($this->owner);
+        $this->get(route('menu-orders.index', ['tab' => 'board']))->assertOk()->assertSee('data-order-board', false)->assertSee(__('بانتظار التسليم'));
+        $board = fn () => $this->getJson(route('menu-orders.board'))->assertOk()->json();
+        $b = $board();
+        $this->assertSame(1, $b['counts']['pending']);
+        $this->assertSame('شهد', $b['stages']['pending'][0]['customer']);
+
+        $this->travel(6)->minutes(); // أكثر من مهلة القبول
+        $this->assertSame(1, $board()['counts']['late']);
+
+        $this->postJson(route('restaurant.requests.accept', $req), ['register' => $this->register->id])->assertOk();
+        $order = RestaurantOrder::findOrFail($req->fresh()->restaurant_order_id);
+        $mine = fn ($stage) => collect($board()['stages'][$stage])->firstWhere('number', $order->number);
+        $this->assertNotNull($mine('kitchen'));
+        $this->assertSame(__('المنيو'), $mine('kitchen')['channel']);
+
+        $this->travel(16)->minutes(); // أطول من مدة التحضير (15)
+        $this->assertSame(__('في المطبخ'), $mine('late')['stage_label']);
+
+        $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->firstOrFail();
+        app(\App\Services\RestaurantOrders::class)->advance($ticket, 'ready', $this->owner);
+        $this->assertNotNull($mine('ready'));
+        app(\App\Services\RestaurantOrders::class)->advance($ticket->fresh(), 'served', $this->owner);
+        $this->assertNotNull($mine('delivery'));
+    }
 }

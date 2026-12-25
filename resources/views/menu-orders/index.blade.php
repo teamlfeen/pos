@@ -37,6 +37,9 @@
         @endforeach
     </div>
 
+    @if ($tab === 'board')
+        @include('menu-orders.board')
+    @else
     <div class="card overflow-x-auto">
         @if ($tab === 'pending')
             <table class="table">
@@ -110,6 +113,7 @@
             <div class="mt-4">{{ $orders->links() }}</div>
         @endif
     </div>
+    @endif
 
     @if ($shopless)
         {{-- التحصيل في فرع بلا محل: فاتورة على صندوق القناة، نقدًا في نقدية الفرع أو تحويلًا إلى حسابه البنكي --}}
@@ -139,7 +143,7 @@
     (() => {
         const dlg = document.getElementById('mo-history'), list = document.getElementById('mo-history-list');
         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-        const when = iso => new Date(iso).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : 'en-GB', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
+        const when = iso => new Date(iso).toLocaleString('en-GB', {year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false}).replace(',', ''); // «25/12/2026 13:30» كما في تذكرة المطبخ، فلا ينقلب ترتيبه على الجوال
         document.addEventListener('click', async e => {
             const b = e.target.closest('[data-history]'); if (!b) return;
             list.innerHTML = `<li class="text-sm text-slate-500">${__('جارٍ التحميل…')}</li>`; dlg.showModal();
@@ -148,7 +152,7 @@
                 const d = await r.json();
                 document.getElementById('mo-history-title').textContent = `${__('سجل الطلب')} — ${d.title}`;
                 list.innerHTML = d.rows.map(h => `<li class="relative text-sm"><span class="absolute -start-[1.4rem] top-1.5 size-2.5 rounded-full bg-slate-900 dark:bg-white"></span>
-                    <div class="flex flex-wrap items-baseline justify-between gap-x-3"><b>${esc(h.title)}</b><span class="text-xs tabular-nums text-slate-500" dir="ltr">${when(h.at)}</span></div>
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-3"><b>${esc(h.title)}</b><span class="whitespace-nowrap text-xs tabular-nums text-slate-500" dir="ltr">${when(h.at)}</span></div>
                     ${h.by || h.note ? `<div class="text-xs text-slate-500">${esc(h.by || '')}${h.by && h.note ? ' — ' : ''}${esc(h.note || '')}</div>` : ''}</li>`).join('');
             } catch { list.innerHTML = `<li class="text-sm">${__('تعذّر تحميل السجل. أعد المحاولة.')}</li>`; }
         });
