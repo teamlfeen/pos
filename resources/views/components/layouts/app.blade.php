@@ -56,7 +56,7 @@
 @endif
 @php
     $u = auth()->user();
-    $inSettings = request()->is('settings', 'settings/*');
+    $inSettings = request()->is('settings', 'settings/*') && ! request()->routeIs('online-stores.wallet', 'online-stores.wallet.*', 'online-stores.payouts'); // محفظة المدفوعات الإلكترونية وتسوياتها في لوحة التحكم لا في إعدادات المتجر (طلب حسن 25/12)
     $canSettings = $u->can('settings-area');
     $groups = \App\Support\Navigation::groups($u, $inSettings);
     // أيقونة رأس كل قسم (تظهر لوحدها في السايد بار المختصر على التابلت)

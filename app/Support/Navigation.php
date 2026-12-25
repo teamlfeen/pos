@@ -38,6 +38,7 @@ class Navigation
         $pos = ! $u->establishment || in_array('pos', PosControls::scopes($u->establishment), true);
         // المنيو للمطعم أو لمن فعّل المنيو الرقمي للتجزئة
         $menu = $food || Addons::on($u->establishment, 'digital_menu');
+        $wallet = ! $inSettings && $u->can('settings') && \App\Services\StorePayments::hasWallet($u->establishment_id);
         // قنوات المنشأة (TAS-3920): null لحساب بلا منشأة
         $channels = $u->establishment ? BranchChannels::forEstablishment($u->establishment) : null;
         $groups = $inSettings ? [
@@ -230,6 +231,9 @@ class Navigation
                 ['vouchers.index', 'سندات القبض والصرف', 'M7 3h10l2 2v16H5V5zM9 9h6M9 13h6M9 17h3', $u->can('manage-cash') || $u->can('reports')],
                 ['cheques.index', 'الشيكات', 'M3 6h18v12H3zM7 10h6M7 14h3M15 14h3', $u->can('manage-cash') || $u->can('reports')],
                 ['account-transfers.index', 'التحويل بين الحسابات', 'M4 7h14l-3-3M20 17H6l3 3', $u->can('manage-cash')],
+                // المدفوعات الإلكترونية من كل القنوات (المتجر والمنيو وروابط الدفع ونقطة البيع)، لا تخص المتجر وحده
+                ['online-stores.wallet', 'محفظة المدفوعات الإلكترونية', 'M4 7h16v12H4zM16 13h.01M4 7l12-4v4', $wallet],
+                ['online-stores.payouts', 'التسويات', 'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z', $wallet],
             ],
             'المحاسبة' => [
                 ['accounting.home', 'نظرة محاسبية', 'M9 7h6m-6 4h6m-6 4h3M5 3h14v18H5z', $u->can('accounting')],

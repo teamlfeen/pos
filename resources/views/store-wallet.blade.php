@@ -1,4 +1,4 @@
-{{-- محفظة مدفوعات المتجر الإلكتروني (TAS-2771): ما دفعه العملاء عبر حساب المنصة، والمعلّق والمتاح، والتسويات إلى بنك المنشأة --}}
+{{-- محفظة المدفوعات الإلكترونية (TAS-2771): ما دفعه العملاء عبر حساب المنصة، والمعلّق والمتاح، والتسويات إلى بنك المنشأة --}}
 @php
     use App\Models\StoreWalletEntry;
     use App\Services\StorePayments;
@@ -6,10 +6,9 @@
     $tz = config('app.display_timezone');
     $states = ['pending' => [__('معلّق'), 'badge-warn'], 'available' => [__('متاح'), 'badge-good'], 'settled' => [__('في تسوية'), 'badge']];
 @endphp
-<x-layouts.app :title="__('محفظة المدفوعات')" :subtitle="__('مدفوعات عملاء المتجر الإلكتروني عبر حساب المنصة. المبلغ يبقى معلّقًا حتى يكتمل الطلب وتمضي مدة الحجز ويصل من مزود الدفع، ثم يُحوَّل المتاح إلى بنكك في دورة التسوية.')">
+<x-layouts.app :title="__('محفظة المدفوعات الإلكترونية')" :subtitle="__('المدفوعات الإلكترونية لعملائك عبر حساب المنصة، من المتجر والمنيو وروابط الدفع ونقطة البيع. المبلغ يبقى معلّقًا حتى يكتمل الطلب وتمضي مدة الحجز ويصل من مزود الدفع، ثم يُحوَّل المتاح إلى بنكك في دورة التسوية.')">
     <x-slot:actions>
         <a href="{{ route('online-stores.payouts') }}" class="btn btn-ghost" data-payouts-link>{{ __('التسويات') }}</a>
-        <a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('المتجر الإلكتروني') }}</a>
     </x-slot:actions>
 
     <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3" data-wallet-stats>

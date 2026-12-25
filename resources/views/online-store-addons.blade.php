@@ -21,7 +21,7 @@
     <x-slot:actions>
         @if ($standalone)
             {{-- قسم مستقل في الإعدادات (TAS-3233): المحفظة وطرق الدفع الأخرى --}}
-            <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost">{{ __('محفظة المدفوعات') }}</a>
+            <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost">{{ __('محفظة المدفوعات الإلكترونية') }}</a>
             <a href="{{ route('accounts') }}" class="btn btn-ghost">{{ __('طرق الدفع') }}</a>
         @else
             <a href="{{ route('online-stores.overview', ['store' => $store->public_id]) }}" class="btn btn-ghost">{{ __('نظرة عامة') }}</a>
@@ -157,7 +157,7 @@
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 @unless ($standalone)<h2 class="text-lg font-bold">{{ __('الدفع الإلكتروني') }}</h2>@endunless
                 <span class="text-sm text-slate-500">{{ __('حساب المنصة: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك أسبوعيًا. حسابك الخاص: تصلك المبالغ مباشرة من المزود.') }}</span>
-                @unless ($standalone)<a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost ms-auto">{{ __('محفظة المدفوعات') }}</a>@endunless
+                @unless ($standalone)<a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost ms-auto">{{ __('محفظة المدفوعات الإلكترونية') }}</a>@endunless
             </div>
             @php
                 // الدفع بحساب المنصة يعمل فور اكتمال البيانات (TAS-3500): يظهر للتاجر ما ينقص فقط، والإيقاف بسببه

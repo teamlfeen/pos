@@ -15,7 +15,7 @@
 @endphp
 <x-layouts.app :title="__('التسويات')" :subtitle="__('تحويل المتاح من مدفوعات متجرك الإلكتروني إلى حسابك البنكي في الدورة التي تختارها، بعد خصم رسوم التحويل.')">
     <x-slot:actions>
-        <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost">{{ __('محفظة المدفوعات') }}</a>
+        <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost">{{ __('محفظة المدفوعات الإلكترونية') }}</a>
     </x-slot:actions>
 
     <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3" data-payout-stats>

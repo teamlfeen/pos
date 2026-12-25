@@ -1249,13 +1249,23 @@ class StorePayments
         }
     }
 
+    /** اسم حساب المحفظة: المدفوعات الإلكترونية من كل القنوات، بلا ذكر قناة بعينها (طلب حسن 25/12) */
+    public const WALLET_NAME = 'محفظة المدفوعات الإلكترونية';
+
+    /** للمنشأة محفظة مدفوعات إلكترونية: فيها حركة، أو لها حساب دفع عبر المنصة (فتظهر في القائمة الجانبية) */
+    public static function hasWallet(?int $estId): bool
+    {
+        return $estId && (StoreWalletEntry::where('establishment_id', $estId)->exists()
+            || \App\Models\OnlineStore::where(['establishment_id' => $estId, 'payments_status' => 'approved'])->exists());
+    }
+
     /** الحساب المالي الذي تُسجَّل فيه دفعة الفاتورة: الوسيط لمدفوعات المنصة، أو حساب مستحقات المزود للحساب الخاص */
     public static function account(OnlinePayment $p): FinancialAccount
     {
         [$key, $type, $name] = match (true) {
-            $p->mode === 'platform' => ['store_wallet', 'wallet', 'محفظة مدفوعات المتجر الإلكتروني'],
+            $p->mode === 'platform' => ['store_wallet', 'wallet', self::WALLET_NAME],
             $p->mode === 'test' => ['store_test', 'wallet', 'مدفوعات وضع التجربة'],
-            $p->provider === 'hyperpay' => ['store_card', 'wallet', 'مستحقات بوابة الدفع — المتجر الإلكتروني'],
+            $p->provider === 'hyperpay' => ['store_card', 'wallet', 'مستحقات بوابة الدفع'],
             default => ['store_'.$p->provider, 'bnpl', Bnpl::NAMES[$p->provider] ?? $p->provider],
         };
 
@@ -1656,7 +1666,7 @@ class StorePayments
                 ?? self::payoutAccount($p->establishment_id);
             $transfer = null;
             if ($owner && $bank) {
-                $wallet = FinancialAccount::firstOrCreate(['establishment_id' => $p->establishment_id, 'system_key' => 'store_wallet'], ['type' => 'wallet', 'name' => 'محفظة مدفوعات المتجر الإلكتروني', 'is_active' => true, 'all_branches' => true]);
+                $wallet = FinancialAccount::firstOrCreate(['establishment_id' => $p->establishment_id, 'system_key' => 'store_wallet'], ['type' => 'wallet', 'name' => self::WALLET_NAME, 'is_active' => true, 'all_branches' => true]);
                 $transfer = app(AccountTransferService::class)->create([
                     'from_account_id' => $wallet->id, 'to_account_id' => $bank->id, 'amount' => (float) $p->net, 'fee' => round((float) $p->fees + (float) $p->shipping + (float) $p->transfer_fee + (float) $p->transfer_vat, 2),
                     'reference' => Str::limit($reference, 60, ''), 'notes' => 'تسوية مدفوعات المتجر الإلكتروني '.$p->number,

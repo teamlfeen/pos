@@ -17,7 +17,7 @@
         <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('الطلبات') }}</a>
         @php $alertsWaiting = \App\Models\StockAlert::whereIn('online_store_id', $stores->pluck('id'))->whereNull('notified_at')->count(); @endphp
         @if ($stores->contains(fn ($s) => \App\Support\Addons::storeOn($s, 'store_online_payment') || \App\Support\Addons::storeOn($s, 'store_bnpl')) || \App\Models\StoreWalletEntry::where('establishment_id', auth()->user()->establishment_id)->exists())
-            <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost" data-wallet-link>{{ __('محفظة المدفوعات') }}</a>
+            <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost" data-wallet-link>{{ __('محفظة المدفوعات الإلكترونية') }}</a>
         @endif
         @if ($stores->contains(fn ($s) => App\Services\StoreCarts::on($s)))
             @php $cartsWaiting = App\Models\StoreCart::whereIn('online_store_id', $stores->pluck('id'))->whereNull('online_order_id')->whereNotNull('abandoned_at')->where('reminders', 0)->count(); @endphp

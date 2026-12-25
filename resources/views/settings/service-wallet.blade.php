@@ -50,7 +50,7 @@
                 @php
                     $steps = [['wallet', __('رصيد الخدمات'), $money($balance)]];
                     if ($wallet->use_store_wallet) {
-                        $steps[] = ['store', __('محفظة المدفوعات'), $money($storeAvailable)];
+                        $steps[] = ['store', __('محفظة المدفوعات الإلكترونية'), $money($storeAvailable)];
                     }
                     $cardStep = ['card', __('البطاقة المحفوظة'), $card ? $card->brand.' •••• '.$card->last4 : __('لا توجد بطاقة')];
                     $wallet->renew_source === 'card' ? array_unshift($steps, $cardStep) : $steps[] = $cardStep;

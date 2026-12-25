@@ -182,7 +182,7 @@
                 @foreach (array_filter([
                     [route('shipping.zones', $store ? ['store' => $store->public_id] : []), 'pin', __('مناطق التوصيل'), __('المدن ورسومها، ومن يوصل لكل منطقة.')],
                     [route('online-stores.index'), 'bag', __('الاستلام والتوصيل في المتاجر'), __('تشغيل الاستلام من الفرع والتوصيل، ومدة التجهيز، من «تعديل المتجر».')],
-                    [route('online-stores.wallet'), 'wallet', __('محفظة المدفوعات'), __('رصيدك، وتكلفة كل شحنة، والمردود منها.')],
+                    [route('online-stores.wallet'), 'wallet', __('محفظة المدفوعات الإلكترونية'), __('رصيدك، وتكلفة كل شحنة، والمردود منها.')],
                     [route('online-orders.index'), 'box', __('طلبات المتجر'), __('إصدار البوليصة وتتبع الشحنات.')],
                 ]) as [$href, $icon, $title, $desc])
                     <a href="{{ $href }}" class="card group flex items-center gap-3 !p-4 hover:border-slate-400 dark:hover:border-slate-600">
