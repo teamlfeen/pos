@@ -68,6 +68,7 @@ use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\HelpCenterController;
 use App\Http\Controllers\HelpPanelController;
+use App\Http\Controllers\OrderAlarmController;
 use App\Http\Controllers\HrController;
 use App\Http\Controllers\IconSearchController;
 use App\Http\Controllers\InboxController;
@@ -1208,6 +1209,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/me/preferences', [UserPreferenceController::class, 'patch'])->middleware('throttle:60,1')->name('me.preferences');
     // محتوى لوحة «تحتاج مساعدة؟» العائمة (TAS-3634): كل قسم فيها يتبع صلاحيات المستخدم وقائمته
     Route::get('/me/help', HelpPanelController::class)->middleware('throttle:60,1')->name('me.help');
+    // منبّه الطلب الجديد (TAS-3945): ما ينتظر الموظف في قنوات بطاقته
+    Route::get('/me/order-alarm', OrderAlarmController::class)->middleware('throttle:60,1')->name('me.order-alarm');
     // صندوق الدعم في النافذة نفسها (TAS-3767): المحادثة الفورية مع دعم لفين، ومساعد لفين، والأخبار، وعدّادات الزر
     Route::controller(SupportBoxController::class)->prefix('me/help')->name('me.help.')->group(function () {
         Route::get('/chat', 'chat')->middleware('throttle:120,1')->name('chat');

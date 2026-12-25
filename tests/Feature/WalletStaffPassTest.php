@@ -337,4 +337,44 @@ class WalletStaffPassTest extends TestCase
         $this->assertSame($bg, $rgb(20, 10));
         $this->assertSame($bg, $rgb(20, 420));
     }
+
+    /** TAS-3945: منبّه الطلب الجديد في المتصفح — ما ينتظر الموظف في قنوات بطاقته، وأعلى رقم في كل قناة ليرن المتصفح حتى يُسكت أو يُقبل الطلب */
+    public function test_the_order_alarm_reports_waiting_orders_until_they_are_accepted(): void
+    {
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertSee('data-order-alarm="'.route('me.order-alarm', [], false).'"', false);
+        $this->getJson(route('me.order-alarm'))->assertOk()->assertJson(['count' => 0, 'last' => [], 'lines' => []]);
+
+        $req = $this->menuOrder();
+        $this->actingAs($this->owner)->getJson(route('me.order-alarm'))->assertOk()
+            ->assertJson(['count' => 1, 'last' => ['menu' => $req->id], 'lines' => ['طلبات المنيو: 1'], 'url' => route('menu-orders.index', ['tab' => 'pending'])]);
+        $second = $this->menuOrder();
+        $this->actingAs($this->owner)->getJson(route('me.order-alarm'))->assertJson(['count' => 2, 'last' => ['menu' => $second->id], 'lines' => ['طلبات المنيو: 2']]);
+
+        // القبول يُخرجه من الانتظار، وتذكرة المطبخ طلب منتظر جديد للمالك (له صلاحية المطبخ)
+        $this->actingAs($this->owner)->postJson(route('restaurant.requests.accept', $second), ['register' => $this->register->id])->assertOk();
+        $res = $this->getJson(route('me.order-alarm'))->assertJson(['count' => 2, 'last' => ['menu' => $req->id]]);
+        $this->assertSame(KitchenTicket::max('id'), $res->json('last.kitchen'));
+        $this->assertSame(['طلبات المنيو: 1', 'تذاكر المطبخ: 1'], $res->json('lines'));
+    }
+
+    public function test_the_order_alarm_follows_the_preferences_and_the_staff_pass_channels(): void
+    {
+        $this->actingAs($this->owner)->get(route('preferences'))->assertOk()->assertSee('نغمة الطلب الجديد')->assertSee('البيجر')->assertSee('data-tone-try', false);
+        // صفحة تفضيلات قديمة بلا الحقلين الجديدين تُحفظ كما هي
+        $base = \App\Support\UserPrefs::get($this->owner);
+        $form = array_merge(\Illuminate\Support\Arr::except($base, ['order_alarm', 'order_tone', 'bell_hide']), ['bell_hide' => [], 'locale' => 'ar']);
+        $this->put(route('preferences.update'), $form)->assertSessionHasNoErrors();
+        $this->assertTrue(\App\Support\UserPrefs::get($this->owner->fresh())['order_alarm']);
+
+        $this->put(route('preferences.update'), $form + ['order_alarm' => '0', 'order_tone' => 'bell'])->assertSessionHasNoErrors();
+        $prefs = \App\Support\UserPrefs::get($this->owner->fresh());
+        $this->assertSame([false, 'bell'], [$prefs['order_alarm'], $prefs['order_tone']]);
+        $this->get(route('dashboard'))->assertDontSee('data-order-alarm', false);
+        $this->put(route('preferences.update'), $form + ['order_tone' => 'siren'])->assertSessionHasErrors('order_tone');
+
+        // من أوقف كل قنوات بطاقته لا منبّه له ولا تفضيل
+        $this->post(route('me.account.wallet.channels'), ['channels' => []])->assertRedirect();
+        $this->getJson(route('me.order-alarm'))->assertNotFound();
+        $this->get(route('preferences'))->assertDontSee('نغمة الطلب الجديد');
+    }
 }

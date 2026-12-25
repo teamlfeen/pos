@@ -24180,5 +24180,10 @@
     "مدفوع — فاتورة :n": "Paid — invoice :n",
     "غير مدفوع بعد": "Not paid yet",
     "ملاحظة: :note": "Note: :note",
-    "عرض الفاتورة :n": "View invoice :n"
+    "عرض الفاتورة :n": "View invoice :n",
+    "البيجر": "Pager",
+    "الجرس": "Bell",
+    "نغمة الطلب الجديد": "New order ringtone",
+    "تتكرر في أي صفحة مفتوحة من النظام حتى تفتح الطلبات أو تقبلها، لطلبات المنيو والمتجر الإلكتروني وتذاكر المطبخ في فروعك.": "Repeats on any open page of the system until you open or accept the orders, for menu orders, online store orders and kitchen tickets in your branches.",
+    "جرّب النغمة": "Try the tone"
 }

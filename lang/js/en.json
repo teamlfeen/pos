@@ -1991,5 +1991,8 @@
     "طلب مفتوح": "1 open order",
     "طلبان مفتوحان": "2 open orders",
     ":n طلبات مفتوحة": ":n open orders",
-    ":n طلبًا مفتوحًا": ":n open orders"
+    ":n طلبًا مفتوحًا": ":n open orders",
+    "طلب جديد بانتظارك": "A new order is waiting",
+    "افتح الطلبات": "Open orders",
+    "إسكات": "Mute"
 }

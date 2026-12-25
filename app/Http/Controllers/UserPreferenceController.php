@@ -70,10 +70,10 @@ class UserPreferenceController extends Controller
         $req = $full ? 'required' : 'sometimes';
         $rules = [];
         foreach (UserPrefs::CHOICES as $k => $vals) {
-            $rules[$k] = [$req, Rule::in($vals)];
+            $rules[$k] = [$k === 'order_tone' ? 'sometimes' : $req, Rule::in($vals)]; // جديد (TAS-3945): لا يظهر لمن لا قناة طلبات له
         }
         foreach (UserPrefs::BOOLS as $k) {
-            $rules[$k] = [$k === 'help_fab' ? 'sometimes' : $req, 'boolean']; // جديد (TAS-3634): صفحة تفضيلات مفتوحة قبله تُحفظ بدونه
+            $rules[$k] = [in_array($k, ['help_fab', 'order_alarm'], true) ? 'sometimes' : $req, 'boolean']; // جديد (TAS-3634): صفحة تفضيلات مفتوحة قبله تُحفظ بدونه
         }
 
         return $rules + [

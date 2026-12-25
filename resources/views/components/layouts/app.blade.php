@@ -17,7 +17,7 @@
     @php $storeName = auth()->user()?->establishment?->displayBrand() ?? \App\Support\Brand::name(); @endphp
     <title>{{ $storeName }}</title>
     {{-- تفضيلات المستخدم (TAS-2768، UserPrefs): الوضع، والقائمة المطوية وطريقة توسعها، وحجم الخط والكثافة، وتنسيق التاريخ والأرقام — قبل الرسم فلا يومض شيء --}}
-    @php $prefsJs = \Illuminate\Support\Arr::only(\App\Support\UserPrefs::get(auth()->user()), ['theme', 'nav_collapsed', 'nav_expand', 'date_format', 'time_format', 'digits', 'bell_sound', 'pos_sounds']) + ['theme_set' => \App\Support\UserPrefs::themeSet(auth()->user())]; @endphp
+    @php $prefsJs = \Illuminate\Support\Arr::only(\App\Support\UserPrefs::get(auth()->user()), ['theme', 'nav_collapsed', 'nav_expand', 'date_format', 'time_format', 'digits', 'bell_sound', 'pos_sounds', 'order_alarm', 'order_tone']) + ['theme_set' => \App\Support\UserPrefs::themeSet(auth()->user())]; @endphp
     <script>
         window.PREFS = @json($prefsJs);
         (() => {
@@ -45,7 +45,7 @@
     @endphp
     @if ($customCss)<style id="est-custom-css">{!! $customCss !!}</style>@endif
 </head>
-<body data-home="{{ route('dashboard', [], false) }}" data-print-config="{{ route('print-jobs.config', [], false) }}" data-prefs-url="{{ route('me.preferences', [], false) }}" data-route="{{ request()->route()?->getName() }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body data-home="{{ route('dashboard', [], false) }}" data-print-config="{{ route('print-jobs.config', [], false) }}" data-prefs-url="{{ route('me.preferences', [], false) }}" data-route="{{ request()->route()?->getName() }}" @if (($prefsJs['order_alarm'] ?? false) && \App\Services\OrderAlarm::on(auth()->user())) data-order-alarm="{{ route('me.order-alarm', [], false) }}" @endif class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 @include('partials.brand-loader', ['est' => auth()->user()?->establishment])
 @if ($cssOff && ! empty(auth()->user()?->establishment?->settings['theme']))
     <div id="nocssBar" class="print:hidden flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">

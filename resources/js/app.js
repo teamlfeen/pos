@@ -8,6 +8,7 @@ import './geo-picker.js';
 import './zone-editor.js';
 import './place-picker.js';
 import './prefs-format.js';
+import './order-alarm.js';
 // مع متغيرات: __f('أضفت :n سطر', {n: 3})
 const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' + k).join(v), __(s));
 

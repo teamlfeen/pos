@@ -28,6 +28,8 @@ class UserPrefs
         'bell_sound' => false,           // صوت عند زيادة التنبيهات
         'home' => 'dashboard',           // الصفحة بعد الدخول (HOMES)
         'help_fab' => true,              // زر «تحتاج مساعدة؟» العائم (TAS-3634)
+        'order_alarm' => true,           // نغمة الطلب الجديد تتكرر حتى يفتح الموظف الطلبات (TAS-3945، OrderAlarm)
+        'order_tone' => 'pager',         // OrderAlarm::TONES
     ];
 
     public const CHOICES = [
@@ -40,9 +42,10 @@ class UserPrefs
         'digits' => ['latn', 'arab'],
         'pos_mode' => ['register', 'touch', 'keys'],
         'pos_auto_print' => ['register', 'on', 'off'],
+        'order_tone' => ['pager', 'message', 'bell'],
     ];
 
-    public const BOOLS = ['nav_collapsed', 'nav_pos_collapse', 'pos_sounds', 'bell_sound', 'help_fab'];
+    public const BOOLS = ['nav_collapsed', 'nav_pos_collapse', 'pos_sounds', 'bell_sound', 'help_fab', 'order_alarm'];
 
     /** مجموعات تنبيهات الجرس: [التسمية، مفاتيح Alerts] */
     public const BELL_GROUPS = [

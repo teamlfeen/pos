@@ -4495,7 +4495,7 @@
                 <span class="min-w-0"><span class="block font-semibold" dir="ltr">${esc(o.number)}</span><span class="block text-xs text-slate-500">${esc(o.customer)} · ${esc(o.fulfilment_label)} · ${o.items_count} ${__('صنف')}</span></span>
                 <span class="flex shrink-0 items-center gap-2"><span class="tabular-nums">${money(o.total)}</span><span class="${o.tone}">${esc(o.status_label)}</span></span></button>`).join('')
                 : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طلبات مفتوحة من المتجر الإلكتروني.')}</p>`;
-            if (fresh.length) { if (SOUNDS) beep(); flash(`${__('طلب إلكتروني جديد:')} ${fresh.map(o => o.number + ' · ' + o.customer).join(__('، '))}`, 'success'); }
+            if (fresh.length) { if (SOUNDS && !document.body.dataset.orderAlarm) beep(); flash(`${__('طلب إلكتروني جديد:')} ${fresh.map(o => o.number + ' · ' + o.customer).join(__('، '))}`, 'success'); }
         }
         function onlineOrders() { $('onlineCard').classList.add('hidden'); $('onlineList').classList.remove('hidden'); $('onlineTitle').textContent = __('طلبات المتجر الإلكتروني'); $('onlineDlg').open || $('onlineDlg').showModal(); }
         // بطاقة الطلب: الأصناف والحالة، وزر الخطوة التالية (قبول ← جاهز)، والتسليم يحمّله في الفاتورة للتحصيل
