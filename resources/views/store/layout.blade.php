@@ -320,15 +320,36 @@
         <a href="{{ $r('products') }}" class="hidden shrink-0 items-center justify-center gap-2 border-t border-slate-200 bg-white px-4 py-3.5 pb-[max(.875rem,env(safe-area-inset-bottom))] text-sm font-bold hover:bg-slate-50 lg:pb-3.5 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/60" data-search-all><span data-search-all-text></span><svg class="h-4 w-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
     </dialog>
 
-    {{-- القائمة الجانبية على الجوال: الأقسام والروابط والوضع الداكن --}}
-    <dialog id="storeMenu" aria-label="{{ __('القائمة') }}" class="ms-0 me-auto my-0 h-dvh max-h-none w-[min(20rem,85vw)] overflow-y-auto overscroll-contain bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+    {{-- قائمة الجوال: الأقسام والروابط والوضع الداكن. لوحة سفلية بمقبض سحب (TAS-3950، الافتراضي) أو قائمة جانبية، وزر التاجر البارز في أعلاها --}}
+    @php
+        $menuD = $store->designed()['menu'];
+        $sheet = $menuD['style'] === 'sheet';
+        $menuCta = $store->menuCta();
+        $menuCats = $navCats->isNotEmpty();
+    @endphp
+    <dialog id="storeMenu" aria-label="{{ __('القائمة') }}" data-menu-style="{{ $menuD['style'] }}" @class(['overflow-y-auto overscroll-contain bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100',
+        'store-sheet m-0 mt-auto h-auto max-h-[88dvh] w-full max-w-none rounded-t-3xl' => $sheet,
+        'ms-0 me-auto my-0 h-dvh max-h-none w-[min(20rem,85vw)]' => ! $sheet])>
+        @if ($sheet)<div class="sticky top-0 z-10 bg-white pt-2 dark:bg-slate-900" data-sheet-grab><div class="mx-auto h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-700" aria-hidden="true"></div></div>@endif
         {{-- رأس القائمة ثابت أعلاها: زر الإغلاق ظاهر مهما مرّر العميل --}}
-        <div class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+        <div @class(['sticky z-10 flex items-center justify-between bg-white px-4 py-3 dark:bg-slate-900', 'top-3.5' => $sheet, 'top-0 border-b border-slate-200 dark:border-slate-800' => ! $sheet]) @if ($sheet) data-sheet-grab @endif>
             {{-- شعار المتجر بجوار اسمه (طلب حسن 01/12) --}}
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5" data-menu-brand>@if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-20 shrink-0 object-contain', 'logo-mono' => $logoMono, 'logo-ink-'.$logoInk => $logoInk && ! $logoMono])>@endif<span class="truncate font-bold">{{ $store->title() }}</span></a>
             <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <nav class="p-2 text-sm" aria-label="{{ __('الأقسام') }}">
+            @if ($menuCta)
+                <a href="{{ $menuCta['href'] }}" @if ($menuCta['external']) target="_blank" rel="noopener" @endif @class(['mx-1 mb-2 flex items-center gap-3 rounded-2xl px-4 py-3.5 text-base font-bold shadow-sm', 'bg-accent-600 text-on-accent' => ! $menuCta['bg']]) @if ($menuCta['bg']) style="background:{{ $menuCta['bg'] }};color:{{ $menuCta['fg'] }}" @endif data-menu-cta>
+                    <span class="size-2.5 shrink-0 rounded-full bg-current opacity-70" aria-hidden="true"></span>
+                    <span class="min-w-0 flex-1 truncate">{{ $menuCta['label'] }}</span>
+                    <svg class="h-4 w-4 shrink-0 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </a>
+            @endif
+            {{-- في اللوحة السفلية تأتي الأقسام أولًا وفروعها تُفتح داخلها --}}
+            @if ($sheet && $menuCats)
+                <div class="store-cats-menu flex flex-col" data-menu-cats>@include('store.cat-browser')</div>
+                <div class="my-2 border-t border-slate-200 dark:border-slate-800"></div>
+            @endif
             <a href="{{ $home }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('الرئيسية') }}</a>
             <a href="{{ $r('products') }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('كل المنتجات') }}</a>
             @foreach ($topBar as $t)
@@ -337,7 +358,7 @@
             @foreach ($menuPages as $np)
                 <a href="{{ $np['href'] }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800" data-menu-page="{{ $np['slug'] }}">{{ $np['label'] }}</a>
             @endforeach
-            @if ($navCats->isNotEmpty())
+            @if (! $sheet && $menuCats)
                 <div class="mt-2 px-3 pb-1 text-xs font-semibold text-slate-500">{{ __('الأقسام') }}</div>
                 <div class="store-cats-menu -mx-0.5 flex flex-col rounded-xl border border-slate-200 dark:border-slate-800" data-menu-cats>@include('store.cat-browser')</div>
             @endif
@@ -518,6 +539,16 @@
             });
             // الصفحة خلف القائمة لا تتحرك وهي مفتوحة (على iPhone كان التمرير يحرّك الصفحة فتبدو القائمة معلقة)
             menu.addEventListener('close', () => document.documentElement.classList.remove('overflow-hidden'));
+            // اللوحة السفلية (TAS-3950): سحب المقبض أو الرأس إلى الأسفل يغلقها، وسحب قصير يعيدها مكانها
+            if (menu.classList.contains('store-sheet')) {
+                let y0 = null, dy = 0;
+                menu.querySelectorAll('[data-sheet-grab]').forEach((g) => g.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; dy = 0; menu.style.transition = 'none'; }, {passive: true}));
+                menu.addEventListener('touchmove', (e) => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); menu.style.transform = `translateY(${dy}px)`; }, {passive: true});
+                menu.addEventListener('touchend', () => {
+                    if (y0 === null) return; y0 = null; menu.style.transition = 'transform .2s ease';
+                    if (dy > 90) { menu.style.transform = 'translateY(100%)'; setTimeout(() => { menu.close(); menu.style.transform = ''; menu.style.transition = ''; }, 200); } else menu.style.transform = '';
+                });
+            }
             // النقر خارج اللوحة يغلقها
             [dlg, menu].forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
             dlg.querySelectorAll('[data-search-close]').forEach((b) => b.addEventListener('click', () => dlg.close()));

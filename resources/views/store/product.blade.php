@@ -307,6 +307,31 @@
         @if (($$sec ?? collect())->isNotEmpty())
             <section class="mt-10" data-section="{{ $sec }}">
                 <h2 class="mb-4 text-xl font-bold">{{ $title }}</h2>
+                {{-- «اشترِها معًا» (TAS-3950): هذا المنتج بخياره المختار مع حتى 3 مكملات تُضاف مباشرة ومتوفرة، بإجمالي يتحدث وزر واحد --}}
+                @php $bundle = $sec === 'complements' ? $complements->filter(fn ($t) => $t['add'] && ($t['stock'] === null || $t['stock'] > 0))->take(3)->values() : collect(); @endphp
+                @if ($bundle->isNotEmpty())
+                    <div class="mb-5 rounded-2xl border border-slate-200 p-4 dark:border-slate-800" data-bundle>
+                        <p class="text-sm font-bold">{{ __('اشترِها معًا') }}</p>
+                        <ul class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="list">
+                            <li><label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-2 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
+                                <input type="checkbox" class="h-4 w-4 shrink-0 accent-current" checked data-bundle-main>
+                                @if ($img)<img src="{{ $img }}" alt="" class="size-12 shrink-0 rounded-lg bg-slate-50 object-cover dark:bg-slate-800">@endif
+                                <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">{{ __('هذا المنتج') }}</span><span class="text-xs font-semibold tabular-nums" data-bundle-main-price></span></span>
+                            </label></li>
+                            @foreach ($bundle as $t)
+                                <li><label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-2 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
+                                    <input type="checkbox" class="h-4 w-4 shrink-0 accent-current" checked data-bundle-item="{{ $t['add'] }}" data-price="{{ $t['price'] }}" data-stock="{{ $t['stock'] }}">
+                                    @if ($t['img'])<img src="{{ $t['img'] }}" alt="" loading="lazy" class="size-12 shrink-0 rounded-lg bg-slate-50 object-cover dark:bg-slate-800">@endif
+                                    <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">{{ $t['name'] }}</span><span class="text-xs font-semibold tabular-nums">{{ $f($t['price']) }} {{ $cur }}</span></span>
+                                </label></li>
+                            @endforeach
+                        </ul>
+                        <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+                            <p class="text-sm">{{ __('الإجمالي') }} <span class="text-lg font-extrabold tabular-nums" data-bundle-total></span> {{ $cur }}</p>
+                            <button type="button" class="btn btn-primary gap-2" data-bundle-add>{{ __('أضف المحدد إلى السلة') }}<span class="grid min-w-6 place-items-center rounded-full bg-white/20 px-1.5 text-xs tabular-nums dark:bg-black/10" data-bundle-count></span></button>
+                        </div>
+                    </div>
+                @endif
                 <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                     @foreach ($$sec as $t)<div class="w-44 shrink-0 snap-start sm:w-auto">@include('store.card', ['t' => $t])</div>@endforeach
                 </div>
@@ -686,6 +711,24 @@
     });
     const put = () => { const x = extra(); return x && Cart.add(cur.id, qty(), cur.stock, x); };
     $('addBtn').onclick = () => { if (!$('addBtn').dataset.notify) put(); };
+    // «اشترِها معًا» (TAS-3950): المنتج بخياره وإضافاته كما في الصفحة (put يتحقق منها)، ثم كل مكمل محدد بقطعة واحدة
+    const bundle = document.querySelector('[data-bundle]');
+    if (bundle) {
+        const items = () => [...bundle.querySelectorAll('[data-bundle-item]:checked')], main = bundle.querySelector('[data-bundle-main]');
+        const sum = () => {
+            const outMain = cur.stock !== null && cur.stock <= 0;
+            main.disabled = outMain; if (outMain) main.checked = false;
+            bundle.querySelector('[data-bundle-main-price]').textContent = money(unitPrice()) + ' ' + CUR;
+            const n = items().length + (main.checked ? 1 : 0);
+            bundle.querySelector('[data-bundle-total]').textContent = money(items().reduce((s, i) => s + +i.dataset.price, main.checked ? unitPrice() : 0));
+            bundle.querySelector('[data-bundle-count]').textContent = n; bundle.querySelector('[data-bundle-add]').disabled = !n;
+        };
+        document.addEventListener('change', sum); document.addEventListener('click', () => setTimeout(sum)); sum();
+        bundle.querySelector('[data-bundle-add]').addEventListener('click', () => {
+            if (main.checked && !put()) { document.querySelector('[data-opt-picker], #buyBar')?.scrollIntoView({behavior: 'smooth', block: 'center'}); return; }
+            items().forEach((i) => Cart.add(+i.dataset.bundleItem, 1, i.dataset.stock === '' ? null : +i.dataset.stock));
+        });
+    }
     // «اشترِ الآن» يضيف المنتج ويفتح إتمام الطلب مباشرة
     $('buyBtn')?.addEventListener('click', () => { if (put()) goPay(); });
     // «احجزها بعربون» (TAS-2931): السيارة إلى السلة ثم إتمام الطلب، والعربون يُحسب هناك ويحجز رقم الهيكل

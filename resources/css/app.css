@@ -579,3 +579,8 @@ html:has(#helpFab) main { padding-bottom: 6rem; }
     .help-body blockquote.help-callout { @apply border-s-4 border-s-slate-950 dark:border-s-white; }
     .help-body blockquote.help-callout[data-tone='warn'] { @apply border-slate-950 bg-white dark:border-white dark:bg-slate-950; }
 }
+
+/* قائمة المتجر على الجوال لوحة سفلية (TAS-3950): تصعد من الأسفل، وتبقى بلا حركة لمن يطلب تقليلها */
+dialog.store-sheet[open] { animation: sheet-up .28s cubic-bezier(.2, .8, .2, 1); }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { dialog.store-sheet[open] { animation: none; } }

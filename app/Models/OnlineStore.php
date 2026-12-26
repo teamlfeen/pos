@@ -712,6 +712,9 @@ class OnlineStore extends Model
     /** مكان السلة في الجوال حين يكون الشريط السفلي ظاهرًا (طلب حسن 01/12): الافتراضي في الشريط وحده بلا تكرار في الرأس */
     public const NAV_CART_PLACES = ['bottom' => 'في الشريط السفلي', 'top' => 'في أعلى الصفحة', 'both' => 'في الأعلى والأسفل'];
 
+    /** قائمة الجوال (TAS-3950): لوحة سفلية بمقبض سحب، أو قائمة جانبية */
+    public const MENU_STYLES = ['sheet' => 'لوحة سفلية', 'side' => 'قائمة جانبية'];
+
     public const MAX_NAV_ITEMS = 5;
 
     /** صفحة إتمام الطلب (TAS-2789): التخطيط ومكان الملخص وطريقة عرض الخطوات */
@@ -746,7 +749,7 @@ class OnlineStore extends Model
 
     /** مفاتيح التصميم التي يحفظها كل جهاز مستقلة؛ والباقي مشترك (الألوان والتذييل وإتمام الطلب والنوافذ…) */
     public const DEVICE_KEYS = ['sections', 'announcements', 'announce_mode', 'announce_shape', 'announce_close', 'banners', 'hero',
-        'catrow', 'listing', 'buybar', 'pdp', 'icons', 'toplinks', 'strip', 'bottomnav', 'intro', 'perks', 'header'];
+        'catrow', 'listing', 'buybar', 'pdp', 'icons', 'toplinks', 'strip', 'bottomnav', 'menu', 'intro', 'perks', 'header'];
 
     /**
      * جهاز الزائر في صفحات المتجر: ?device= (للمعاينة) وإلا من المتصفح. خارج المتجر null = الإعدادات المشتركة.
@@ -875,6 +878,7 @@ class OnlineStore extends Model
             'catrow' => $this->catRow((array) ($d['catrow'] ?? [])),
             'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
             'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),
+            'menu' => self::menuDesign((array) ($d['menu'] ?? [])),
             'cart' => $this->cartDesign((array) ($d['cart'] ?? [])),
             'checkout' => $this->checkoutDesign((array) ($d['checkout'] ?? [])),
             'listing' => self::listingDesign((array) ($d['listing'] ?? [])),
@@ -1228,6 +1232,37 @@ class OnlineStore extends Model
     public function liveAnnouncements(?array $design = null): array
     {
         return array_values(array_filter(($design ?? $this->designed())['announcements'], fn ($a) => self::isLive($a)));
+    }
+
+    /**
+     * قائمة الجوال (TAS-3950): الشكل (لوحة سفلية افتراضيًا)، وزر بارز في أعلاها يضبطه التاجر: نصه بالعربية والإنجليزية،
+     * ولونه (null = لون المتجر)، ووجهته من وجهات الشريط العلوي (قسم، منتج، صفحة، رابط…)
+     */
+    public static function menuDesign(array $m): array
+    {
+        $str = fn ($v, $max) => filled($v) ? mb_substr(trim((string) $v), 0, $max) : null;
+        $kind = isset(self::TOP_LINK_KINDS[$m['cta_kind'] ?? '']) ? $m['cta_kind'] : 'products';
+
+        return [
+            'style' => isset(self::MENU_STYLES[$m['style'] ?? '']) ? $m['style'] : 'sheet',
+            'cta_on' => (bool) ($m['cta_on'] ?? false),
+            'cta_label' => $str($m['cta_label'] ?? null, 40), 'cta_label_en' => $str($m['cta_label_en'] ?? null, 40),
+            'cta_color' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($m['cta_color'] ?? '')) ? strtolower($m['cta_color']) : null,
+            'cta_kind' => $kind, 'cta_target' => $str($m['cta_target'] ?? null, 300),
+        ];
+    }
+
+    /** الزر البارز في قائمة الجوال جاهزًا للعرض {label, href, external, bg, fg}، أو null إن كان مطفأً أو وجهته غير متاحة */
+    public function menuCta(?array $design = null): ?array
+    {
+        $m = ($design ?? $this->designed())['menu'];
+        if (! $m['cta_on']) {
+            return null;
+        }
+        $r = $this->resolveLinks([['kind' => $m['cta_kind'], 'target' => $m['cta_target'], 'label' => $m['cta_label'], 'label_en' => $m['cta_label_en']]])[0];
+
+        return $r ? ['label' => $r['label'], 'href' => $r['href'], 'external' => $r['external'],
+            'bg' => $m['cta_color'], 'fg' => $m['cta_color'] ? \App\Support\CustomTheme::onColor($m['cta_color']) : null] : null;
     }
 
     /** شريط التنقل السفلي: items بترتيب التاجر [{key, on, label, label_en, icon}] والعناصر الجديدة بعدها، ولا يظهر أكثر من MAX_NAV_ITEMS */

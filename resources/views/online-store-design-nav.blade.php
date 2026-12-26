@@ -79,6 +79,64 @@
         </fieldset>
     </section>
 
+    {{-- قائمة الجوال (TAS-3950): لوحة سفلية أو جانبية، وزر بارز في أعلاها إلى ما يختاره التاجر --}}
+    @php
+        $menu = $design['menu'];
+        $menuLists = [
+            'page' => ($pages ?? collect())->map(fn ($p) => ['v' => $p->slug, 't' => $p->title])->values(),
+            'category' => ($cats ?? collect())->map(fn ($c) => ['v' => $c['cat'], 't' => $c['path']])->values(),
+            'product' => ($products ?? collect())->map(fn ($p) => ['v' => $p['pid'], 't' => $p['name']])->values(),
+        ];
+    @endphp
+    <section class="card space-y-4" data-menu-form>
+        <div>
+            <h2 class="text-base font-bold">{{ __('قائمة الجوال') }}</h2>
+            <p class="mt-1 text-xs text-slate-500">{{ __('تفتح من زر القائمة في رأس المتجر: الأقسام وفروعها داخلها، والروابط، واللغة في آخرها.') }}</p>
+        </div>
+        <fieldset>
+            <legend class="label">{{ __('الشكل') }}</legend>
+            <div class="flex flex-wrap gap-2">
+                @foreach ($S::MENU_STYLES as $k => $l)
+                    <label class="chip"><input type="radio" name="menu[style]" value="{{ $k }}" class="sr-only" @checked($menu['style'] === $k)>{{ __($l) }}</label>
+                @endforeach
+            </div>
+        </fieldset>
+        <label class="flex items-center gap-2 text-sm font-medium"><input type="hidden" name="menu[cta_on]" value="0"><input type="checkbox" name="menu[cta_on]" value="1" @checked($menu['cta_on']) data-menu-cta-on> {{ __('زر بارز في أعلى القائمة') }}</label>
+        <div class="space-y-3" data-menu-cta @if (! $menu['cta_on']) hidden @endif>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="label" for="menuCtaLabel">{{ __('نص الزر') }}</label><input id="menuCtaLabel" name="menu[cta_label]" value="{{ $menu['cta_label'] }}" class="input" maxlength="40" placeholder="{{ __('مثل: عروض نهاية الموسم') }}"></div>
+                <div><label class="label" for="menuCtaLabelEn">{{ __('النص بالإنجليزية') }}</label><input id="menuCtaLabelEn" name="menu[cta_label_en]" value="{{ $menu['cta_label_en'] }}" class="input" dir="ltr" maxlength="40" placeholder="Season sale"></div>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-[10rem_1fr]">
+                <div><label class="label" for="menuCtaKind">{{ __('الوجهة') }}</label><select id="menuCtaKind" name="menu[cta_kind]" class="input" data-menu-kind>@foreach ($S::TOP_LINK_KINDS as $k => $l)<option value="{{ $k }}" @selected($menu['cta_kind'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
+                <div class="min-w-0"><label class="label" for="menuCtaTarget">{{ __('اختر') }}</label>
+                    <select id="menuCtaTarget" class="input" data-menu-target-select></select>
+                    <input class="input" dir="ltr" maxlength="300" placeholder="https://…" value="{{ $menu['cta_kind'] === 'url' ? $menu['cta_target'] : '' }}" aria-label="{{ __('الرابط') }}" data-menu-target-url>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-4 text-sm">
+                <label class="flex items-center gap-2"><input type="hidden" name="menu[brand_color]" value="0"><input type="checkbox" name="menu[brand_color]" value="1" @checked(! $menu['cta_color']) data-menu-brand> {{ __('بلون المتجر') }}</label>
+                <label class="flex items-center gap-2" data-menu-color @if (! $menu['cta_color']) hidden @endif>{{ __('لون الزر') }}<input type="color" name="menu[cta_color]" value="{{ $menu['cta_color'] ?? '#c2410c' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
+            </div>
+        </div>
+        <script>
+            (() => {
+                const f = document.querySelector('[data-menu-form]'), lists = @json($menuLists), saved = @json($menu['cta_target']);
+                const kind = f.querySelector('[data-menu-kind]'), sel = f.querySelector('[data-menu-target-select]'), url = f.querySelector('[data-menu-target-url]');
+                const fill = (first) => {
+                    const k = kind.value, l = lists[k];
+                    sel.hidden = !l; url.hidden = k !== 'url'; sel.removeAttribute('name'); url.removeAttribute('name');
+                    sel.closest('div').hidden = !l && k !== 'url';
+                    if (l) { sel.replaceChildren(...(l.length ? l : [{v: '', t: @js(__('لا يوجد بعد'))}]).map((o) => new Option(o.t, o.v))); if (first && saved) sel.value = saved; sel.name = 'menu[cta_target]'; }
+                    if (k === 'url') url.name = 'menu[cta_target]';
+                };
+                kind.addEventListener('change', () => fill(false)); fill(true);
+                f.querySelector('[data-menu-cta-on]').addEventListener('change', (e) => { f.querySelector('[data-menu-cta]').hidden = !e.target.checked; });
+                f.querySelector('[data-menu-brand]').addEventListener('change', (e) => { f.querySelector('[data-menu-color]').hidden = e.target.checked; });
+            })();
+        </script>
+    </section>
+
     <section class="card space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-base font-bold">{{ __('المعاينة') }}</h2>

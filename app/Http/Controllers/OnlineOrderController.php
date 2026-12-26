@@ -899,6 +899,8 @@ class OnlineOrderController extends Controller
             'footer' => $request->has('footer_form') ? $this->footerFrom($data['footer'] ?? []) : ($store->design['footer'] ?? null),
             // شريط التنقل السفلي (TAS-2804)
             'bottomnav' => $request->has('bnav_form') ? $this->bottomNavFrom($data['bnav'] ?? []) : ($store->design['bottomnav'] ?? null),
+            // قائمة الجوال وزرها البارز (TAS-3950)
+            'menu' => $request->has('bnav_form') ? $this->menuFrom($data['menu'] ?? []) : ($store->design['menu'] ?? null),
             // صفحة السلة (TAS-2756)
             'cart' => $request->has('ct_form') ? $this->cartFrom($data['ct'] ?? []) : ($store->design['cart'] ?? null),
             // صفحة إتمام الطلب (TAS-2789)
@@ -955,7 +957,7 @@ class OnlineOrderController extends Controller
     /** ما يحفظه الجهاز لنفسه: شريط التنقل السفلي للجوال وحده */
     private function deviceKeys(string $device): array
     {
-        return $device === 'mobile' ? OnlineStore::DEVICE_KEYS : array_values(array_diff(OnlineStore::DEVICE_KEYS, ['bottomnav']));
+        return $device === 'mobile' ? OnlineStore::DEVICE_KEYS : array_values(array_diff(OnlineStore::DEVICE_KEYS, ['bottomnav', 'menu']));
     }
 
     /** يحفظ التصميم ويحذف من القرص الصور التي لم يعد أي جهاز يستعملها */
@@ -1442,6 +1444,15 @@ class OnlineOrderController extends Controller
     private function bottomNavRules(): array
     {
         return [
+            'menu' => ['nullable', 'array'],
+            'menu.style' => ['nullable', Rule::in(array_keys(OnlineStore::MENU_STYLES))],
+            'menu.cta_on' => ['nullable', 'boolean'],
+            'menu.cta_label' => ['nullable', 'string', 'max:40'], // بلا نص يظهر اسم الوجهة
+            'menu.cta_label_en' => ['nullable', 'string', 'max:40'],
+            'menu.brand_color' => ['nullable', 'boolean'],
+            'menu.cta_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'menu.cta_kind' => ['nullable', Rule::in(array_keys(OnlineStore::TOP_LINK_KINDS))],
+            'menu.cta_target' => ['nullable', 'string', 'max:300'],
             'bnav' => ['nullable', 'array'],
             'bnav.on' => ['nullable', 'boolean'],
             'bnav.style' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_STYLES))],
@@ -1578,6 +1589,23 @@ class OnlineOrderController extends Controller
     }
 
     /** الشريط كما رتّبه التاجر؛ الحد MAX_NAV_ITEMS عنصرًا ظاهرًا وعنصر واحد على الأقل حين يكون مفعّلًا */
+    /** قائمة الجوال (TAS-3950): الزر البارز يحتاج وجهة صالحة، والرابط الخارجي يبدأ بـ https://، و«لون المتجر» = بلا لون محفوظ */
+    private function menuFrom(array $m): array
+    {
+        $kind = $m['cta_kind'] ?? 'products';
+        $target = trim((string) ($m['cta_target'] ?? ''));
+        if (! empty($m['cta_on'])) {
+            if (in_array($kind, ['page', 'category', 'product', 'url'], true) && $target === '') {
+                throw ValidationException::withMessages(['menu.cta_target' => __('اختر وجهة الزر.')]);
+            }
+            if ($kind === 'url' && ! preg_match('#^https?://#i', $target)) {
+                throw ValidationException::withMessages(['menu.cta_target' => __('الرابط الخارجي يبدأ بـ https://')]);
+            }
+        }
+
+        return OnlineStore::menuDesign(['cta_target' => $target ?: null, 'cta_color' => ! empty($m['brand_color']) ? null : ($m['cta_color'] ?? null)] + $m);
+    }
+
     private function bottomNavFrom(array $n): array
     {
         $items = array_map(fn ($i) => ['key' => $i['key'], 'on' => (bool) ($i['on'] ?? false), 'label' => filled($i['label'] ?? null) ? trim($i['label']) : null,

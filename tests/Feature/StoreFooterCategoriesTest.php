@@ -106,7 +106,7 @@ class StoreFooterCategoriesTest extends TestCase
         $this->assertMatchesRegularExpression('#class="[^"]*store-wa-float[^"]*max-lg:!hidden#', $this->get('/s/foot-shop/cart')->assertOk()->getContent());
         // زر الوضع في القائمة الجانبية يعرض الوضع الذي ينقل إليه، ورأسها ثابت، وصورة المعرض بلا src فارغ
         $this->assertStringContainsString('<span class="hidden dark:inline">'.__('الوضع الفاتح').'</span>', $html);
-        $this->assertStringContainsString('sticky top-0 z-10 flex items-center justify-between', $html);
+        $this->assertMatchesRegularExpression('#class="sticky z-10 flex items-center justify-between[^"]* top-(0|3\.5)[ "]#', $html); // ثابت تحت مقبض اللوحة السفلية (TAS-3950)
         $this->assertStringNotContainsString('<img src="" alt=""', $html);
         // الشعارات من الطرق المفعّلة فعلًا (TAS-3067): بلا دفع إلكتروني مفعّل يبقى الاستلام وحده بأيقونته، ولا تظهر مدى ولا تابي رغم اختيارهما
         $this->assertStringContainsString('data-pay-icon="cod"', $html);
