@@ -98,6 +98,9 @@ class CafeRawMaterialsTest extends TestCase
         $this->assertGreaterThan(0, Product::where('establishment_id', $est->id)->where('is_sellable', true)->whereNotNull('prep_minutes')->count());
         $this->artisan('demo:accounts', ['keys' => ['cafe']])->assertSuccessful(); // التكرار لا يضاعف المصروفات
         $this->assertSame($paid, $expenses());
+        // طريقة الدفع معروفة، فلوحة التحكم تعرض آخر الحركات المالية بلا خطأ
+        $this->assertSame([], \App\Models\CashMovement::where('establishment_id', $est->id)->whereNotIn('method', array_keys(\App\Models\CashMovement::VOUCHER_METHODS))->pluck('method')->all());
+        $this->actingAs($owner)->get(route('dashboard'))->assertOk()->assertSee('رواتب الموظفين');
 
         $this->actingAs($owner)->get(route('reports.show', ['item-profitability', 'range' => 'month', 'alloc_basis' => 'prep']))->assertOk()
             ->assertSee('نصيب الرواتب')->assertSee('تغليف')->assertSee('صافي الربح');

@@ -370,7 +370,7 @@ class DemoAccounts
         $month = now($tz)->locale('ar')->translatedFormat('F Y');
         foreach (['salaries' => [0.22, 'رواتب الموظفين'], 'rent' => [0.08, 'إيجار المحل'], 'utilities' => [0.03, 'فاتورة الكهرباء والماء']] as $type => [$ratio, $label]) {
             CashMovement::create([
-                'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'direction' => 'out', 'method' => 'bank', 'category' => 'expense', 'expense_type' => $type,
+                'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'direction' => 'out', 'method' => 'transfer', 'category' => 'expense', 'expense_type' => $type,
                 'amount' => round($sales * $ratio, 2), 'financial_account_id' => $bank->id, 'description' => $label.' — '.$month, 'user_id' => $owner->id,
             ]);
         }
