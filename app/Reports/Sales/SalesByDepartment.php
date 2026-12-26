@@ -2,6 +2,7 @@
 
 namespace App\Reports\Sales;
 
+use App\Platform\PosControls;
 use App\Reports\ReportContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,7 @@ class SalesByDepartment extends SalesBreakdown
 
     public static function title(): string { return __('المبيعات حسب القسم'); }
 
-    public static function description(): string { return __('مبيعات كل قسم داخل الفروع (حسب قسم الصندوق).'); }
+    public static function description(): string { return PosControls::words(__('مبيعات كل قسم داخل الفروع (حسب قسم الصندوق).'), __('مبيعات كل قسم داخل الفروع.')); }
 
     protected function dimensionLabel(): string { return __('القسم'); }
 

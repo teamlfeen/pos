@@ -2,11 +2,13 @@
 
 namespace App\Integrations\Stores;
 
+use App\Models\DataImport;
 use App\Models\OnlineOrder;
 use App\Models\Product;
 use App\Models\StoreIntegration;
+use App\Models\User;
+use App\Services\DataImporter;
 use App\Services\OnlineOrderService;
-use App\Services\Reservations;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -120,8 +122,15 @@ class StoreSync
         $unmapped = [];
         $products = Product::where('establishment_id', $integration->establishment_id)->where('is_active', true)->where('has_variants', false)
             ->whereIn('sku', array_filter(array_column($o['lines'], 'sku')))->get()->keyBy('sku');
+        // سطر بلا SKU مطابق: بالاسم إن كان فريدًا (TAS-3771، منتجات سلة بلا رمز)
+        $byName = null;
         foreach ($o['lines'] as $l) {
             $product = $products[$l['sku']] ?? null;
+            if (! $product && $l['name'] !== '') {
+                $byName ??= Product::where('establishment_id', $integration->establishment_id)->where('is_active', true)->where('has_variants', false)->get()
+                    ->groupBy(fn ($p) => DataImporter::norm($p->name))->filter(fn ($g) => $g->count() === 1)->map->first();
+                $product = $byName[DataImporter::norm($l['name'])] ?? null;
+            }
             if ($product && $l['quantity'] > 0) {
                 $mapped[] = ['product' => $product, 'quantity' => $l['quantity'], 'price' => $l['price']];
             } else {
@@ -129,7 +138,7 @@ class StoreSync
             }
         }
         if (! $mapped) {
-            $this->fail($integration, "طلب #{$o['number']}: لا يوجد صنف بـ SKU مطابق في النظام.");
+            $this->fail($integration, "طلب #{$o['number']}: لا يوجد صنف بـ SKU أو اسم مطابق في النظام.");
 
             return null;
         }
@@ -145,9 +154,41 @@ class StoreSync
             return OnlineOrder::where('establishment_id', $integration->establishment_id)
                 ->where('source', $integration->provider)->where('external_id', $o['id'])->first();
         }
-        $integration->forceFill(['last_order_at' => now()] + ($unmapped ? ['last_error' => "طلب #{$o['number']}: أصناف بلا SKU مطابق (".implode('، ', $unmapped).')'] : []))->save();
+        $integration->forceFill(['last_order_at' => now()] + ($unmapped ? ['last_error' => "طلب #{$o['number']}: أصناف بلا SKU أو اسم مطابق (".implode('، ', $unmapped).')'] : []))->save();
 
         return $order;
+    }
+
+    /** حد صفحات القراءة في الاستيراد الواحد (50 منتجًا في الصفحة) */
+    public const MAX_PRODUCT_PAGES = 60;
+
+    public function importsProducts(string $provider): bool
+    {
+        return isset(self::DRIVERS[$provider]) && is_subclass_of(self::DRIVERS[$provider], ProductSource::class);
+    }
+
+    /**
+     * منتجات المتجر الخارجي إلى استيراد بمعاينة (TAS-3771): «تحديث الموجود» افتراضيًا، والمطابقة بالرمز ثم الباركود ثم الاسم الفريد،
+     * فيراجع التاجر الجديد والمحدَّث قبل التنفيذ، وتُنزَّل الصور وتُضبط الكمية والسعر قبل الخصم كما في استيراد الملف.
+     */
+    public function importProducts(StoreIntegration $integration, User $user): DataImport
+    {
+        $p = $this->provider($integration->provider);
+        $p instanceof ProductSource || throw new InvalidArgumentException('المزود لا يدعم استيراد المنتجات');
+        $this->ensureFresh($integration);
+        $rows = [];
+        $page = 1;
+        do {
+            $res = $p->products($integration, $page);
+            $rows = array_merge($rows, $res['items']);
+        } while (++$page <= min($res['pages'], self::MAX_PRODUCT_PAGES));
+        $rows = array_values(array_filter($rows, fn ($r) => $r['name'] !== ''));
+        throw_unless($rows, ValidationException::withMessages(['connect' => __('لا توجد منتجات في متجر :provider.', ['provider' => __(StoreIntegration::PROVIDERS[$integration->provider])])]));
+        $fields = DataImporter::FIELDS['products'];
+        $keys = array_keys($rows[0]);
+
+        return app(DataImporter::class)->fromRows($user, 'products', __('منتجات :provider', ['provider' => __(StoreIntegration::PROVIDERS[$integration->provider])]).' — '.now()->format('Y-m-d H:i'),
+            array_map(fn ($k) => $fields[$k][0], $keys), array_map(fn ($r) => array_map(fn ($k) => (string) ($r[$k] ?? ''), $keys), $rows), 'upsert');
     }
 
     /** يرسل المتوفر في موقع المتجر (بعد حجوزات الطلبات المفتوحة) لكل صنف له SKU. يرجّع عدد الأصناف */
@@ -161,8 +202,8 @@ class StoreSync
         if ($products->isEmpty()) {
             return 0;
         }
-        $avail = Reservations::available((int) $integration->store->location_id, $products->pluck('id')->all());
-        $items = $products->map(fn ($p) => ['sku' => $p->sku, 'quantity' => max(0, (float) ($avail[$p->id]['available'] ?? 0))])->values()->all();
+        $avail = $integration->store->stockAvailable($products->pluck('id')->all()); // حسب مصدر مخزون المتجر
+        $items = $products->map(fn ($p) => ['sku' => $p->sku, 'quantity' => max(0, (float) ($avail[$p->id] ?? 0))])->values()->all();
 
         try {
             $this->ensureFresh($integration);

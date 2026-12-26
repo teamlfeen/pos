@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -21,7 +22,7 @@ class StockPlanning
     {
         $since = now()->subDays($days);
         $demand = DB::table('stock_movements')->whereIn('location_id', $locationIds)->where('created_at', '>=', $since)
-            ->whereIn('reason', ['sale', 'sale_return', 'production_use'])
+            ->whereIn('reason', ['sale', 'sale_return', 'production_use', 'free_item'])
             ->groupBy('location_id', 'product_id')->selectRaw('location_id, product_id, -SUM(quantity) as qty')
             ->get()->keyBy(fn ($r) => $r->location_id.':'.$r->product_id);
         $onOrder = DB::table('purchase_order_items as i')->join('purchase_orders as o', 'o.id', '=', 'i.purchase_order_id')
@@ -38,7 +39,7 @@ class StockPlanning
             ->join('locations as l', 'l.id', '=', 's.location_id')->join('branches as b', 'b.id', '=', 'l.branch_id')
             ->where('p.establishment_id', $estId)->whereNull('p.deleted_at')->where('p.type', 'stock')->where('p.is_active', true)->where('p.has_variants', false)
             ->whereIn('s.location_id', $locationIds)
-            ->when($categoryId, fn ($q, $v) => $q->where('p.category_id', $v))
+            ->when($categoryId, fn ($q, $v) => $q->whereIn('p.category_id', Category::subtree((int) $v)))
             ->get(['s.location_id', 's.product_id', 'p.parent_id', 'p.name', 'p.sku', 'p.cost', 'p.unit', 'b.code', 'l.name as loc', 's.quantity', 's.reorder_level'])
             ->map(function ($r) use ($demand, $onOrder, $lastSale, $days, $target, $season) {
                 $k = $r->location_id.':'.$r->product_id;
@@ -64,6 +65,7 @@ class StockPlanning
 
     /**
      * حد الطلب من سرعة البيع: يغطي مدة التوريد + أيام أمان. الأصناف اللي ما انباعت ما يتغير حدها.
+     *
      * @return int عدد الأصناف اللي تغيّر حدها
      */
     public static function applyReorderLevels(int $estId, int $locationId, int $days = 30, int $leadDays = 7, int $safetyDays = 3): int

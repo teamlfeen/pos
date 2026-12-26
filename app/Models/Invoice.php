@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -27,6 +28,9 @@ class Invoice extends Model
         'cleared_warnings' => ['معتمدة بملاحظات', 'good'], 'rejected' => ['مرفوضة — تحتاج مراجعة', 'bad'],
     ];
 
+    /** قناة البيع التي صدرت منها الفاتورة (TAS-3922): نقطة البيع، أو طلب المتجر الإلكتروني، أو طلب المنيو */
+    public const CHANNELS = ['shop' => 'نقطة البيع', 'store' => 'المتجر الإلكتروني', 'menu' => 'المنيو الإلكتروني'];
+
     public const TONE_CLASSES = [
         'good' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
         'warn' => 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
@@ -38,10 +42,11 @@ class Invoice extends Model
     /** شارة الاستحقاق للفاتورة الآجلة غير المسددة: [tone, نص] أو null */
     public function dueBadge(): ?array
     {
-        if (! $this->due_date || (float) $this->total - (float) $this->paid <= 0.004) {
+        // ما سُدّد لاحقًا بسند قبض مخصص على الفاتورة (allocated) يُحسب مع المدفوع عند البيع
+        if (! $this->due_date || (float) $this->total - (float) $this->paid - (float) $this->allocated <= 0.004) {
             return null;
         }
-        $left = (int) now(config('app.display_timezone'))->startOfDay()->diffInDays(\Carbon\Carbon::parse($this->due_date->toDateString(), config('app.display_timezone')), false);
+        $left = (int) now(config('app.display_timezone'))->startOfDay()->diffInDays(Carbon::parse($this->due_date->toDateString(), config('app.display_timezone')), false);
 
         return match (true) {
             $left < 0 => ['bad', __('متأخرة :days يوم', ['days' => -$left])],
@@ -55,6 +60,12 @@ class Invoice extends Model
     public function workOrder(): ?array
     {
         return $this->meta['work_order'] ?? null;
+    }
+
+    /** فاتورة السائح (وضع السائح): {name, passport, nationality} */
+    public function tourist(): ?array
+    {
+        return $this->meta['tourist'] ?? null;
     }
 
     public function zatcaBadge(): array
@@ -113,7 +124,7 @@ class Invoice extends Model
 
     public function cashRegister(): BelongsTo
     {
-        return $this->belongsTo(CashRegister::class);
+        return $this->belongsTo(CashRegister::class)->withoutGlobalScope(CashRegister::CHANNEL);
     }
 
     public function party(): BelongsTo
@@ -137,6 +148,12 @@ class Invoice extends Model
         return $this->hasMany(ReleaseSlip::class);
     }
 
+    /** سند استلام العميل إن وُجد (TAS-2757) */
+    public function deliveryReceipt(): HasOne
+    {
+        return $this->hasOne(DeliveryReceipt::class);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(InvoiceItem::class);
@@ -145,6 +162,27 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(InvoicePayment::class);
+    }
+
+    /** الإضافات المجانية من الخامات (TAS-3965) */
+    public function freeItems(): HasMany
+    {
+        return $this->hasMany(FreeItem::class);
+    }
+
+    /**
+     * ما سلّمه العميل في دفعة: الدفعة تُحفظ بالمبلغ المطبق، والباقي خُصم من النقد بالترتيب (SaleService::normalizePayments)،
+     * فيعود إلى النقد في الإيصال: «نقد 500» ثم «الباقي 475» لا «نقد 25» (BUG-4672)
+     */
+    public function tendered(InvoicePayment $payment): float
+    {
+        $change = (float) $this->change_due;
+        if ($change <= 0 || $payment->method !== 'cash') {
+            return (float) $payment->amount;
+        }
+        $first = $this->payments->firstWhere('method', 'cash');
+
+        return round((float) $payment->amount + ($first?->is($payment) ? $change : 0), 2);
     }
 
     public function zatcaSubmissions(): HasMany
@@ -157,13 +195,39 @@ class Invoice extends Model
         return $this->belongsTo(ZatcaEgsUnit::class);
     }
 
+    public function restaurantOrder(): BelongsTo
+    {
+        return $this->belongsTo(RestaurantOrder::class);
+    }
+
+    /** قناة الفاتورة (CHANNELS): طلب متجر، أو طلب مطعم أنشأه المنيو، وإلا نقطة البيع */
+    public function channel(): string
+    {
+        return match (true) {
+            $this->online_order_id !== null => 'store',
+            $this->restaurant_order_id !== null && $this->restaurantOrder?->menuRequest !== null => 'menu',
+            default => 'shop',
+        };
+    }
+
+    /** يصفّي الفواتير بقناتها */
+    public function scopeChannel($query, string $channel)
+    {
+        return match ($channel) {
+            'store' => $query->whereNotNull('online_order_id'),
+            'menu' => $query->whereNull('online_order_id')->whereHas('restaurantOrder.menuRequest'),
+            'shop' => $query->whereNull('online_order_id')->whereDoesntHave('restaurantOrder.menuRequest'),
+            default => $query,
+        };
+    }
+
     public function quotation(): BelongsTo
     {
         return $this->belongsTo(Quotation::class);
     }
 
     /** إشعارات الدائن الصادرة على الفاتورة */
-    public function creditNotes(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function creditNotes(): HasMany
     {
         return $this->hasMany(self::class, 'original_invoice_id')->where('kind', 'credit_note')->where('status', 'issued');
     }
@@ -186,9 +250,11 @@ class Invoice extends Model
         return match ($this->returnState()) {
             'full' => ['bad', __('مرتجعة بالكامل')],
             'partial' => ['warn', __('مرتجعة جزئيًا')],
-            default => match ($this->payment_status) {
-                'paid' => ['good', __('مدفوعة')],
-                'partial' => ['warn', __('مدفوعة جزئيًا')],
+            default => match (true) {
+                $this->payment_status === 'paid' => ['good', __('مدفوعة')],
+                // آجلة سُدّدت لاحقًا بسندات قبض مخصصة عليها
+                (float) $this->allocated > 0 && (float) $this->total - (float) $this->paid - (float) $this->allocated <= 0.004 => ['good', __('مسدّدة')],
+                $this->payment_status === 'partial' || (float) $this->allocated > 0 => ['warn', __('مدفوعة جزئيًا')],
                 default => ['warn', __('آجلة')],
             },
         };

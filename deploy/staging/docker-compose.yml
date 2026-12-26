@@ -1,0 +1,39 @@
+# بيئة التجربة (staging، TAS-3100) — على السيرفر في /opt/roydigi-pos-staging (هذا الملف) و/opt/roydigi-pos-staging/app (الكود)
+# منفصلة عن الإنتاج: كود وتخزين وطابور وجدولة وقاعدة ومستخدم قاعدة مستقلة. تشارك الإنتاج فقط:
+# - خادم MySQL (قاعدة roydigi_pos_staging ومستخدم staging لا يرى غيرها) لأن ذاكرة السيرفر 2GB لا تتسع لخادم ثانٍ.
+# - Caddy الإنتاج يوجّه نطاقات التجربة إلى s-web على شبكة الإنتاج.
+# أسماء الخدمات تبدأ بـ s- حتى لا تتعارض مع app/web/db في شبكة الإنتاج المشتركة.
+name: roydigi-pos-staging
+
+x-php: &php
+  image: roydigi-pos-php # الصورة نفسها التي يبنيها الإنتاج
+  restart: unless-stopped
+  volumes:
+    - ./app:/var/www/html
+    - ./fpm.conf:/usr/local/etc/php-fpm.d/zz-app.conf:ro
+  networks: [ prod ]
+
+services:
+  s-app:
+    <<: *php
+  s-queue:
+    <<: *php
+    command: php artisan queue:work --sleep=5 --tries=3 --max-time=3600 --memory=128
+    user: www-data
+  s-scheduler:
+    <<: *php
+    command: php artisan schedule:work
+    user: www-data
+  s-web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./app:/var/www/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [ s-app ]
+    networks: [ prod ]
+
+networks:
+  prod:
+    external: true
+    name: roydigi-pos_default

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
+use App\Models\Category;
 use App\Models\CustomerGroup;
 use App\Models\Invoice;
 use App\Models\Party;
@@ -11,6 +12,8 @@ use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Services\CategoryTree;
+use App\Services\QuotationService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -36,8 +39,8 @@ class PriceListTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         DB::table('stock_levels')->update(['quantity' => 500]);
         Promotion::query()->delete();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->whereDoesntHave('units')->whereDoesntHave('branchPrices')->where('price', '>', 10)->first();
         $this->customer = Party::where('is_customer', true)->where('kind', 'individual')->where('name', '!=', 'عميل نقدي')->first();
@@ -85,18 +88,20 @@ class PriceListTest extends TestCase
 
     public function test_quantity_tiers_and_item_beats_category_and_list_percent(): void
     {
+        // قاعدة التصنيف على التصنيف الجذر لصنف الاختبار تشمل فروعه (TAS-2798)
+        $root = last(CategoryTree::ancestorIds($this->product->category_id));
         $list = $this->list(['adjust_pct' => -5], [
             ['product_id' => $this->product->id, 'min_quantity' => 1, 'price' => 9],
             ['product_id' => $this->product->id, 'min_quantity' => 10, 'price' => 8],
-            ['category_id' => $this->product->category_id, 'min_quantity' => 1, 'adjust_pct' => -50],
+            ['category_id' => $root, 'min_quantity' => 1, 'adjust_pct' => -50],
         ]);
-        $other = Product::where('type', 'stock')->whereDoesntHave('units')->where('category_id', $this->product->category_id)->where('id', '!=', $this->product->id)->first();
+        $other = Product::where('type', 'stock')->whereDoesntHave('units')->whereIn('category_id', Category::subtree($root))->where('id', '!=', $this->product->id)->first();
 
         $this->assertSame(9.0, $list->priceFor($this->product, null, 3, 100)['price']);
         $this->assertSame(8.0, $list->priceFor($this->product, null, 10, 100)['price']);
         $this->assertSame('category', $list->priceFor($other, null, 1, 40)['source']);
         $this->assertSame(20.0, $list->priceFor($other, null, 1, 40)['price']);
-        $foreign = Product::where('type', 'stock')->where('category_id', '!=', $this->product->category_id)->first();
+        $foreign = Product::where('type', 'stock')->whereNotIn('category_id', Category::subtree($root))->first();
         $this->assertSame(['price' => 95.0, 'source' => 'list'], $list->priceFor($foreign, null, 1, 100));
     }
 
@@ -173,7 +178,7 @@ class PriceListTest extends TestCase
 
         // القائمة تتغير بعد العرض: الفاتورة تبقى بسعر العرض ومنسوبة للقائمة
         $list->items()->update(['price' => 99]);
-        $svc = app(\App\Services\QuotationService::class);
+        $svc = app(QuotationService::class);
         $svc->confirm($q, $this->owner);
         $inv = $svc->invoice($q->fresh(), $this->register, [['method' => 'cash', 'amount' => 999]], $this->owner, 'simplified', null);
         $line = $inv->items->first();
@@ -185,7 +190,7 @@ class PriceListTest extends TestCase
     {
         $list = $this->list([], [['product_id' => $this->product->id, 'min_quantity' => 1, 'price' => 6]]);
         $this->customer->update(['price_list_id' => $list->id]);
-        $token = $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'Employee@123', 'device_name' => 't'])->json('token');
+        $token = $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'Employee@123', 'device_name' => 't'])->json('token');
         $h = ['Authorization' => 'Bearer '.$token];
         $row = collect($this->getJson('/api/v1/products?per_page=100&register_id='.$this->register->id.'&party_id='.$this->customer->id, $h)->assertOk()->json('data'))->firstWhere('id', $this->product->id);
         $this->assertEquals(6, $row['price']);

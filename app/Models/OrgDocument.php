@@ -107,10 +107,10 @@ class OrgDocument extends Model
 
         return match (true) {
             $left === null => ['open', null, __('بلا تاريخ انتهاء')],
-            $left < 0 => ['expired', 'bad', __('منتهية منذ :count يوم', ['count' => -$left])],
+            $left < 0 => ['expired', 'bad', trans_choice('{1} منتهية منذ يوم|{2} منتهية منذ يومين|[3,10] منتهية منذ :count أيام|[11,*] منتهية منذ :count يومًا', -$left)],
             $left === 0 => ['soon', 'bad', __('تنتهي اليوم')],
-            $left <= $this->alert_days => ['soon', 'warn', __('تنتهي بعد :count يوم', ['count' => $left])],
-            default => ['valid', 'good', __('سارية · :count يوم', ['count' => $left])],
+            $left <= $this->alert_days => ['soon', 'warn', trans_choice('{1} تنتهي بعد يوم|{2} تنتهي بعد يومين|[3,10] تنتهي بعد :count أيام|[11,*] تنتهي بعد :count يومًا', $left)],
+            default => ['valid', 'good', trans_choice('{1} سارية · يوم واحد|{2} سارية · يومان|[3,10] سارية · :count أيام|[11,*] سارية · :count يومًا', $left)],
         };
     }
 

@@ -38,7 +38,7 @@
     </div>
 
     <div class="grid gap-4 lg:grid-cols-3">
-        <form method="POST" action="{{ route('transfer-requests.dispatch', $req) }}" class="card overflow-x-auto !p-0 lg:col-span-2">
+        <form method="POST" action="{{ route('transfer-requests.dispatch', $req) }}" data-once class="card overflow-x-auto !p-0 lg:col-span-2">
             @csrf
             <div class="flex items-center justify-between border-b border-slate-100 p-4 dark:border-slate-800">
                 <span class="font-semibold">{{ __('الأصناف') }} <span class="text-sm font-normal text-slate-400">{{ $req->items->count() }}</span></span>
@@ -50,7 +50,7 @@
                     @foreach ($req->items as $i)
                         @php $have = (float) ($src[$i->product_id] ?? 0); @endphp
                         <tr>
-                            <td>{{ $i->product->name }}<span class="text-xs text-slate-500"> · {{ App\Models\Product::unitLabel($i->product->unit) }}</span>@if ($i->note)<div class="text-xs text-slate-500">{{ $i->note }}</div>@endif</td>
+                            <td>{{ $i->product->name }}<span class="text-xs text-slate-500"> · {{ App\Models\Product::unitLabel($i->product->unit) }}</span>@if ($st = $i->product->storageLabel())<span class="badge ms-1" title="{{ __('ظروف التخزين') }}">{{ $st }}</span>@endif @if ($i->note)<div class="text-xs text-slate-500">{{ $i->note }}</div>@endif</td>
                             <td class="text-end tabular-nums">{{ $qty($i->quantity) }}</td>
                             <td @class(['text-end tabular-nums', 'font-semibold text-rose-600' => $req->status === 'pending' && $have < $i->quantity, 'text-slate-500' => ! ($req->status === 'pending' && $have < $i->quantity)])>{{ $qty($have) }}</td>
                             <td class="text-end tabular-nums text-slate-500 max-sm:hidden">{{ $qty($dst[$i->product_id] ?? 0) }}</td>

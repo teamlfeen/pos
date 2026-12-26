@@ -25,13 +25,13 @@ class VatFilingTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-20 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         // بيع نقدي (ضريبة مخرجات)
         $register = \App\Models\CashRegister::whereHas('openSession')->first();
         $p = \App\Models\Product::where('type', 'stock')->first();
         $p->update(['price' => 115, 'cost' => 60]);
         \Illuminate\Support\Facades\DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $p->id])->update(['quantity' => 20]);
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->postJson(route('pos.store'), [
             'cash_register_id' => $register->id, 'items' => [['product_id' => $p->id, 'quantity' => 4]], 'payments' => [['method' => 'cash', 'amount' => 460]],
         ])->assertCreated();
         // أصل ثابت بضريبة مدخلات يدخل الإقرار
@@ -89,7 +89,32 @@ class VatFilingTest extends TestCase
         $this->get(route('accounting.vat'))->assertOk()->assertSee('مقدّم ومسوّى')->assertSee('VAT-Q4-777');
         $this->get(route('reports.show', ['vat-return', 'from' => '2026-10-01', 'to' => '2026-12-31']))->assertOk();
 
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('accounting.vat'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('accounting.vat'))->assertForbidden();
+    }
+
+    /** BUG-4278: سداد سجّله طلب متزامن بعد أن حمّل هذا الطلب الإقرار يُحسب من الصف المقفول، فلا يتكرر السداد */
+    public function test_payment_recorded_by_a_concurrent_request_is_not_paid_again(): void
+    {
+        $svc = app(VatFiling::class);
+        $r = $svc->file($this->owner, 'quarterly', '2026-10-01', ['filed_on' => '2027-01-04']);
+        $stale = VatReturn::find($r->id); // كما حمّله طلب السداد الثاني من المسار
+        $bank = FinancialAccount::where('type', 'bank')->first();
+        $open = abs($r->booksNet());
+        $once = false;
+        VatReturn::retrieved(function (VatReturn $v) use (&$once, $svc, $bank, $open) {
+            if (! $once) {
+                $once = true; // الطلب الأول ينتهي من السداد قبل أن يقرأ هذا الإقرار
+                $svc->pay(VatReturn::find($v->id), $bank->id, $open, '2027-01-05', $this->owner, 'SADAD-1');
+            }
+        });
+
+        try {
+            $svc->pay($stale, $bank->id, $open, '2027-01-05', $this->owner, 'SADAD-2');
+            $this->fail('paid the return twice');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // (السداد «المتزامن» هنا داخل معاملة هذا الطلب فيُلغى معه؛ في الواقع يُحفظ في طلبه، وقبل الإصلاح كان يُسجَّل السدادان)
+            $this->assertSame('الإقرار مسوّى بالكامل.', collect($e->errors())->flatten()->first());
+        }
     }
 
     public function test_undo_restores_lock_and_removes_settlement(): void

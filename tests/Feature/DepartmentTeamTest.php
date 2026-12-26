@@ -24,7 +24,7 @@ class DepartmentTeamTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->branch = Branch::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->firstOrFail();
     }
 

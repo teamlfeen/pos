@@ -66,6 +66,8 @@
                                 <input class="input mt-1 text-xs" dir="ltr" readonly value="{{ StoreSync::webhookUrl($i) }}" onclick="this.select()"></details>
                             @if ($i->connected())
                                 <div class="flex flex-wrap gap-2">
+                                    {{-- المنتجات نفسها من المتجر (TAS-3771): استيراد بمعاينة، والمطابقة بالرمز ثم الاسم --}}
+                                    @if (app(StoreSync::class)->importsProducts($key))<form method="POST" action="{{ route('integrations.products', $key) }}" data-import-products>@csrf<button class="btn btn-primary">{{ __('استيراد المنتجات من :provider', ['provider' => $pl]) }}</button></form>@endif
                                     <form method="POST" action="{{ route('integrations.sync', $key) }}">@csrf<button class="btn btn-ghost">{{ __('إرسال المخزون الآن') }}</button></form>
                                     <form method="POST" action="{{ route('integrations.disconnect', $key) }}" onsubmit="return confirm('{{ __('فصل الربط مع :provider؟ تتوقف الطلبات ومزامنة المخزون.', ['provider' => $pl]) }}')">@csrf<button class="btn btn-ghost text-rose-600">{{ __('فصل الربط') }}</button></form>
                                 </div>

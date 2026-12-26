@@ -15,7 +15,7 @@ class ProductQuickAddTest extends TestCase
     public function test_quick_add_product_from_editor_finder(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
 
         // الرمز يتولّد، والوحدة الافتراضية حبة، والباركود ينحفظ، والرد فيه حقول المحررات
         $r = $this->actingAs($owner)->postJson(route('products.quick'), ['name' => 'كابل شحن سريع', 'price' => 35, 'cost' => 12.5, 'barcode' => '6281000000999'])
@@ -35,7 +35,7 @@ class ProductQuickAddTest extends TestCase
         $this->postJson(route('products.quick'), ['name' => 'تركيب', 'price' => 50, 'type' => 'service'])->assertCreated()->assertJsonPath('product.type', 'service');
 
         // الكاشير بدون صلاحية المخزون ما يضيف أصناف
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->postJson(route('products.quick'), ['name' => 'x', 'price' => 1])->assertForbidden();
 
         // المحررات صارت بنافذة البحث بدل القائمة

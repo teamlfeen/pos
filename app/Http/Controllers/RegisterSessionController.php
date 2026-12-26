@@ -6,12 +6,13 @@ use App\Models\CashRegister;
 use App\Models\RegisterSession;
 use App\Models\User;
 use App\Services\RegisterSessionService;
+use App\Support\Barcode;
 use App\Support\DateRange;
 use App\Support\InvoicePdf;
+use App\Support\SalesPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class RegisterSessionController extends Controller
@@ -61,7 +62,8 @@ class RegisterSessionController extends Controller
         ], [], ['opening_cash' => __('العهدة النقدية')]);
         $this->sessions->open($register, (float) ($data['opening_cash'] ?? 0), $request->user(), $data['denominations'] ?? []);
 
-        return redirect()->route('pos', ['register' => $register->id])->with('status', __('تم فتح الوردية.'));
+        // من نقطة التأجير يعود إليها على الصندوق نفسه
+        return redirect()->route($request->input('next') === 'rentals' ? 'rentals.pos' : 'pos', ['register' => $register->id])->with('status', __('تم فتح الوردية.'));
     }
 
     public function show(Request $request, RegisterSession $session): View
@@ -74,6 +76,8 @@ class RegisterSessionController extends Controller
             'session' => $session,
             'summary' => $summary,
             'denominations' => RegisterSessionService::DENOMINATIONS,
+            // التاجر فرض عدّ الفئات (TAS-3705): المجموع يُحسب منها ولا يُكتب
+            'mustCount' => SalesPolicy::for($session->cashRegister->branch->establishment)['pos']['shift_denominations'],
             'terms' => $session->isOpen() ? $this->sessions->terminalsFor($session, $summary) : collect(),
         ]);
     }
@@ -88,10 +92,7 @@ class RegisterSessionController extends Controller
             'terminals' => ['nullable', 'array'], 'terminals.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'notes' => ['nullable', 'string', 'max:500'],
         ], [], ['counted_cash' => __('النقد المعدود')]);
-        $denoms = array_filter($data['denominations'] ?? [], fn ($n) => (int) $n > 0);
-        if (! $denoms && ($data['counted_cash'] ?? null) === null) {
-            throw ValidationException::withMessages(['counted_cash' => __('اكتب النقد المعدود أو عُدّ الفئات.')]);
-        }
+        $denoms = $this->sessions->assertCount($session, $data);
         $s = $this->sessions->close($session, (float) ($data['counted_cash'] ?? 0), $request->user(), $data['notes'] ?? null, $denoms, $data['terminals'] ?? []);
         $d = $s->totals['difference'];
 
@@ -111,13 +112,14 @@ class RegisterSessionController extends Controller
             'summary' => $session->isOpen() ? $this->sessions->summary($session) : $session->totals,
             'width' => in_array($request->integer('width'), [58, 80], true) ? $request->integer('width') : 80,
             'pdfUrl' => route('sessions.report.pdf', $session), 'backUrl' => route('sessions.show', $session),
+            'number' => $number = $session->zNumber(), 'barcode' => Barcode::code128DataUri($number, 40),
         ];
         if (! $pdf) {
             return view('sessions.z-report', $data);
         }
 
-        return response(InvoicePdf::fromHtml(view('sessions.z-report', $data)->render(), __('تقرير وردية :id', ['id' => $session->id]), $data['width']), 200, [
-            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="Z-'.$session->id.'.pdf"',
+        return response(InvoicePdf::fromHtml(view('sessions.z-report', $data)->render(), __('تقرير وردية :id', ['id' => $data['number']]), $data['width']), 200, [
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$data['number'].'.pdf"',
         ]);
     }
 

@@ -7,6 +7,7 @@ use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Services\ReturnService;
+use App\Support\SalesPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -47,11 +48,12 @@ class PosReturnController extends Controller
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
             'items.*.serials' => ['nullable', 'array', 'max:1000'],
             'items.*.serials.*' => ['string', 'max:60'],
-            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'exchange'])],
+            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'exchange', 'bnpl', 'online'])],
             'refund.payment_terminal_id' => ['nullable', 'integer'],
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'restock_codes' => ['boolean'], // رموز المنتجات الرقمية المرتجعة تعود إلى المخزون (إن لم يُعرض الرمز في صفحة التسليم)
         ]);
         $user = $request->user();
         $register = CashRegister::forUser($user)->findOrFail($data['cash_register_id']);
@@ -61,7 +63,7 @@ class PosReturnController extends Controller
         if ($exchange) {
             $data['refund'] = ['method' => 'gift_card']; // رصيد استرجاع (أو نفس بطاقة الهدية لو الأصل مدفوع بها)
         }
-        $note = $returns->create($invoice, $register, [...$data, 'location_id' => $register->location_id], $user);
+        $note = $returns->create($invoice, $register, [...$data, 'location_id' => $register->location_id, 'exchange' => $exchange], $user);
 
         $cardId = $note->payments->where('method', 'gift_card')->sortByDesc('amount')->first()?->gift_card_id;
         $card = $cardId ? GiftCard::find($cardId) : null;
@@ -70,7 +72,7 @@ class PosReturnController extends Controller
             'id' => $note->id,
             'number' => $note->number,
             'total' => (float) $note->total,
-            'refunds' => $note->payments->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount])->values(),
+            'refunds' => $note->payments->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount, 'label' => isset($p->meta['card_of']) ? $p->methodLabel([]) : (isset($p->meta['bnpl_of']) ? $p->meta['label'] : null)])->values(),
             'show_url' => route('invoices.show', $note),
             'print_url' => route('invoices.print', [$note, 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $note),
@@ -113,9 +115,9 @@ class PosReturnController extends Controller
 
     private function payload(Invoice $invoice): array
     {
-        $invoice->load('items.product:id,public_id,track_serials', 'party:id,public_id,name,phone', 'branch:id,public_id,name', 'payments');
+        $invoice->load('items.product:id,public_id,track_serials,return_rule,return_days', 'party:id,public_id,name,phone', 'branch:id,public_id,name', 'payments');
         $notes = Invoice::where('original_invoice_id', $invoice->id)->where('status', 'issued')->get(['id', 'public_id', 'number', 'total', 'issued_at']);
-        $back = InvoiceItem::whereIn('invoice_id', $notes->pluck('id'))->get(['original_item_id', 'quantity', 'serials'])->groupBy('original_item_id');
+        $back = InvoiceItem::whereIn('invoice_id', $notes->pluck('id'))->get(['original_item_id', 'quantity', 'serials', 'line_total'])->groupBy('original_item_id');
         $tz = config('app.display_timezone');
 
         return [
@@ -128,6 +130,11 @@ class PosReturnController extends Controller
             'buyer' => $invoice->buyer_name,
             'total' => (float) $invoice->total,
             'paid_by' => $invoice->payments->pluck('method')->unique()->values(),
+            // تابي وتمارا (TAS-3200): الرد عبر المزود حسب سياسة المنشأة
+            'bnpl' => collect(ReturnService::bnplPayments($invoice))->map(fn ($b) => ['name' => $b['name'], 'amount' => $b['amount'], 'left' => $b['left'], 'online' => (bool) $b['online_payment_id']])->values(),
+            // رابط الدفع بالبطاقة (TAS-3358): الرد إلى البطاقة نفسها عبر البوابة
+            'cards' => collect(ReturnService::cardPayments($invoice))->map(fn ($c) => ['name' => $c['name'], 'amount' => $c['amount'], 'left' => $c['left']])->values(),
+            'bnpl_refund' => SalesPolicy::for($invoice->establishment)['returns']['bnpl_refund'],
             'returned_total' => (float) $notes->sum('total'),
             'returns' => $notes->map(fn ($n) => ['number' => $n->number, 'total' => (float) $n->total, 'url' => route('invoices.show', $n)])->values(),
             'show_url' => route('invoices.show', $invoice),
@@ -144,7 +151,16 @@ class PosReturnController extends Controller
                     'returned' => (float) $prev->sum('quantity'),
                     'available' => round((float) $item->quantity - (float) $prev->sum('quantity'), 3),
                     'unit_refund' => (float) $item->quantity > 0 ? round((float) $item->line_total / (float) $item->quantity, 4) : 0,
+                    // لحساب الرد كما يحسبه ReturnService (حصة تراكمية): قيمة السطر وما رُدّ منها سابقًا
+                    'line_total' => (float) $item->line_total,
+                    'refunded' => round((float) $prev->sum('line_total'), 2),
                     'track' => (bool) $item->product?->track_serials,
+                    // قاعدة الصنف (TAS-3606) تظهر بجانب اسمه قبل المحاولة، والخادم يفرضها
+                    'return_note' => match ($item->product?->return_rule) {
+                        'none' => __('لا يُسترجع'),
+                        'days' => __('ضمان استرجاع :period', ['period' => SalesPolicy::days((int) $item->product->return_days)]),
+                        default => null,
+                    },
                     'serials' => array_values(array_diff($item->serials ?? [], $returnedSerials)),
                 ];
             })->values(),

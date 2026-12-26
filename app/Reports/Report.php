@@ -60,6 +60,27 @@ abstract class Report
         return [];
     }
 
+    /** اسم التقرير ووصفه وقسمه ورابط تصديره في العرض (التقرير المخصص يأخذها من تعريفه) */
+    public function name(): string
+    {
+        return static::title();
+    }
+
+    public function about(): string
+    {
+        return static::description();
+    }
+
+    public function groupLabel(): string
+    {
+        return __(\App\Http\Controllers\ReportController::GROUPS[static::group()][0]);
+    }
+
+    public function exportUrl(string $format, array $query = []): string
+    {
+        return route('reports.export', [static::key(), $format] + $query);
+    }
+
     /** تقارير بدون فترة (أرصدة حالية) */
     public function usesRange(): bool
     {

@@ -24,7 +24,7 @@ class FiscalYearTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     /** صافي أرصدة الإيرادات والمصروفات حتى تاريخ (بعد الإقفال لازم صفر) */
@@ -118,7 +118,7 @@ class FiscalYearTest extends TestCase
     public function test_only_owner_closes_and_only_latest_year_reopens(): void
     {
         $tz = config('app.display_timezone');
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('accounting.years'))->assertForbidden();
 
         $this->actingAs($this->owner)->post(route('accounting.years.close'), ['end_date' => now($tz)->subDays(10)->toDateString(), 'name' => 'A', 'confirm' => 1])->assertSessionHasNoErrors();

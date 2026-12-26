@@ -16,7 +16,7 @@ class SupplierAccountApiTest extends TestCase
     public function test_storekeeper_sees_supplier_balances_and_account_without_customer_actions(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $store = User::where('email', 'store@sabeel.test')->firstOrFail();
+        $store = User::where('email', 'store@lfeen.test')->firstOrFail();
         $supplier = Party::where('establishment_id', $store->establishment_id)->where('is_supplier', true)->where('balance', '<', 0)->firstOrFail();
         Sanctum::actingAs($store);
 
@@ -34,7 +34,7 @@ class SupplierAccountApiTest extends TestCase
 
         // الموظف بدون صلاحية مشتريات ما يشوف الموردين
         $this->app['auth']->forgetGuards();
-        Sanctum::actingAs(User::where('email', 'driver@sabeel.test')->firstOrFail());
+        Sanctum::actingAs(User::where('email', 'driver@lfeen.test')->firstOrFail());
         $this->getJson('/api/v1/suppliers')->assertForbidden();
         $this->getJson('/api/v1/suppliers/'.$supplier->public_id.'/account')->assertForbidden();
     }

@@ -64,7 +64,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-10 text-center text-slate-500">{{ request('c') ? __('لا توجد مبيعات ضمن نطاق الاستدعاء بهذه الحالة.') : __('لا توجد مبيعات ضمن نطاق الاستدعاء.') }}</td></tr>
+                        <x-empty-row cols="5">{{ request('c') ? __('لا توجد مبيعات ضمن نطاق الاستدعاء بهذه الحالة.') : __('لا توجد مبيعات ضمن نطاق الاستدعاء.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>
@@ -80,7 +80,7 @@
                     @forelse ($stock as $s)
                         <tr><td>{{ $s->product }}</td><td class="text-sm">{{ $s->branch }} · {{ $s->location }}</td><td dir="ltr" class="text-start text-sm">{{ $s->ref ?? '—' }}@if ($s->batch_no && $s->batch_no !== $s->ref)<div class="text-xs text-slate-500">Lot {{ $s->batch_no }}</div>@endif</td><td class="text-end font-semibold tabular-nums">{{ rtrim(rtrim(number_format((float) $s->quantity, 3, '.', ''), '0'), '.') }}</td></tr>
                     @empty
-                        <tr><td colspan="4" class="py-8 text-center text-slate-500">{{ __('لا توجد قطع متأثرة في المخزون.') }}</td></tr>
+                        <x-empty-row cols="4">{{ __('لا توجد قطع متأثرة في المخزون.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>

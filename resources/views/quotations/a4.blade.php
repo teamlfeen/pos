@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -119,7 +120,7 @@
                     @if ($q->party?->vat_number)<div>الرقم الضريبي: {{ $q->party->vat_number }}</div>@endif
                     @if ($q->party?->cr_number)<div>السجل التجاري: {{ $q->party->cr_number }}</div>@endif
                     @if ($q->customerPhone())<div>الجوال: <span dir="ltr">{{ $q->customerPhone() }}</span></div>@endif
-                    @if ($q->party?->address)<div class="muted">{{ is_array($q->party->address) ? collect($q->party->address)->filter()->implode('، ') : $q->party->address }}</div>@endif
+                    @if ($q->party?->address)<div class="muted"><x-na-pin :print="true" /> {{ is_array($q->party->address) ? collect($q->party->address)->filter()->implode('، ') : $q->party->address }}</div>@endif
                 </div>
             </td>
         </tr>
@@ -201,5 +202,6 @@
     </table>
     @include('partials.print-brand', ['doc' => 'quotation', 'part' => 'bottom'])
 </div>
+@if (! empty($public) && ! $forPdf)<x-made-with-lfeen :est="$est" plain />@endif
 </body>
 </html>

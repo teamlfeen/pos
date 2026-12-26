@@ -36,7 +36,7 @@ class LogoMonoTest extends TestCase
 
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment;
         Storage::disk('local')->put('logos/mono.png', $this->png([20, 20, 20]));
         $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => ['logo' => 'logos/mono.png']])]);

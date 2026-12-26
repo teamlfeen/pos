@@ -21,7 +21,7 @@ class PartyPhoneMoveTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->first = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'العميل الأول', 'phone' => '0551496768', 'is_customer' => true, 'notes' => 'عميل قديم']);
     }
 

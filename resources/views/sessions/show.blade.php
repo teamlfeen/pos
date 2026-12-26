@@ -1,4 +1,4 @@
-@php $m = \App\Models\CashMovement::METHODS; $f = fn ($v) => number_format((float) $v, 2); @endphp
+@php $m = \App\Models\CashMovement::REPORT_METHODS; $f = fn ($v) => number_format((float) $v, 2); @endphp
 <x-layouts.app :title="__('وردية :name', ['name' => $session->cashRegister->name])">
     <div class="mb-4 text-sm text-slate-500">{{ $session->cashRegister->branch->name }} · {{ __('فتحها') }} {{ $session->opener->name }} {{ $session->opened_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}
         @if ($session->closed_at) · {{ __('أغلقها') }} {{ $session->closer?->name }} {{ $session->closed_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}@endif</div>
@@ -23,14 +23,16 @@
             <div class="mb-2 font-bold">{{ __('حسب طريقة الدفع') }}</div>
             <div class="overflow-x-auto"><table class="table">
                 <thead><tr><th>{{ __('الطريقة') }}</th><th>{{ __('داخل') }}</th><th>{{ __('خارج') }}</th><th class="text-end">{{ __('الصافي') }}</th></tr></thead>
-                <tbody>@foreach ($summary['methods'] as $k => $row)<tr><td>{{ __($m[$k]) }}</td><td class="tabular-nums text-emerald-600">{{ $f($row['in']) }}</td><td class="tabular-nums text-rose-600">{{ $f($row['out']) }}</td><td class="text-end font-semibold tabular-nums">{{ $f($row['net']) }}</td></tr>@endforeach</tbody>
+                <tbody>@foreach ($summary['methods'] as $k => $row)<tr><td>{{ __($m[$k]) }}</td><td class="tabular-nums text-emerald-600">{{ $f($row['in']) }}</td><td class="tabular-nums text-rose-600">{{ $f($row['out']) }}</td><td class="text-end font-semibold tabular-nums">{{ $f($row['net']) }}</td></tr>
+                    @if ($k === 'online')@foreach ($summary['online_cards'] ?? [] as $c)<tr class="text-xs text-slate-500" data-online-card><td class="ps-6">{{ $c['label'] }} ({{ $c['count'] }})</td><td></td><td></td><td class="text-end tabular-nums">{{ $f($c['net']) }}</td></tr>@endforeach @endif
+                @endforeach</tbody>
             </table></div>
             <div class="mb-2 mt-6 font-bold">{{ __('أجهزة الشبكة') }}</div>
             <div class="overflow-x-auto"><table class="table">
                 <thead><tr><th>{{ __('الجهاز') }}</th><th>TID</th><th>{{ __('عدد العمليات') }}</th><th class="text-end">{{ __('الصافي') }}</th></tr></thead>
                 <tbody>
                 @forelse ($summary['terminals'] as $t)<tr><td>{{ $t['terminal'] }}</td><td dir="ltr" class="text-start">{{ $t['tid'] }}</td><td>{{ $t['count'] }}</td><td class="text-end font-semibold tabular-nums">{{ $f($t['in'] - $t['out']) }}</td></tr>
-                @empty<tr><td colspan="4" class="py-4 text-center text-slate-500">{{ __('لا توجد عمليات شبكة.') }}</td></tr>@endforelse
+                @empty<x-empty-row cols="4" compact>{{ __('لا توجد عمليات شبكة.') }}</x-empty-row>@endforelse
                 </tbody>
             </table></div>
         </div>
@@ -59,7 +61,7 @@
                 </div>
                 <div>
                     <label class="label">{{ __('النقد المعدود فعليًا') }}</label>
-                    <input name="counted_cash" type="number" step="0.01" min="0" class="input text-lg tabular-nums" data-counted value="{{ old('counted_cash') }}" placeholder="{{ __('مجموع الفئات أو اكتبه مباشرة') }}">
+                    <input name="counted_cash" type="number" step="0.01" min="0" class="input text-lg tabular-nums" data-counted value="{{ old('counted_cash') }}" placeholder="{{ $mustCount ? __('مجموع الفئات') : __('مجموع الفئات أو اكتبه مباشرة') }}" @readonly($mustCount)>
                     <div class="mt-1 flex justify-between text-sm"><span class="text-slate-500">{{ __('المتوقع') }} {{ $f($summary['expected_cash']) }}</span><span class="font-semibold tabular-nums" data-diff></span></div>
                 </div>
                 @if ($terms->isNotEmpty())

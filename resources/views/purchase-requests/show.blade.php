@@ -10,6 +10,15 @@
         @if ($reviewer && $req->status === 'approved')
             <a href="{{ route('purchase-orders.create', ['requests' => [$req->id]]) }}" class="btn btn-primary">{{ __('إنشاء أمر شراء') }}</a>
         @endif
+        @if ($req->forCustomer() && ! in_array($req->status, ['rejected', 'cancelled'], true))
+            <button type="button" class="btn btn-ghost" onclick="window.printDialog ? window.printDialog.open(@js(route('purchase-requests.slip', $req))) : window.open(@js(route('purchase-requests.slip', $req)))">{{ __('طباعة إيصال العميل') }}</button>
+        @endif
+        @if ($reviewer && in_array($req->status, ['approved', 'ordered', 'transfer'], true))
+            <form method="POST" action="{{ route('purchase-requests.arrived', $req) }}" onsubmit="return confirm(@js($req->forCustomer() ? __('تسجيل وصول الصنف وإبلاغ العميل؟') : __('تسجيل وصول الصنف؟')))">@csrf<button class="btn btn-ghost">{{ __('وصل الصنف') }}</button></form>
+        @endif
+        @if ($req->forCustomer() && $req->status === 'received')
+            <form method="POST" action="{{ route('purchase-requests.delivered', $req) }}">@csrf<button class="btn btn-primary">{{ __('سُلّم للعميل') }}</button></form>
+        @endif
         @if ($req->status === 'pending' && ($req->requested_by === auth()->id() || $reviewer))
             <form method="POST" action="{{ route('purchase-requests.cancel', $req) }}" onsubmit="return confirm(@js(__('إلغاء الطلب؟')))">@csrf<button class="btn btn-ghost text-rose-600">{{ __('إلغاء الطلب') }}</button></form>
         @endif
@@ -18,7 +27,10 @@
     @if ($errors->any())<div class="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
 
     {{-- مسار الحالة --}}
-    @php $steps = ['pending' => 'تم الطلب', 'approved' => 'الاعتماد', 'ordered' => 'أمر شراء للمورد']; $at = array_search($req->status, array_keys($steps), true); @endphp
+    @php
+        $steps = ['pending' => 'تم الطلب', 'approved' => 'الاعتماد'] + ($req->transfer_request_id ? ['transfer' => 'طُلب من فرع'] : ['ordered' => 'أمر شراء للمورد']) + ['received' => 'وصل'] + ($req->forCustomer() ? ['delivered' => 'سُلّم للعميل'] : []);
+        $at = array_search($req->status, array_keys($steps), true);
+    @endphp
     <div class="card mb-4 !py-3">
         @if (in_array($req->status, ['rejected', 'cancelled'], true))
             <div class="flex flex-wrap items-center gap-2"><span class="badge {{ PR::TONES[$req->status] }}">{{ __(PR::STATUSES[$req->status]) }}</span>
@@ -56,7 +68,7 @@
                             <td class="text-end tabular-nums">
                                 @if ($canApprove)
                                     <input name="quantities[{{ $i->id }}]" type="number" step="any" min="0" max="{{ $i->quantity }}" value="{{ $qty($i->quantity) }}" class="input !px-2 !py-1 text-end text-sm" dir="ltr" aria-label="{{ __('الكمية المعتمدة لـ :name', ['name' => $i->product->name]) }}">
-                                @elseif (in_array($req->status, ['approved', 'ordered'], true))
+                                @elseif (in_array($req->status, ['approved', 'ordered', 'transfer', 'received', 'delivered'], true))
                                     <span @class(['font-semibold', 'text-amber-600' => $i->approved_quantity !== null])>{{ $qty($i->finalQuantity()) }}</span>
                                 @else — @endif
                             </td>
@@ -77,17 +89,57 @@
             <div class="card">
                 <dl class="space-y-2 text-sm">
                     <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الحالة') }}</dt><dd><span class="badge {{ PR::TONES[$req->status] }}">{{ __(PR::STATUSES[$req->status]) }}</span>@if ($req->priority === 'urgent') <span class="badge badge-bad">{{ __('عاجل') }}</span>@endif</dd></div>
+                    <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('السبب') }}</dt><dd>{{ __(PR::REASONS[$req->reason] ?? PR::REASONS['restock']) }}</dd></div>
                     <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الموقع') }}</dt><dd>{{ $req->location->branch->name }} — {{ $req->location->name }}</dd></div>
-                    <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الطالب') }}</dt><dd>{{ $req->requester->name }}{{ $req->source === 'app' ? ' ('.__('من التطبيق').')' : '' }}</dd></div>
+                    <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الطالب') }}</dt><dd>{{ $req->requester->name }}{{ $req->source === 'app' ? ' ('.__('من التطبيق').')' : ($req->source === 'pos' ? ' ('.__('من نقطة البيع').')' : '') }}</dd></div>
                     <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('التاريخ') }}</dt><dd class="tabular-nums">{{ $req->created_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>
                     <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('مطلوب قبل') }}</dt><dd class="tabular-nums">{{ $req->needed_by?->toDateString() ?? '—' }}</dd></div>
                     @if ($req->notes)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('ملاحظات') }}</dt><dd class="whitespace-pre-line">{{ $req->notes }}</dd></div>@endif
                     @if ($req->reviewer && ! in_array($req->status, ['rejected', 'cancelled'], true))
                         <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('اعتمده') }}</dt><dd>{{ $req->reviewer->name }} · <span class="tabular-nums">{{ $req->reviewed_at?->timezone($tz)->format('Y-m-d H:i') }}</span>@if ($req->review_note)<div class="text-slate-500">{{ $req->review_note }}</div>@endif</dd></div>
                     @endif
+                    @if ($req->transferRequest)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('طلب التحويل') }}</dt><dd><a href="{{ route('transfer-requests.show', $req->transferRequest) }}" class="font-medium hover:underline" dir="ltr">{{ $req->transferRequest->number }}</a> · {{ $req->transferRequest->fromLocation->branch->name }} — {{ $req->transferRequest->fromLocation->name }} · {{ __(App\Models\TransferRequest::STATUSES[$req->transferRequest->status]) }}</dd></div>@endif
                     @if ($req->purchaseOrder)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('أمر الشراء') }}</dt><dd>@if ($reviewer)<a href="{{ route('purchase-orders.show', $req->purchaseOrder) }}" class="font-medium hover:underline" dir="ltr">{{ $req->purchaseOrder->number }}</a>@else<span dir="ltr">{{ $req->purchaseOrder->number }}</span>@endif · {{ __(App\Models\PurchaseOrder::STATUSES[$req->purchaseOrder->status]) }}</dd></div>@endif
                 </dl>
             </div>
+            @if ($sources->isNotEmpty())
+                <form method="POST" action="{{ route('purchase-requests.to-branch', $req) }}" class="card text-sm">
+                    @csrf
+                    <div class="mb-1 font-semibold">{{ __('متوفر في فرع آخر') }}</div>
+                    <p class="mb-2 text-xs text-slate-500">{{ __('اطلبه من الفرع بطلب تحويل بدل الشراء من المورد. يصبح «وصل» عند استلام التحويل.') }}</p>
+                    <div class="space-y-1.5">
+                        @foreach ($sources as $src)
+                            <label class="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><span class="flex items-center gap-2"><input type="radio" name="from_location_id" value="{{ $src['location']->id }}" required @checked($loop->first)>{{ $src['location']->branch->name }} — {{ $src['location']->name }}</span><span class="tabular-nums text-slate-500">{{ __('متاح :n', ['n' => $qty($src['available'])]) }}</span></label>
+                        @endforeach
+                    </div>
+                    <button class="btn btn-ghost mt-3 w-full">{{ __('طلب من الفرع') }}</button>
+                    @error('from_location_id')<p class="mt-1 text-rose-600">{{ $message }}</p>@enderror
+                </form>
+            @endif
+            @if ($req->forCustomer())
+                <div class="card">
+                    <div class="mb-2 flex items-center justify-between gap-2"><span class="font-semibold">{{ __('طلب عميل') }}</span>
+                        @if ($req->customer_notified_at)<span class="badge {{ $req->notify_channel === 'failed' ? 'badge-bad' : 'badge-good' }}">{{ $req->notify_channel === 'failed' ? __('تعذّر الإبلاغ') : ($req->notify_channel === 'wallet' ? __('أُبلغ على بطاقة المحفظة') : __('أُبلغ برسالة')) }}</span>@endif</div>
+                    <dl class="space-y-2 text-sm">
+                        <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('العميل') }}</dt><dd>@if ($req->party)<a href="{{ route('parties.show', $req->party) }}" class="font-medium hover:underline">{{ $req->customer_name }}</a>@else{{ $req->customer_name }}@endif</dd></div>
+                        <div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الجوال') }}</dt><dd><a href="tel:{{ $req->customer_phone }}" class="tabular-nums hover:underline" dir="ltr">{{ $req->customer_phone }}</a></dd></div>
+                        @if ($req->register)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('الصندوق') }}</dt><dd>{{ $req->register->name }}</dd></div>@endif
+                        @if ($req->arrived_at)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('وصل في') }}</dt><dd class="tabular-nums">{{ $req->arrived_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>@endif
+                        @if ($req->delivered_at)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('سُلّم في') }}</dt><dd class="tabular-nums">{{ $req->delivered_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>@endif
+                        @if ($req->invoice)<div class="flex gap-2"><dt class="w-28 shrink-0 text-slate-500">{{ __('فاتورة الاستلام') }}</dt><dd><a href="{{ route('invoices.show', $req->invoice) }}" class="hover:underline" dir="ltr">{{ $req->invoice->number }}</a></dd></div>@endif
+                    </dl>
+                    <div class="mt-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
+                        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">{{ __('العربون') }}</span>
+                            <span class="font-semibold tabular-nums">{{ $deposits->isNotEmpty() ? number_format((float) $deposits->sum('amount'), 2) : __('لا يوجد') }}</span></div>
+                        @foreach ($deposits as $dep)<div class="mt-1 flex justify-between text-xs text-slate-500"><a href="{{ route('deposits.voucher', $dep) }}" target="_blank" class="hover:underline" dir="ltr">{{ $dep->number }}</a><span class="tabular-nums">{{ number_format((float) $dep->amount, 2) }} · {{ __(App\Models\CustomerDeposit::STATUSES[$dep->status] ?? $dep->status) }}</span></div>@endforeach
+                        @if ($canDeposit)<button type="button" class="btn btn-ghost mt-2 w-full" onclick="document.getElementById('dlg-pr-deposit').showModal()">{{ __('قبض عربون') }}</button>@endif
+                        <p class="mt-1 text-xs text-slate-500">{{ __('يُخصم العربون تلقائيًا من فاتورة العميل في نقطة البيع عند الاستلام.') }}</p>
+                    </div>
+                    @if ($req->status === 'received')
+                        <form method="POST" action="{{ route('purchase-requests.notify', $req) }}" class="mt-3">@csrf<button class="btn btn-ghost w-full">{{ $req->customer_notified_at ? __('إبلاغ العميل مرة أخرى') : __('إبلاغ العميل') }}</button></form>
+                    @endif
+                </div>
+            @endif
             @if ($siblings->isNotEmpty() && $reviewer)
                 <div class="card text-sm">
                     <div class="mb-2 text-slate-500">{{ __('طلبات معتمدة أخرى للموقع نفسه — اجمعها في أمر واحد:') }}</div>
@@ -96,6 +148,23 @@
             @endif
         </div>
     </div>
+
+    @if ($canDeposit)
+        <dialog id="dlg-pr-deposit" class="m-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+            <form method="POST" action="{{ route('deposits.store') }}" class="space-y-4 p-6">
+                @csrf
+                <input type="hidden" name="party_id" value="{{ $req->party_id }}"><input type="hidden" name="purchase_request_id" value="{{ $req->id }}">
+                <input type="hidden" name="purpose" value="{{ __('طلب مسبق :number', ['number' => $req->number]) }}">
+                <div class="flex items-center justify-between gap-2"><h3 class="text-lg font-bold">{{ __('قبض عربون') }} — {{ $req->customer_name }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="sm:col-span-2"><label class="label" for="pd-amount">{{ __('المبلغ') }}</label><input id="pd-amount" name="amount" type="number" step="0.01" min="0.01" class="input text-lg tabular-nums" dir="ltr" required></div>
+                    @include('partials.pay-fields', ['prefix' => 'pd', 'registers' => $payRegisters, 'branch' => $req->branch_id])
+                </div>
+                <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('قبض وطباعة السند') }}</button></div>
+            </form>
+        </dialog>
+    @endif
+    @if (session('print_deposit'))<script>addEventListener('DOMContentLoaded', () => window.printDialog?.open(@js(route('deposits.voucher', \App\Models\CustomerDeposit::find(session('print_deposit')), false))))</script>@endif
 
     @if ($canApprove)
         <x-form-dialog id="dlg-reject" :label="__('رفض')" :action="route('purchase-requests.reject', $req)">

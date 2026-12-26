@@ -179,7 +179,7 @@ class PriceListController extends Controller
         $round = fn (float $v) => round(max(0, round($v / $r) * $r), 2);
         $minQ = (float) ($d['min_quantity'] ?? 1);
         $products = Product::with('units')->where('establishment_id', $estId)->where('is_active', true)
-            ->when($d['category_id'] ?? null, fn ($w, $c) => $w->where('category_id', $c))->get();
+            ->when($d['category_id'] ?? null, fn ($w, $c) => $w->whereIn('category_id', Category::subtree((int) $c)))->get();
         $existing = $priceList->items()->whereNotNull('product_id')->where('min_quantity', $minQ)->get()->keyBy(fn ($i) => $i->product_id.':'.($i->product_unit_id ?? 0));
         $count = 0;
         $skipped = 0;
@@ -264,7 +264,7 @@ class PriceListController extends Controller
         $list->load('items');
         $only = $request->query('only', 'listed') !== 'all';
         $products = Product::with('units', 'category:id,public_id,name', 'taxRate', 'parent:id,name')->where('establishment_id', $est->id)->where('is_active', true)
-            ->when($request->query('category'), fn ($w, $c) => $w->where('category_id', $c))
+            ->when($request->query('category'), fn ($w, $c) => $w->whereIn('category_id', Category::subtree((int) $c)))
             ->orderBy('category_id')->orderBy('name')->get();
         $incl = (bool) $est->prices_include_vat;
         $gross = fn (Product $p, float $v) => $incl ? $v : round($v * (1 + Tax::forSale($p, $est)['vat_rate'] / 100), 2);

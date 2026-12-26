@@ -56,7 +56,7 @@
                     </td>
                 </tr>
             @endforeach
-            @if ($visible->isEmpty())<tr><td colspan="6" class="py-8 text-center text-slate-500">{{ __('لا يوجد حساب يطابق البحث.') }}</td></tr>@endif
+            @if ($visible->isEmpty())<x-empty-row cols="6">{{ __('لا يوجد حساب يطابق البحث.') }}</x-empty-row>@endif
             </tbody>
         </table>
     </div>

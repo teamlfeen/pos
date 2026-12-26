@@ -11,6 +11,7 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -81,7 +82,7 @@
 
     <div class="grid">
         <div class="box"><span class="muted">{{ __('الموقع') }}</span><b>{{ $c->location->branch->name }} — {{ $c->location->name }}</b></div>
-        <div class="box"><span class="muted">{{ __('النطاق') }}</span><b>{{ $c->scope === 'category' ? __('تصنيف: :name', ['name' => $c->category?->name]) : __('جرد كامل للموقع') }}{{ $c->blind ? ' · '.__('جرد أعمى') : '' }}</b></div>
+        <div class="box"><span class="muted">{{ __('النطاق') }}</span><b>{{ $c->scopeLabel(true) }}{{ $c->blind ? ' · '.__('جرد أعمى') : '' }}</b></div>
         <div class="box"><span class="muted">{{ __('الحالة') }}</span><b>{{ __(\App\Models\StockCount::STATUSES[$c->status]) }}@if ($c->approved_at) — {{ $c->approved_at->timezone($tz)->format('Y-m-d H:i') }} · {{ $c->approver?->name }}@endif</b></div>
         <div class="box"><span class="muted">{{ $sheet ? __('عدد الأصناف') : __('المعدود / الأصناف') }}</span><b>{{ $sheet ? $summary['lines'] : $summary['counted'].' / '.$summary['lines'] }}</b></div>
     </div>

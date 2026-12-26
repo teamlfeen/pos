@@ -17,14 +17,7 @@ class Spreadsheet
     /** @return array{headers: list<string>, rows: list<list<string>>} */
     public static function read(string $path, string $name): array
     {
-        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-        $rows = match ($ext) {
-            'xlsx' => self::readXlsx($path),
-            'csv', 'txt' => self::readCsv($path),
-            default => throw new RuntimeException(__('صيغة الملف غير مدعومة — ارفع ملف Excel (xlsx) أو CSV.')),
-        };
-        // حذف الصفوف الفاضية والأعمدة الفاضية في آخر العناوين
-        $rows = array_values(array_filter($rows, fn ($r) => implode('', array_map('trim', $r)) !== ''));
+        $rows = self::raw($path, $name);
         if (! $rows) {
             throw new RuntimeException(__('الملف فارغ.'));
         }
@@ -42,6 +35,22 @@ class Spreadsheet
         $rows = array_map(fn ($r) => array_map(fn ($v) => trim((string) $v), array_slice(array_pad($r, $width, ''), 0, $width)), $rows);
 
         return ['headers' => $headers, 'rows' => $rows];
+    }
+
+    /**
+     * صفوف الملف كما هي بلا الصفوف الفارغة ولا افتراض أن الأول عناوين (تقارير التسوية تبدأ جدولها بعد ترويسة، TAS-3089)
+     *
+     * @return list<list<string>>
+     */
+    public static function raw(string $path, string $name): array
+    {
+        $rows = match (strtolower(pathinfo($name, PATHINFO_EXTENSION))) {
+            'xlsx' => self::readXlsx($path),
+            'csv', 'txt' => self::readCsv($path),
+            default => throw new RuntimeException(__('صيغة الملف غير مدعومة — ارفع ملف Excel (xlsx) أو CSV.')),
+        };
+
+        return array_values(array_filter($rows, fn ($r) => implode('', array_map('trim', array_map('strval', $r))) !== ''));
     }
 
     private static function readCsv(string $path): array

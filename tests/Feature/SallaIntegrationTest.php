@@ -29,7 +29,7 @@ class SallaIntegrationTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         config(['services.salla.client_id' => 'sid', 'services.salla.client_secret' => 'ssecret', 'services.salla.webhook_secret' => null]);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'salla-shop', 'name' => 'متجر سلة', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
@@ -180,5 +180,59 @@ class SallaIntegrationTest extends TestCase
         // توكن جديد صالح: لا تجديد ثانٍ (refresh token يُستخدم مرة واحدة)
         app(StoreSync::class)->ensureFresh($i);
         Http::assertSentCount(2);
+    }
+
+    /** منتج على شكل وثائق سلة (GET /products) */
+    private function sallaProduct(array $over = []): array
+    {
+        return array_replace_recursive(['id' => 1, 'name' => 'زيت الأرغان', 'sku' => 'ARG-1', 'price' => ['amount' => 70, 'currency' => 'SAR'],
+            'regular_price' => ['amount' => 90], 'sale_price' => ['amount' => 70], 'quantity' => 12, 'unlimited_quantity' => false, 'status' => 'sale',
+            'main_image' => 'https://cdn.salla.sa/a.jpg', 'images' => [['url' => 'https://cdn.salla.sa/a.jpg'], ['url' => 'https://cdn.salla.sa/b.jpg']],
+            'categories' => [['name' => 'زيوت'], ['name' => 'عروض']], 'description' => '<p>زيت طبيعي</p>', 'weight' => 250, 'weight_type' => 'g'], $over);
+    }
+
+    public function test_owner_imports_salla_products_into_a_reviewed_import_matching_by_sku_then_unique_name(): void
+    {
+        $i = $this->connected();
+        $existing = Product::where('sku', 'SAL-001')->firstOrFail();
+        Http::fake(['api.salla.dev/admin/v2/products*' => fn (Request $r) => Http::response(str_contains($r->url(), 'page=1') ? [
+            'data' => [
+                $this->sallaProduct(),
+                // بلا SKU: يُطابق بالاسم الفريد مع الصنف الموجود
+                $this->sallaProduct(['id' => 2, 'name' => $existing->name, 'sku' => '', 'price' => ['amount' => 55], 'regular_price' => ['amount' => 55], 'sale_price' => ['amount' => 0], 'unlimited_quantity' => true, 'quantity' => null]),
+            ], 'pagination' => ['totalPages' => 2]] : [
+            'data' => [$this->sallaProduct(['id' => 3, 'name' => 'حناء مخفية', 'sku' => 'HEN-1', 'status' => 'hidden', 'categories' => []])], 'pagination' => ['totalPages' => 2]])]);
+
+        $this->actingAs($this->owner)->get(route('integrations.index'))->assertOk()->assertSee('استيراد المنتجات من سلة');
+        $res = $this->post(route('integrations.products', 'salla'))->assertRedirect()->assertSessionHas('status');
+        $import = \App\Models\DataImport::latest('id')->first();
+        $res->assertRedirect(route('imports.show', $import));
+        $this->assertSame('upsert', $import->mode);
+        $this->assertSame(3, $import->total_rows);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/products') && $r->hasHeader('Authorization', 'Bearer at-1'));
+
+        $rows = collect(app(\App\Services\DataImporter::class)->analyze($import))->keyBy('label');
+        $this->assertSame('create', $rows['زيت الأرغان']['action']);
+        $this->assertSame(['name' => 'زيت الأرغان', 'sku' => 'ARG-1'], array_intersect_key($rows['زيت الأرغان']['data'], ['name' => 1, 'sku' => 1]));
+        $this->assertEquals(70, $rows['زيت الأرغان']['data']['price']);
+        $this->assertEquals(90, $rows['زيت الأرغان']['data']['compare_price']);
+        $this->assertSame('update', $rows[$existing->name]['action']);
+        $this->assertSame($existing->id, $rows[$existing->name]['id']);
+        $this->assertStringContainsString('طوبق بالاسم', implode(' ', $rows[$existing->name]['warnings']));
+        $this->assertSame('create', $rows['حناء مخفية']['action']);
+
+        $this->get(route('imports.show', $import))->assertOk()->assertSee('زيت الأرغان');
+    }
+
+    public function test_salla_order_line_without_a_matching_sku_is_matched_by_unique_name(): void
+    {
+        $i = $this->connected(['import_orders' => true]);
+        $existing = Product::where('sku', 'SAL-001')->firstOrFail();
+        $order = app(StoreSync::class)->importOrder($i, $this->sallaOrder(['items' => [
+            ['name' => $existing->name, 'sku' => '', 'quantity' => 1, 'amounts' => ['total' => ['amount' => 46]]],
+            ['name' => 'غير معروف', 'sku' => 'NOPE', 'quantity' => 1, 'amounts' => ['total' => ['amount' => 5]]],
+        ]]));
+        $this->assertNotNull($order, (string) $i->fresh()->last_error);
+        $this->assertSame([$existing->id], $order->items()->pluck('product_id')->all());
     }
 }

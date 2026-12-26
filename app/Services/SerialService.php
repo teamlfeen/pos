@@ -108,6 +108,8 @@ class SerialService
         if (! empty($opt['prefer_purchase'])) {
             $rest = $rest->sortBy(fn ($s) => $s->purchase_id === (int) $opt['prefer_purchase'] ? 0 : 1);
         }
+        // المحجوزة بعربون لطلب آخر (TAS-2931) آخر ما يُختار تلقائيًا، إلا إن كان هذا الطلب هو الحاجز
+        $rest = $rest->sortBy(fn ($s) => $s->isReserved() && $s->reserved_order_id !== ($opt['order_id'] ?? null) ? 1 : 0);
         // الباقي بالأقدم استلامًا، والقطعة المرقمة قبل الكمية «بدون رقم» (عشان نعرف وين راحت)
         $picked = $chosen->concat($rest->take($qty - $chosen->count()));
 
@@ -116,6 +118,10 @@ class SerialService
         foreach ($picked as $s) {
             $s->status = $status;
             $s->location_id = $status === 'sold' ? $m->location_id : null; // المباع يحفظ موقع البيع
+            if ($status !== 'in_transit') {
+                $s->reserved_order_id = null; // خرجت من المخزون فلا حجز (والمنقولة تبقى محجوزة حتى تصل)
+                $s->reserved_until = null;
+            }
             if ($status === 'sold') {
                 $s->invoice_id = $invoice?->id;
                 $s->party_id = $invoice?->party_id;

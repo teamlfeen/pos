@@ -71,7 +71,7 @@
                         <td class="whitespace-nowrap">@if ($d = $duty[$e->id] ?? null)<span class="badge {{ $d['badge'] }}" @if ($d['note']) title="{{ $d['note'] }}" @endif>{{ $d['label'] }}</span>@else<span class="text-slate-400">—</span>@endif</td>
                     </tr>
                 @empty
-                    <tr><td colspan="12" class="py-10 text-center text-slate-500">{{ __('لا يوجد موظفون مطابقون للبحث.') }}</td></tr>
+                    <x-empty-row cols="12">{{ __('لا يوجد موظفون مطابقون للبحث.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -82,8 +82,8 @@
     @can('hr-employees-manage')
     <x-form-dialog id="dlg-hr-settings" :label="__('إعدادات الموظفين')" :action="route('hr.settings')">
         <div class="fd-sec">{{ __('رصيد الإجازة السنوية') }}</div>
-        <label class="sm:col-span-2 flex items-start gap-2 text-sm"><input type="radio" name="leave_balance" value="1" class="mt-1"><span><b>{{ __('متابعة الرصيد') }}</b><span class="block text-slate-500">{{ __('يُحسب لكل موظف رصيد من استحقاقه السنوي، وتُخصم منه الإجازة السنوية ولا تتجاوزه، ويدخل الباقي في تسوية نهاية الخدمة.') }}</span></span></label>
-        <label class="sm:col-span-2 flex items-start gap-2 text-sm"><input type="radio" name="leave_balance" value="0" class="mt-1"><span><b>{{ __('بلا رصيد') }}</b><span class="block text-slate-500">{{ __('تُسجَّل الإجازات دون حد ولا خصم، ولا يظهر الرصيد في ملف الموظف ولا في تطبيقه.') }}</span></span></label>
+        <label class="sm:col-span-2 flex items-start gap-2 text-sm"><input required type="radio" name="leave_balance" value="1" class="mt-1"><span><b>{{ __('متابعة الرصيد') }}</b><span class="block text-slate-500">{{ __('يُحسب لكل موظف رصيد من استحقاقه السنوي، وتُخصم منه الإجازة السنوية ولا تتجاوزه، ويدخل الباقي في تسوية نهاية الخدمة.') }}</span></span></label>
+        <label class="sm:col-span-2 flex items-start gap-2 text-sm"><input required type="radio" name="leave_balance" value="0" class="mt-1"><span><b>{{ __('بلا رصيد') }}</b><span class="block text-slate-500">{{ __('تُسجَّل الإجازات دون حد ولا خصم، ولا يظهر الرصيد في ملف الموظف ولا في تطبيقه.') }}</span></span></label>
     </x-form-dialog>
     @endcan
 </x-layouts.app>

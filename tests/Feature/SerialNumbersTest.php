@@ -35,7 +35,7 @@ class SerialNumbersTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->supplier = Party::where('establishment_id', $this->owner->establishment_id)->where('is_supplier', true)->first();
         $this->actingAs($this->owner)->post(route('products.store'), [
@@ -114,6 +114,22 @@ class SerialNumbersTest extends TestCase
         $this->actingAs($this->owner)->get(route('serials.index'))->assertOk()->assertSee('S3')->assertDontSee('>S1<', false);
         $this->actingAs($this->owner)->get(route('invoices.show', $inv))->assertOk()->assertSee('S2');
         $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('"sn":["S3"]', false);
+    }
+
+    public function test_piece_history_links_only_documents_the_viewer_may_open(): void
+    {
+        $p = $this->receive('K1', 1);
+        $this->sell(['K1'], 1)->assertCreated();
+        $inv = \App\Models\Invoice::latest('id')->firstOrFail();
+        $this->actingAs($this->owner)->get(route('serials.show', ['serial' => 'K1']))->assertOk()
+            ->assertSee(route('purchases.show', $p), false)->assertSee(route('invoices.show', $inv), false);
+
+        // الكاشير يرى رقم فاتورة الشراء بلا رابط (صفحتها 403 له)، ورابط فاتورة البيع يبقى
+        $cashier = User::where('email', 'cashier@lfeen.test')->firstOrFail();
+        $this->assertFalse($cashier->can('purchase'));
+        $this->actingAs($cashier)->get(route('serials.show', ['serial' => 'K1']))->assertOk()
+            ->assertSee($p->number)->assertDontSee(route('purchases.show', $p), false)->assertSee(route('invoices.show', $inv), false);
+        $this->get(route('purchases.show', $p))->assertForbidden();
     }
 
     public function test_transfer_moves_pieces_in_transit_and_purchase_return_sends_chosen_ones_back(): void

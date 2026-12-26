@@ -25,7 +25,7 @@ class PosVoidLogTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->whereIn('branch_id', $this->cashier->branchIds())->first();
         $this->product = Product::where('establishment_id', $this->cashier->establishment_id)->first();
     }
@@ -80,7 +80,7 @@ class PosVoidLogTest extends TestCase
             ['id' => 'c1', 'action' => 'line_removed', 'item' => 'قهوة · حبة', 'quantity' => 1, 'amount' => 10],
             ['id' => 'c2', 'action' => 'sale_cleared', 'lines' => 2, 'amount' => 30, 'reason' => 'خطأ إدخال'],
         ])->assertOk();
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
 
         $this->actingAs($owner)->get(route('reports.show', 'pos-voids'))->assertOk()
             ->assertSee('قهوة · حبة')->assertSee('مسح الفاتورة')->assertSee('خطأ إدخال')->assertSee('2 صنف');

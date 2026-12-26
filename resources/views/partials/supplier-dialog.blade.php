@@ -18,11 +18,9 @@
 
     <div class="fd-sec">{{ __('الفرع الرئيسي') }}</div>
     <div class="sm:col-span-2"><label class="label" for="sd-b-label">{{ __('اسم الفرع') }}</label><input id="sd-b-label" name="primary[label]" class="input" placeholder="{{ __('الفرع الرئيسي، فرع جدة…') }}"></div>
-    <div><label class="label" for="sd-b-city">{{ __('المدينة') }}</label><input id="sd-b-city" name="primary[city]" class="input"></div>
-    <div><label class="label" for="sd-b-dist">{{ __('الحي') }}</label><input id="sd-b-dist" name="primary[district]" class="input"></div>
+    @include('partials.geo-address', ['id' => 'sd-b', 'prefix' => 'primary'])
     <div><label class="label" for="sd-b-contact">{{ __('مسؤول التواصل') }}</label><input id="sd-b-contact" name="primary[contact_name]" class="input" placeholder="{{ __('مندوب المبيعات') }}"></div>
     <div><label class="label" for="sd-b-phone">{{ __('جوال الفرع') }}</label><input id="sd-b-phone" name="primary[phone]" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
-    <div><label class="label" for="sd-b-street">{{ __('الشارع') }}</label><input id="sd-b-street" name="primary[street]" class="input"></div>
     <div><label class="label" for="sd-b-details">{{ __('وصف أو رابط الموقع') }}</label><input id="sd-b-details" name="primary[details]" class="input" placeholder="{{ __('أوقات الاستلام، رابط خرائط Google…') }}"></div>
     <p class="text-xs text-slate-500 sm:col-span-2">{{ __('للمورد أكثر من فرع؟ أضفها من صفحته، ويمكنك اختيار الفرع في أمر الشراء.') }}</p>
 

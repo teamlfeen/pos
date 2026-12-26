@@ -19,7 +19,7 @@ class LocaleTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_arabic_by_default_and_the_choice_is_saved_on_the_account(): void

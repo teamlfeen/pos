@@ -33,8 +33,8 @@ class PromotionCodeTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         DB::table('stock_levels')->update(['quantity' => 500]);
         Promotion::query()->delete();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->whereDoesntHave('units')->whereDoesntHave('branchPrices')->first();
     }
@@ -94,14 +94,14 @@ class PromotionCodeTest extends TestCase
 
     public function test_storefront_quote_and_order_with_code_and_cancel_releases_use(): void
     {
-        $store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'code-shop', 'name' => 'متجر', 'is_active' => true, 'pickup' => true, 'delivery' => false]);
         $product = Product::where('establishment_id', $this->owner->establishment_id)->where('is_active', true)->where('type', 'stock')->whereDoesntHave('variants')
             ->whereIn('id', DB::table('stock_levels')->where('location_id', $store->location_id)->pluck('product_id'))->firstOrFail();
         $promo = $this->promo(['max_uses' => 1, 'scope' => 'products', 'product_ids' => [$product->id]]);
         $items = [['product_id' => $product->id, 'quantity' => 2]];
 
-        $this->get(route('store.show', $store->slug))->assertOk()->assertSee('كود الخصم');
+        $this->get(route('store.cart', $store->slug))->assertOk()->assertSee('كود الخصم');
         $this->postJson(route('store.quote', $store->slug), ['items' => $items])->assertOk()->assertJsonPath('lines.0.promo', null);
         $this->postJson(route('store.quote', $store->slug), ['items' => $items, 'promo_code' => 'bad'])->assertOk()->assertJsonPath('code.ok', false);
         $this->postJson(route('store.quote', $store->slug), ['items' => $items, 'promo_code' => 'winter25'])->assertOk()

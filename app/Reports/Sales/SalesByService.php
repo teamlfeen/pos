@@ -24,6 +24,6 @@ class SalesByService extends RestaurantBreakdown
 
     protected function label($name, $key): string
     {
-        return isset(RestaurantOrder::SERVICES[$key]) ? __(RestaurantOrder::SERVICES[$key]) : __('بيع مباشر بلا طلب');
+        return isset(RestaurantOrder::SERVICES[$key]) ? RestaurantOrder::serviceName($key) : __('بيع مباشر بلا طلب');
     }
 }

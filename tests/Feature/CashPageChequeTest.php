@@ -16,7 +16,7 @@ class CashPageChequeTest extends TestCase
     public function test_cash_page_lists_cheque_movements(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $m = CashMovement::where('establishment_id', $owner->establishment_id)->latest('id')->firstOrFail();
         $m->forceFill(['method' => 'cheque'])->save();
 

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Invoice;
+use App\Support\BusinessDay;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
@@ -28,15 +29,17 @@ class SalesAnalytics
     /**
      * @return Collection<int, array{key:string,label:string,from:string,to:string,sales:float,returns:float,net:float,count:int,vat:float,profit:float}>
      */
-    public function series(int $estId, Collection $branchIds, CarbonImmutable $from, CarbonImmutable $to, string $group = 'day', ?\Closure $scope = null): Collection
+    public function series(int $estId, Collection $branchIds, CarbonImmutable $from, CarbonImmutable $to, string $group = 'day', ?\Closure $scope = null, int $hour = 0): Collection
     {
         $base = fn () => DB::table('invoices')->where('invoices.establishment_id', $estId)->whereIn('invoices.branch_id', $branchIds)
-            ->where('invoices.status', 'issued')->whereIn('invoices.kind', Invoice::SALES_KINDS)->whereBetween('invoices.issued_at', [$from->startOfDay(), $to->endOfDay()])
+            ->where('invoices.status', 'issued')->whereIn('invoices.kind', Invoice::SALES_KINDS)->whereBetween('invoices.issued_at', BusinessDay::window($from->startOfDay(), $to->endOfDay(), $hour))
             ->when($scope, fn ($q) => $scope($q));
 
-        $daily = $base()->selectRaw('DATE(issued_at) d, kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('d', 'kind')->get();
+        // اليوم التجاري (TAS-3280): فاتورة 02:00 تُحسب على يوم أمس حين يبدأ اليوم 04:00
+        $day = BusinessDay::dateSql('invoices.issued_at', $hour);
+        $daily = $base()->selectRaw("$day d, kind, COUNT(*) c, SUM(total) t, SUM(vat) v")->groupBy('d', 'kind')->get();
         $cogs = $base()->join('invoice_items', 'invoice_items.invoice_id', '=', 'invoices.id')
-            ->selectRaw("DATE(invoices.issued_at) d, SUM(CASE WHEN invoices.kind = 'sale' THEN 1 ELSE -1 END * invoice_items.quantity * invoice_items.unit_cost) c")
+            ->selectRaw("$day d, SUM(CASE WHEN invoices.kind = 'sale' THEN 1 ELSE -1 END * invoice_items.quantity * invoice_items.unit_cost) c")
             ->groupBy('d')->pluck('c', 'd');
 
         $bucket = fn (CarbonImmutable $d) => match ($group) {

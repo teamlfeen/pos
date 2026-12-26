@@ -21,7 +21,7 @@ class PosPaymentLayoutTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_split_payments_live_in_the_payment_dialog_and_lines_have_unit_and_price_columns(): void
@@ -30,8 +30,8 @@ class PosPaymentLayoutTest extends TestCase
         $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $register->id]))->assertOk()->getContent();
 
         $dialog = substr($html, strpos($html, 'id="payDlg"'), strpos($html, '</dialog>', strpos($html, 'id="payDlg"')) - strpos($html, 'id="payDlg"'));
-        // كل طرق الدفع في شبكة واحدة (البطاقة والنقاط والعربون معها)، ولا زر «تقسيم»: المبلغ الأقل يُكمل بطريقة أخرى تلقائيًا
-        foreach (['id="pays"', 'id="tRest"', 'id="qMethods"', 'id="giftBtn"', 'id="depBtn"', 'id="ptsBtn"', 'id="qCardAmt"', 'id="qTrAmt"', 'id="qPre"', 'يُكمَل بطريقة أخرى'] as $needle) {
+        // طرق الدفع في حقل اختيار واحد (TAS-2900)، والبطاقة والنقاط والعربون في آخر قائمته، ولا زر «تقسيم»: المبلغ الأقل يُكمل بطريقة أخرى تلقائيًا
+        foreach (['id="pays"', 'id="tRest"', 'id="qPick"', 'id="qList"', 'id="giftBtn"', 'id="depBtn"', 'id="ptsBtn"', 'id="qCardAmt"', 'id="qTrAmt"', 'id="qPre"', 'يُكمَل بطريقة أخرى'] as $needle) {
             $this->assertStringContainsString($needle, $dialog);
         }
         $this->assertStringNotContainsString('تقسيم المبلغ', $dialog);

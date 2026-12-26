@@ -2,9 +2,12 @@
 
 namespace App\Reports\Stock;
 
+use App\Models\Category;
+use App\Models\Invoice;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Services\StockPlanning as Planner;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -13,21 +16,45 @@ class StockPlanning extends Report
 {
     public const VIEWS = ['buy' => 'الشراء المقترح', 'dead' => 'الراكد (بدون بيع)', 'abc' => 'تصنيف ABC'];
 
-    public static function key(): string { return 'stock-planning'; }
+    public static function key(): string
+    {
+        return 'stock-planning';
+    }
 
-    public static function title(): string { return __('تخطيط المخزون'); }
+    public static function title(): string
+    {
+        return __('تخطيط المخزون');
+    }
 
-    public static function group(): string { return 'stock'; }
+    public static function group(): string
+    {
+        return 'stock';
+    }
 
-    public static function description(): string { return __('من حركة البيع الفعلية: سرعة البيع اليومية وأيام التغطية والمطلوب في أوامر شراء مفتوحة ← الكمية المقترح شراؤها. «الراكد» = رصيد بدون أي بيع في الفترة وقيمته المجمّدة. «ABC» = الأصناف حسب مساهمتها في المبيعات (A أعلى 80%).'); }
+    public static function description(): string
+    {
+        return __('من حركة البيع الفعلية: سرعة البيع اليومية وأيام التغطية والمطلوب في أوامر شراء مفتوحة ← الكمية المقترح شراؤها. «الراكد» = رصيد بدون أي بيع في الفترة وقيمته المجمّدة. «ABC» = الأصناف حسب مساهمتها في المبيعات (A أعلى 80%).');
+    }
 
-    public function filters(): array { return ['branch', 'location', 'category', 'plan_view', 'plan_days', 'plan_target']; }
+    public function filters(): array
+    {
+        return ['branch', 'location', 'category', 'plan_view', 'plan_days', 'plan_target'];
+    }
 
-    private function view(ReportContext $ctx): string { return $ctx->str('plan_view', array_keys(self::VIEWS), 'buy'); }
+    private function view(ReportContext $ctx): string
+    {
+        return $ctx->str('plan_view', array_keys(self::VIEWS), 'buy');
+    }
 
-    private function days(ReportContext $ctx): int { return (int) $ctx->str('plan_days', array_map('strval', array_keys(Planner::DAYS)), '30'); }
+    private function days(ReportContext $ctx): int
+    {
+        return (int) $ctx->str('plan_days', array_map('strval', array_keys(Planner::DAYS)), '30');
+    }
 
-    private function target(ReportContext $ctx): int { return (int) $ctx->str('plan_target', array_map('strval', array_keys(Planner::TARGETS)), '30'); }
+    private function target(ReportContext $ctx): int
+    {
+        return (int) $ctx->str('plan_target', array_map('strval', array_keys(Planner::TARGETS)), '30');
+    }
 
     public function columns(ReportContext $ctx): array
     {
@@ -61,7 +88,7 @@ class StockPlanning extends Report
             return $plan->filter(fn ($r) => $r->stock > 0 && $r->used <= 0)
                 ->map(fn ($r) => ['product' => $r->name, 'sku' => $r->sku, 'location' => $loc($r), 'qty' => $r->stock,
                     'value' => round($r->stock * (float) $r->cost, 2), 'last_sale' => $r->last_sale ?? '—',
-                    'idle' => $r->last_sale ? (string) (int) \Illuminate\Support\Carbon::parse($r->last_sale)->diffInDays(now()) : __('لم يُبع إطلاقًا')])
+                    'idle' => $r->last_sale ? (string) (int) Carbon::parse($r->last_sale)->diffInDays(now()) : __('لم يُبع إطلاقًا')])
                 ->sortByDesc('value')->values();
         }
 
@@ -77,9 +104,9 @@ class StockPlanning extends Report
         $since = now()->subDays($this->days($ctx));
         $rows = DB::table('invoice_items as it')->join('invoices', 'invoices.id', '=', 'it.invoice_id')->join('products as p', 'p.id', '=', 'it.product_id')
             ->where('invoices.establishment_id', $ctx->estId)->whereIn('invoices.branch_id', $ctx->branchIds)->where('invoices.status', 'issued')
-            ->whereIn('invoices.kind', \App\Models\Invoice::SALES_KINDS)->where('invoices.issued_at', '>=', $since)
+            ->whereIn('invoices.kind', Invoice::SALES_KINDS)->where('invoices.issued_at', '>=', $since)
             ->whereNotIn('p.type', ['service', 'made']) // الخدمات والمحضَّر عند البيع ما لها مخزون
-            ->when($ctx->int('category'), fn ($q, $v) => $q->where('p.category_id', $v))
+            ->when($ctx->int('category'), fn ($q, $v) => $q->whereIn('p.category_id', Category::subtree($v)))
             ->groupBy('p.id', 'p.name', 'p.sku')
             ->selectRaw('p.id, p.name, p.sku, SUM('.ReportContext::sign().' * it.quantity * COALESCE(it.unit_factor, 1)) as qty, SUM('.ReportContext::sign().' * it.line_total) as revenue')
             ->havingRaw('SUM('.ReportContext::sign().' * it.line_total) > 0')->orderByDesc('revenue')->get();
@@ -103,6 +130,10 @@ class StockPlanning extends Report
     public function actions(ReportContext $ctx): array
     {
         $loc = $ctx->int('location');
+        if ($this->view($ctx) === 'dead') {
+            // درجات الركود والعرض المقترح لكل صنف (TAS-3181)
+            return $ctx->user->can('settings') && \App\Support\Addons::on($ctx->user->establishment, 'promotions') ? [[__('المخزون الراكد والعروض المقترحة'), route('promotions.slow-stock')]] : [];
+        }
         if ($this->view($ctx) !== 'buy') {
             return [];
         }

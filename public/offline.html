@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<title>لا يوجد اتصال</title>
+<!-- صفحة التطبيق المثبّت عند انقطاع الشبكة (public/sw.js، TAS-3446): ثابتة بلا خادم، بلغة آخر صفحة فُتحت ووضعها -->
+<style>
+    :root { color-scheme: light dark; --bg: #fafafa; --fg: #18181b; --mute: #71717a; --card: #fff; --line: #e4e4e7; --ink: #0a0a0a; --on-ink: #fff; }
+    html.dark { --bg: #0a0a0a; --fg: #f4f4f5; --mute: #a1a1aa; --card: #18181b; --line: #27272a; --ink: #fff; --on-ink: #0a0a0a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    main { width: 100%; max-width: 26rem; text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 1.5rem; padding: 2.25rem 1.75rem; }
+    img { width: 4rem; height: 4rem; border-radius: 1rem; }
+    h1 { font-size: 1.35rem; margin: 1.25rem 0 .5rem; }
+    p { margin: 0; color: var(--mute); line-height: 1.8; font-size: .95rem; }
+    button { margin-top: 1.5rem; width: 100%; padding: .85rem 1rem; border: 0; border-radius: .9rem; background: var(--ink); color: var(--on-ink); font: inherit; font-weight: 700; cursor: pointer; }
+</style>
+<script>
+    (() => {
+        const h = document.documentElement, t = localStorage.theme;
+        if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) h.classList.add('dark');
+    })();
+</script>
+</head>
+<body>
+<main>
+    <img src="/brand/icon-192.png" alt="">
+    <h1 data-t="title">لا يوجد اتصال بالإنترنت</h1>
+    <p data-t="body">تحقق من الشبكة على هذا الجهاز، ثم أعد المحاولة. وتبقى نقطة البيع تعمل دون اتصال إن فُتحت على هذا الجهاز من قبل.</p>
+    <button type="button" data-t="retry" onclick="location.reload()">إعادة المحاولة</button>
+</main>
+<script>
+    (() => {
+        const en = { title: 'No internet connection', body: 'Check the network on this device, then try again. The point of sale keeps working offline if it was opened on this device before.', retry: 'Try again' };
+        const lang = localStorage.appLang || (navigator.language || 'ar').slice(0, 2);
+        if (lang !== 'en') return;
+        document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; document.title = en.title;
+        document.querySelectorAll('[data-t]').forEach(el => { el.textContent = en[el.dataset.t]; });
+    })();
+    addEventListener('online', () => location.reload());
+</script>
+</body>
+</html>

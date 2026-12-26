@@ -12,7 +12,7 @@
     .cards td { border: 0.5pt solid #ccc; padding: 5pt; }
     .bold td { font-weight: bold; background: #f3f3f3; }
 </style></head><body>
-    <h1>{{ $report::title() }}</h1>
+    <h1>{{ $report->name() }}</h1>
     <div class="muted">{{ $establishment->name }}@if ($report->usesRange()) · {{ __('الفترة:') }} {{ $ctx->range->label() }}@endif · {{ __('طُبع') }} {{ now(config('app.display_timezone'))->format('Y-m-d H:i') }}</div>
     @if ($cards)
         <table class="cards"><tr>

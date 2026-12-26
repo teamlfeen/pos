@@ -35,7 +35,7 @@ class QuotationTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession', 'branch')->whereHas('openSession')->first();
         $this->customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'عميل العرض', 'code' => 'C-QT', 'phone' => '0551234567', 'is_customer' => true]);
         $this->product = Product::where('type', 'stock')->where('is_active', true)->whereDoesntHave('units')->firstOrFail();
@@ -170,7 +170,7 @@ class QuotationTest extends TestCase
 
     public function test_price_override_needs_permission_and_walk_in_customer_is_allowed(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $official = $this->product->salePrice(null, $this->register->branch_id);
         $this->actingAs($cashier)->post(route('quotations.store'), [
             'branch_id' => $this->register->branch_id, 'buyer_name' => 'زائر', 'buyer_phone' => '0500000000',
@@ -184,7 +184,7 @@ class QuotationTest extends TestCase
             ->assertOk()->assertJsonPath('lines.0.list_price', 10);
 
         // موظف بدون صلاحية العروض
-        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $employee = User::where('email', 'employee@lfeen.test')->first();
         $this->actingAs($employee)->get(route('quotations.index'))->assertForbidden();
     }
 
@@ -336,5 +336,20 @@ class QuotationTest extends TestCase
         $offer = $this->quote(1, ['payment_terms' => 'advance', 'advance_percent' => 30]);
         $this->assertSame('دفعة مقدمة 30% والباقي عند الاستلام', $offer->paymentTermsText());
         $this->get(route('quotations.print', $offer))->assertOk()->assertDontSee('استلمت الأصناف أعلاه كاملة')->assertSee('دفعة مقدمة 30% والباقي عند الاستلام');
+    }
+
+    public function test_accept_on_a_stale_copy_does_not_revive_a_cancelled_quotation(): void
+    {
+        $q = $this->quote();
+        $stale = Quotation::find($q->id);
+        // الموظف ألغى العرض بعد أن فتح العميل رابطه وقبل أن يضغط «قبول» (BUG-4339)
+        Quotation::whereKey($q->id)->update(['status' => 'cancelled']);
+        try {
+            app(QuotationService::class)->accept($stale);
+            $this->fail('قُبل عرض ملغى');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('quotation', $e->errors());
+        }
+        $this->assertSame('cancelled', $q->fresh()->status);
     }
 }

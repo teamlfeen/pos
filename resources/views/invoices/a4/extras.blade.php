@@ -16,6 +16,8 @@
         </div>
     @endif
 
+    {{-- الإضافات المجانية من الخامات (TAS-3965): بلا سعر، على السطر أو على الفاتورة --}}
+    @if (! empty($free))<div class="note"><b>إضافات مجانية</b> <span class="en">Free extras</span>@foreach ($free as $f)<div style="margin-top:2px">@if ($f['for']){{ $f['for'] }}: @endif{{ implode('، ', $f['items']) }}</div>@endforeach</div>@endif
     @if ($invoice->notes && $on('extras'))<div class="note"><b>ملاحظات</b> <span class="en">Notes</span><div style="margin-top:2px">{{ $invoice->notes }}</div></div>@endif
 
     {{-- القسائم الصادرة مع الفاتورة (مكافأة هدف الشراء، أو رصيد الاسترجاع) --}}

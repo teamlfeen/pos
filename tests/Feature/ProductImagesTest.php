@@ -24,7 +24,7 @@ class ProductImagesTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->product = Product::where('type', 'stock')->whereNull('parent_id')->firstOrFail();
     }
 
@@ -40,7 +40,7 @@ class ProductImagesTest extends TestCase
         $this->assertStringEndsWith('.webp', $path);
         Storage::disk('local')->assertExists($path);
         [$w, $h] = getimagesizefromstring(Storage::disk('local')->get($path));
-        $this->assertSame([800, 400], [$w, $h]);
+        $this->assertSame([1600, 800], [$w, $h]); // تكفي التكبير في معرض المنيو (TAS-3125)
 
         auth()->logout();
         $res = $this->get($this->product->fresh()->imageUrl())->assertOk()->assertHeader('Content-Type', 'image/webp');
@@ -64,7 +64,7 @@ class ProductImagesTest extends TestCase
         $variant = Product::where('parent_id', $shoe->id)->first();
         $this->assertSame($shoe->fresh()->imageUrl(), $variant->imageUrl());
 
-        $token = $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'Employee@123', 'device_name' => 'test'])->json('token');
+        $token = $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'Employee@123', 'device_name' => 'test'])->json('token');
         $data = collect($this->getJson('/api/v1/products?grouped=1&per_page=100&register_id='.$register->id, ['Authorization' => 'Bearer '.$token])->assertOk()->json('data'));
         $this->assertSame($url, $data->firstWhere('id', $this->product->id)['image']);
         $this->assertSame($shoe->fresh()->imageUrl(), $data->firstWhere('parent_id', $shoe->id)['group']['image']);
@@ -76,7 +76,7 @@ class ProductImagesTest extends TestCase
         $this->upload($this->product, UploadedFile::fake()->image('p.jpg'));
         $path = $this->product->fresh()->image_path;
 
-        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $employee = User::where('email', 'employee@lfeen.test')->first();
         $this->actingAs($employee)->delete(route('products.image.remove', $this->product))->assertForbidden();
 
         $this->actingAs($this->owner)->delete(route('products.image.remove', $this->product))->assertRedirect();

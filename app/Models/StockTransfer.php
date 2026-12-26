@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Support\StockSites;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -24,6 +25,12 @@ class StockTransfer extends Model
     }
 
     protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        // التحويل المفتوح يُبقي شاشات التحويل ظاهرة (TAS-3532)
+        static::saved(fn (self $t) => StockSites::forget($t->establishment_id));
+    }
 
     protected function casts(): array
     {

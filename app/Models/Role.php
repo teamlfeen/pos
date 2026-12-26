@@ -19,11 +19,13 @@ class Role extends Model
             'approve' => 'الموافقة على خصم الكاشير فوق حده (برمز سري في نقطة البيع)',
             'price-override' => 'تعديل سعر البيع',
             'return' => 'عمل مرتجع (إشعار دائن)',
+            'free-items' => 'إضافة مجانية من الخامات بعد إصدار الفاتورة (ظرف سكر، ثلج زيادة)',
             'request-invoice' => 'إرسال طلب فاتورة للصندوق',
             'quote' => 'عروض الأسعار وأوامر البيع',
             'deliver' => 'توصيل طلبات المتجر (مندوب: التسليم والتحصيل)',
             'collect' => 'تحصيل دفعات العملاء من التطبيق (النقد عهدة على المحصّل)',
             'kitchen' => 'شاشة المطبخ: تحضير الطلبات وتحديث حالتها',
+            'intake' => 'استقبال أوامر الشغل من التطبيق: الاستلام والفحص والصور وتوقيع العميل (بلا أسعار)',
         ],
         'الصندوق' => [
             'open-registers' => 'فتح الصناديق وإغلاقها (الورديات)',
@@ -71,15 +73,19 @@ class Role extends Model
             'reports-parties' => 'تقارير العملاء والموردين',
             'reports-finance' => 'التقارير المالية والضريبية',
         ],
+        'settings' => [
+            // الكود الخاص في المتجر الإلكتروني (CSS أو JavaScript) (TAS-3757): يُمنح صراحة لأن JavaScript يعمل في متصفح العميل
+            'store-code' => 'الكود الخاص في المتجر الإلكتروني (CSS أو JavaScript)',
+        ],
     ];
 
     /** صلاحيات فرعية لا تُمنح تلقائيًا مع القسم */
-    public const RESTRICTED = ['advance-special'];
+    public const RESTRICTED = ['advance-special', 'store-code'];
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'collect', 'open-registers', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr', 'advance-special', 'kitchen'],
-        'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'open-registers', 'manage-cash', 'request-purchase'],
+        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'free-items', 'request-invoice', 'quote', 'deliver', 'collect', 'open-registers', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr', 'advance-special', 'kitchen'],
+        'كاشير' => ['sell', 'discount', 'return', 'free-items', 'request-invoice', 'quote', 'open-registers', 'manage-cash', 'request-purchase'],
         'موظف صالة' => ['request-invoice', 'request-purchase'],
         'أمين مستودع' => ['request-invoice', 'purchase', 'request-purchase', 'stock'],
         'مندوب توصيل' => ['deliver', 'collect', 'request-invoice'],
@@ -88,6 +94,11 @@ class Role extends Model
     /** أدوار إضافية للمطعم والمقهى (تنشأ مع المنشأة التي تسجل مطعمًا) */
     public const RESTAURANT_DEFAULTS = [
         'المطبخ' => ['kitchen'],
+    ];
+
+    /** أدوار إضافة الورشة وأوامر الشغل (تنشأ عند تفعيلها، TAS-3286) */
+    public const WORKSHOP_DEFAULTS = [
+        'موظف استقبال' => ['intake'],
     ];
 
     /** حد الخصم الافتراضي للأدوار الجاهزة (%) — الباقي بدون حد */
@@ -145,5 +156,13 @@ class Role extends Model
         }
 
         return $out;
+    }
+
+    /** أدوار الورشة الجاهزة لمنشأة (لا تتكرر) */
+    public static function seedWorkshop(int $establishmentId): void
+    {
+        foreach (self::WORKSHOP_DEFAULTS as $name => $permissions) {
+            self::firstOrCreate(['establishment_id' => $establishmentId, 'name' => $name], ['permissions' => self::expand($permissions), 'is_system' => true]);
+        }
     }
 }

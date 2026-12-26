@@ -26,7 +26,7 @@ class ManagementTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_cash_account_belongs_to_a_branch_and_others_are_private_or_shared(): void
@@ -70,7 +70,7 @@ class ManagementTest extends TestCase
         }
         $this->assertContains('bnpl', FinancialAccount::TRANSFER_TYPES);
 
-        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('اشتر الآن وادفع لاحقًا')->assertSee('مشترك مع كل الفروع');
+        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('اشترِ الآن وادفع لاحقًا (تابي وتمارا)')->assertSee('مشترك مع كل الفروع');
     }
 
     public function test_owner_builds_branch_with_locations_register_terminal_and_account(): void
@@ -79,7 +79,8 @@ class ManagementTest extends TestCase
         $this->post(route('manage.store', 'branch'), ['code' => 'DMM', 'name' => 'فرع الدمام', 'is_active' => 1])->assertSessionHasNoErrors();
         $branch = Branch::where('code', 'DMM')->firstOrFail();
 
-        $this->post(route('manage.store', 'location'), ['branch_id' => $branch->id, 'type' => 'showroom', 'code' => 'SR1', 'name' => 'معرض الدمام', 'is_sellable' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        // الفرع الفعلي يأخذ معرضًا افتراضيًا (TAS-3532)، والمستودع يُضاف يدويًا
+        $this->assertSame(['showroom'], $branch->locations()->pluck('type')->all());
         $this->post(route('manage.store', 'location'), ['branch_id' => $branch->id, 'type' => 'warehouse', 'code' => 'WH1', 'name' => 'مستودع', 'is_sellable' => 0, 'is_active' => 1])->assertSessionHasNoErrors();
         $this->assertSame(2, $branch->locations()->count());
 
@@ -130,7 +131,7 @@ class ManagementTest extends TestCase
 
     public function test_cashier_cannot_manage_structure(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->post(route('manage.store', 'branch'), ['code' => 'X', 'name' => 'x'])->assertForbidden();
         $this->actingAs($cashier)->post(route('products.store'), ['name' => 'x'])->assertForbidden();
     }
@@ -145,7 +146,7 @@ class ManagementTest extends TestCase
         $this->assertEquals([1, 24], $p->barcodes->sortBy('quantity')->pluck('quantity')->map(fn ($q) => (float) $q)->values()->all());
 
         // باركود مكرر لصنف ثاني
-        $this->post(route('products.store'), ['name' => 'y', 'sku' => 'Y1', 'type' => 'stock', 'unit' => 'حبة', 'price' => 1, 'barcodes' => '6281000000011'])->assertSessionHasErrors('barcodes');
+        $this->post(route('products.store'), ['name' => 'مياه صحية', 'sku' => 'Y1', 'type' => 'stock', 'unit' => 'حبة', 'price' => 1, 'barcodes' => '6281000000011'])->assertSessionHasErrors('barcodes');
 
         $location = Branch::first()->locations()->first();
         $this->put(route('products.adjust', $p), ['location_id' => $location->id, 'counted' => 48, 'reorder_level' => 12])->assertSessionHasNoErrors();
@@ -184,10 +185,10 @@ class ManagementTest extends TestCase
 
         $branch = Branch::first();
         $this->post(route('users.store'), [
-            'name' => 'سالم', 'email' => 'salem@sabeel.test', 'password' => 'Salem1234',
+            'name' => 'سالم', 'email' => 'salem@lfeen.test', 'password' => 'Salem1234',
             'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 1,
         ])->assertSessionHasNoErrors();
-        $salem = User::where('email', 'salem@sabeel.test')->firstOrFail();
+        $salem = User::where('email', 'salem@lfeen.test')->firstOrFail();
         $this->assertTrue($salem->can('stock'));
         $this->assertFalse($salem->can('sell'));
         $this->assertSame([$branch->id], $salem->branchIds()->all());
@@ -196,9 +197,18 @@ class ManagementTest extends TestCase
         $this->actingAs($salem)->get(route('users.index'))->assertForbidden();
 
         // إيقاف المستخدم يمنع صلاحياته
-        $this->actingAs($this->owner)->put(route('users.update', $salem), ['name' => 'سالم', 'email' => 'salem@sabeel.test', 'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->put(route('users.update', $salem), ['name' => 'سالم', 'email' => 'salem@lfeen.test', 'role_id' => $role->id, 'branches' => [$branch->id], 'is_active' => 0])->assertSessionHasNoErrors();
         $this->assertFalse($salem->fresh()->can('stock'));
         $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('مشرف مستودع');
+    }
+
+    public function test_owner_edits_own_details_without_a_role(): void
+    {
+        // نافذة المستخدم تعرف المالك فتخفي الدور والفروع والصناديق (#22)، والحفظ بلا دور ولا فروع يمر
+        $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('data-staff-only', false)->assertSee('"owner":true')->assertSee('فلا يُحدَّد له دور');
+        $this->put(route('users.update', $this->owner), ['name' => 'مالك سبيل', 'email' => $this->owner->email, 'phone' => '0555000111'])->assertSessionHasNoErrors();
+        $this->assertSame(['مالك سبيل', '0555000111'], [$this->owner->fresh()->name, $this->owner->fresh()->phone]);
+        $this->assertTrue($this->owner->fresh()->isOwner());
     }
 
     public function test_employee_can_be_bound_to_specific_registers(): void
@@ -208,10 +218,10 @@ class ManagementTest extends TestCase
         $role = \App\Models\Role::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'كاشير'])->first();
         $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('name="cash_register_ids[]"', false);
         $this->actingAs($this->owner)->post(route('users.store'), [
-            'name' => 'كاشير الصندوق', 'email' => 'bound@sabeel.test', 'password' => 'Bound1234', 'role_id' => $role->id,
+            'name' => 'كاشير الصندوق', 'email' => 'bound@lfeen.test', 'password' => 'Bound1234', 'role_id' => $role->id,
             'branches' => [$branch->id], 'cash_register_ids' => [$r1->id], 'is_active' => 1,
         ])->assertSessionHasNoErrors();
-        $u = User::where('email', 'bound@sabeel.test')->first();
+        $u = User::where('email', 'bound@lfeen.test')->first();
         $this->assertSame([$r1->id], $u->cash_register_ids);
         $this->assertTrue($u->canUseRegister($r1));
         $this->assertFalse($u->canUseRegister($r2));

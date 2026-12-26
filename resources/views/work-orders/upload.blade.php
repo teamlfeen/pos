@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>{{ __('صور أمر الشغل :number', ['number' => $order->number]) }}</title>
-    <script>if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');</script>
+    <script>if ((localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '')) === 'dark') document.documentElement.classList.add('dark');</script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
 </head>
@@ -37,5 +37,6 @@
         @endif
         <p class="text-center text-xs text-slate-500">{{ __('رُفع :n من :max · الرابط صالح حتى :time', ['n' => $order->photos->count(), 'max' => \App\Services\WorkOrderService::MAX_PHOTOS, 'time' => $order->upload_expires_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</p>
     </main>
+    <x-made-with-lfeen :est="$order->establishment" class="text-slate-500" />
 </body>
 </html>

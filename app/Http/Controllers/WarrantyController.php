@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Product;
 use App\Models\WarrantyAgent;
+use App\Models\WarrantyClaim;
+use App\Services\WarrantyClaims;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** الضمانات: البحث عن ضمان فاتورة/عميل/رقم تسلسلي — والوكلاء ومراكز الصيانة في صفحة مستقلة */
@@ -25,7 +29,8 @@ class WarrantyController extends Controller
             ->whereHas('invoice', fn ($i) => $i->where('establishment_id', $estId)->whereIn('branch_id', $user->branchIds())->where('kind', 'sale')->where('status', 'issued'));
 
         return view('warranty', [
-            'items' => (clone $base)->with('invoice.party', 'invoice.branch', 'warrantyAgent')
+            'items' => (clone $base)->with('invoice.party', 'invoice.branch', 'warrantyAgent')->withCount('warrantyClaims')
+                ->with(['warrantyClaims' => fn ($c) => $c->limit(1)])
                 ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('serial_number', $q)
                     // جهاز من عدة قطع بنفس السطر: الأرقام محفوظة مفصولة بفواصل
                     ->orWhere('serial_number', 'like', '%'.mb_strtoupper($q).'%')
@@ -45,6 +50,7 @@ class WarrantyController extends Controller
             ],
             'agents' => WarrantyAgent::where('establishment_id', $estId)->orderByDesc('is_active')->orderBy('name')->get(['id', 'public_id', 'name', 'is_active']),
             'today' => $today,
+            'claimTerm' => WarrantyClaims::fixedTerm($user->establishment),
         ]);
     }
 
@@ -76,6 +82,24 @@ class WarrantyController extends Controller
             ],
             'tab' => $tab, 'q' => $q,
         ]);
+    }
+
+    /** مطالبة ضمان (TAS-3447): العطل والإجراء، ومدة الضمان بعدها (جديد من اليوم أو المتبقي) */
+    public function claim(Request $request, Invoice $invoice, int $item, WarrantyClaims $claims): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless(($user->can('sell') || $user->can('stock')) && $invoice->establishment_id === $user->establishment_id
+            && $user->branchIds()->contains($invoice->branch_id) && $invoice->kind === 'sale' && $invoice->status === 'issued', 403);
+        $line = $invoice->items()->whereKey($item)->firstOrFail();
+        $data = $request->validate([
+            'issue' => ['required', 'string', 'max:500'],
+            'resolution' => ['required', Rule::in(array_keys(WarrantyClaim::RESOLUTIONS))],
+            'term' => [WarrantyClaims::fixedTerm($user->establishment) ? 'nullable' : 'required', Rule::in(array_keys(WarrantyClaim::TERMS))],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+        $claim = $claims->record($line, $data, $user);
+
+        return back()->with('status', __('سُجّلت مطالبة الضمان، والضمان ساري حتى :date.', ['date' => $claim->ends_on->format('Y-m-d')]));
     }
 
     public function store(Request $request): RedirectResponse

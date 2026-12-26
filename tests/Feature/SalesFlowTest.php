@@ -34,8 +34,8 @@ class SalesFlowTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::with('openSession', 'terminals')->whereHas('openSession')->first();
     }
 
@@ -95,6 +95,39 @@ class SalesFlowTest extends TestCase
         $this->assertSame('300000000000003', $qr[2]);
         $this->assertSame('230.00', $qr[4]);
         $this->assertSame('30.00', $qr[5]);
+    }
+
+    public function test_receipt_cash_line_shows_what_the_customer_handed_over_then_the_change(): void
+    {
+        $p = $this->product(25);
+
+        $res = $this->sell([
+            'items' => [['product_id' => $p->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 500]],
+        ])->assertCreated()->assertJsonPath('change_due', 475);
+
+        $invoice = Invoice::with('payments')->find($res->json('id'));
+        $this->assertSame('25.00', $invoice->payments->first()->amount); // الدفتر بالمبلغ المطبق
+        $this->assertSame(500.0, $invoice->tendered($invoice->payments->first()));
+
+        foreach (['thermal', 'a4'] as $format) {
+            $html = $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => $format]))->assertOk()->getContent();
+            $this->assertStringContainsString('500.00', $html, $format);
+            $this->assertStringContainsString('475.00', $html, $format);
+        }
+
+        // نقد وشبكة: الباقي يعود إلى سطر النقد وحده
+        $terminal = $this->manualTerminal();
+        $res = $this->sell([
+            'items' => [['product_id' => $p->id, 'quantity' => 2]],
+            'payments' => [
+                ['method' => 'card', 'amount' => 30, 'payment_terminal_id' => $terminal->id, 'reference' => 'AUTH78'],
+                ['method' => 'cash', 'amount' => 100],
+            ],
+        ])->assertCreated()->assertJsonPath('change_due', 80);
+        $invoice = Invoice::with('payments')->find($res->json('id'));
+        $this->assertSame(30.0, $invoice->tendered($invoice->payments->firstWhere('method', 'card')));
+        $this->assertSame(100.0, $invoice->tendered($invoice->payments->firstWhere('method', 'cash')));
     }
 
     public function test_integrated_terminal_is_charged_and_declined_card_blocks_invoice(): void
@@ -288,7 +321,7 @@ class SalesFlowTest extends TestCase
     public function test_employee_invoice_request_is_collected_by_cashier(): void
     {
         $p = $this->product(115);
-        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp@sabeel.test', 'role' => 'employee', 'password' => 'Emp@12345']);
+        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp@lfeen.test', 'role' => 'employee', 'password' => 'Emp@12345']);
         $employee->branches()->attach($this->register->branch_id, ['role' => 'employee']);
 
         // الموظف ما يقدر يبيع مباشرة
@@ -302,6 +335,11 @@ class SalesFlowTest extends TestCase
         $this->assertSame('pending', $req->status);
 
         $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee($req->number);
+        // «تحصيل» من صفحة الطلبات يفتح نقطة البيع على الطلب نفسه فتتحمّل أصنافه مباشرة
+        $this->actingAs($this->owner)->get(route('invoice-requests.index'))->assertOk()
+            ->assertSee(e(route('pos', ['register' => $this->register->id, 'request' => $req->id])), false);
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id, 'request' => $req->id]))->assertOk()
+            ->assertSee('data-req="r'.$req->id.'"]', false);
 
         $res = $this->actingAs($this->cashier)->postJson(route('invoice-requests.accept', $req), [
             'payments' => [['method' => 'cash', 'amount' => 230]],
@@ -506,7 +544,8 @@ class SalesFlowTest extends TestCase
         $invoice = Invoice::find($res->json('id'));
 
         $this->actingAs($this->cashier)->get(route('invoices.show', $invoice))->assertOk()->assertSee($invoice->number);
-        $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->assertSee('58mm', false);
+        $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'thermal', 'width' => 58]))->assertOk()->assertSee('width: 48mm', false)->assertSee('const width = 58;', false)
+            ->assertSee('.r, .paper { margin-left: 5mm !important; margin-right: 5mm !important; padding-left: 2.5mm !important; padding-right: 2.5mm !important; }', false);
         $this->actingAs($this->cashier)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()->assertSee('فاتورة ضريبية مبسطة');
         $this->actingAs($this->cashier)->get(route('invoices.index'))->assertOk()->assertSee($invoice->number);
 

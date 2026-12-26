@@ -25,7 +25,7 @@ class StockCountTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->location = CashRegister::whereHas('openSession')->first()->location;
     }
 
@@ -111,15 +111,30 @@ class StockCountTest extends TestCase
         $this->assertSame('cancelled', $count->fresh()->status);
         $this->assertSame($before, StockMovement::count());
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         if (! $cashier->can('stock')) {
             $this->actingAs($cashier)->get(route('stock-counts.index'))->assertForbidden();
             $this->actingAs($cashier)->get(route('stock-counts.show', $count))->assertForbidden();
         }
         $other = Location::where('branch_id', '!=', $this->location->branch_id)->first();
-        $limited = User::where('email', 'employee@sabeel.test')->first();
+        $limited = User::where('email', 'employee@lfeen.test')->first();
         if ($other && $limited && $limited->can('stock') && ! $limited->branchIds()->contains($other->branch_id)) {
             $this->actingAs($limited)->post(route('stock-counts.store'), ['location_id' => $other->id, 'scope' => 'full'])->assertNotFound();
         }
+    }
+
+    public function test_cancel_on_a_stale_copy_does_not_undo_an_approved_count(): void
+    {
+        $count = $this->start();
+        $stale = StockCount::find($count->id);
+        // اعتُمد الجرد (وتحركت كمياته) بعد أن فُتحت صفحته وقبل الضغط على «إلغاء» (BUG-4339)
+        StockCount::whereKey($count->id)->update(['status' => 'approved']);
+        try {
+            app(\App\Services\StockCountService::class)->cancel($stale, $this->owner);
+            $this->fail('أُلغي جرد معتمد');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('count', $e->errors());
+        }
+        $this->assertSame('approved', $count->fresh()->status);
     }
 }

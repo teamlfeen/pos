@@ -45,7 +45,7 @@
                     @if ($canEdit)<td class="text-end"><button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-agent", {{ json_encode($a->only(["name", "brand", "phone", "whatsapp", "email", "city", "address", "service_center", "website", "cr_number", "notes", "is_active"])) }}, "{{ route('warranty.agents.update', $a) }}")'><x-icon name="edit" class="size-4" /></button></td>@endif
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ $q !== '' || $tab ? __('لا يوجد وكلاء بهذا البحث.') : __('لا يوجد وكلاء بعد. أضف الوكيل ثم اربطه بالأصناف من نافذة الصنف (قسم الضمان).') }}</td></tr>
+                <x-empty-row cols="7">{{ $q !== '' || $tab ? __('لا يوجد وكلاء بهذا البحث.') : __('لا يوجد وكلاء بعد. أضف الوكيل ثم اربطه بالأصناف من نافذة الصنف (قسم الضمان).') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

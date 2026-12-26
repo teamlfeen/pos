@@ -1,16 +1,17 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
+<html class="cs-fluid" lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     @php
-        $brand = $establishment ? ($establishment->brand_name ?: $establishment->name) : config('app.name');
+        $brand = $establishment ? ($establishment->brand_name ?: $establishment->name) : \App\Support\Brand::name();
     @endphp
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    @include('screens.app-meta', ['manifest' => route('screens.code.manifest')])
     <meta name="robots" content="noindex">
     <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
     <title>{{ __('ربط شاشة العميل') }} — {{ $brand }}</title>
     <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.theme === 'dark') {
             document.documentElement.classList.add('dark');
         }
     </script>
@@ -33,7 +34,9 @@
         </div>
         <div id="fail" class="mt-8 hidden rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
             <div class="text-xl font-bold">{{ __('لم يكتمل الربط') }}</div>
-            <p class="mt-2 text-slate-500">{{ __('اختير رقم آخر أو انتهت صلاحية الرمز. أنشئ رمزًا جديدًا من نقطة البيع وامسحه مرة أخرى.') }}</p>
+            <p class="mt-2 text-slate-500" data-fail="expired">{{ __('اختير رقم آخر أو انتهت مهلة الطلب. اضغط «ربط من جديد» واكتب الكود مرة أخرى.') }}</p>
+            <p class="mt-2 hidden text-slate-500" data-fail="rejected">{{ __('رفض الكاشير طلب الربط. اضغط «ربط من جديد» واكتب الكود، ثم اطلب من الكاشير قبوله.') }}</p>
+            <a href="{{ route('screens.code') }}" class="btn btn-primary mt-5">{{ __('ربط من جديد') }}</a>
         </div>
         <script>
         (() => {
@@ -43,7 +46,11 @@
                     const r = await fetch(status, {headers: {Accept: 'application/json'}, cache: 'no-store'});
                     const {status: s} = await r.json();
                     if (s === 'paired') return location.replace(screen);
-                    if (s !== 'scanned') { document.getElementById('wait').classList.add('hidden'); return document.getElementById('fail').classList.remove('hidden'); }
+                    if (s !== 'scanned') {
+                        if (s === 'rejected') document.querySelectorAll('[data-fail]').forEach(e => e.classList.toggle('hidden', e.dataset.fail !== 'rejected'));
+                        document.getElementById('wait').classList.add('hidden');
+                        return document.getElementById('fail').classList.remove('hidden');
+                    }
                 } catch {}
                 setTimeout(poll, 1500);
             };
@@ -54,11 +61,12 @@
         <div class="mt-8 rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
             @if (! empty($unlinked))
                 <div class="text-xl font-bold">{{ __('أُلغي ربط هذه الشاشة') }}</div>
-                <p class="mt-2 text-slate-500">{{ __('لربطها مرة أخرى: في نقطة البيع اضغط «شاشة العميل» ثم «ربط جهاز آخر»، وامسح الرمز من هذا الجهاز.') }}</p>
+                <p class="mt-2 text-slate-500">{{ __('لربطها مرة أخرى اضغط «ربط من جديد» واكتب الكود، ثم يقبل الكاشير الطلب في نقطة البيع.') }}</p>
             @else
                 <div class="text-xl font-bold">{{ __('رمز الربط غير صالح') }}</div>
-                <p class="mt-2 text-slate-500">{{ __('انتهت صلاحية الرمز أو استُخدم من جهاز آخر. أنشئ رمزًا جديدًا من نقطة البيع وامسحه مرة أخرى.') }}</p>
+                <p class="mt-2 text-slate-500">{{ __('انتهت مهلة طلب الربط أو استُخدم من جهاز آخر. اضغط «ربط من جديد» واكتب الكود مرة أخرى.') }}</p>
             @endif
+            <a href="{{ route('screens.code') }}" class="btn btn-primary mt-5">{{ __('ربط من جديد') }}</a>
         </div>
     @endif
 </main>

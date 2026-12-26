@@ -34,7 +34,7 @@ class ChequeTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $est = $this->owner->establishment_id;
         $this->client = Party::create(['establishment_id' => $est, 'kind' => 'company', 'code' => 'C-CHQ', 'name' => 'عميل الشيكات', 'is_customer' => true, 'balance' => 1000]);

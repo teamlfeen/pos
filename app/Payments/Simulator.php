@@ -50,6 +50,10 @@ class Simulator
                 'card' => ['last4Digits' => $reg['last4'], 'expiryMonth' => $reg['month'], 'expiryYear' => $reg['year']],
             ];
         }
+        if ($request->method() === 'POST' && preg_match('#^/v1/payments/([^/]+)$#', $path, $m)) {
+            return ['id' => 'SIMR'.strtoupper(Str::random(16)), 'referencedId' => $m[1], 'paymentType' => 'RF', 'amount' => $request->data()['amount'] ?? null,
+                'result' => ['code' => '000.100.110', 'description' => 'Request successfully processed']];
+        }
         if ($request->method() === 'DELETE' && preg_match('#^/v1/registrations/([^/]+)$#', $path, $m)) {
             Cache::forget('hpsim:reg:'.$m[1]);
 
@@ -60,16 +64,108 @@ class Simulator
     }
 
     /** يحفظ ما أدخله المستخدم في صفحة الدفع المحاكية */
-    public function submit(string $checkoutId, string $number, string $month, string $year, string $holder): bool
+    /** جلسة أنشأها المحاكي: صفحاته تعمل لها وحدها خارج البيئة المحلية (المنشأة التجريبية، TAS-3043) */
+    public static function known(string $checkoutId): bool
+    {
+        return Cache::has('hpsim:checkout:'.$checkoutId);
+    }
+
+    public function submit(string $checkoutId, string $number, string $month, string $year, string $holder, string $return = ''): bool
     {
         $state = Cache::get('hpsim:checkout:'.$checkoutId);
         if (! $state) {
             return false;
         }
         $state['card'] = ['number' => preg_replace('/\D/', '', $number), 'month' => $month, 'year' => $year, 'holder' => $holder];
+        if ($return !== '') {
+            // نموذج المحاكي المضمّن يمر بصفحة التحقق كالنموذج المباشر (TAS-3036)
+            $state['tds'] = 'waiting';
+            $state['otp'] = self::otp();
+            $state['return'] = $return;
+        }
         Cache::put('hpsim:checkout:'.$checkoutId, $state, now()->addDay());
 
         return true;
+    }
+
+    /**
+     * مثل POST /v1/checkouts/{id}/payment لدى HyperPay (TAS-3015): يستقبل البطاقة من المتصفح، ويرد بتحويل إلى صفحة 3DS
+     * المحاكية التي تعود إلى shopperResultUrl. العلامة يجب أن تطابق Entity الـ checkout (مدى مع مدى، وفيزا/ماستركارد مع البطاقات).
+     */
+    public function pay(string $checkoutId, array $data): array
+    {
+        $state = Cache::get('hpsim:checkout:'.$checkoutId);
+        if (! $state) {
+            return ['result' => ['code' => '200.300.404', 'description' => 'invalid or missing parameter']];
+        }
+        if (isset($state['card'])) {
+            return ['result' => ['code' => '200.300.404', 'description' => 'checkout already used']];
+        }
+        // PHP يحوّل النقطة في أسماء حقول النموذج إلى _ (card.number → card_number)
+        $data = array_combine(array_map(fn ($k) => preg_replace('/^(card|customParameters)_/', '$1.', (string) $k), array_keys($data)), $data);
+        $number = preg_replace('/\D/', '', (string) ($data['card.number'] ?? ''));
+        $brand = strtoupper((string) ($data['paymentBrand'] ?? ''));
+        $entity = (string) ($state['params']['entityId'] ?? '');
+        $mada = str_starts_with($entity, 'sim-mada') || $entity === (string) HyperPaySettings::value('entities.mada');
+        if ($number === '' || ! in_array($brand, ['MADA', 'VISA', 'MASTER'], true) || ($brand === 'MADA') !== $mada) {
+            // كالبوابة: المحاولة المرفوضة تُسجَّل على الـ checkout فتظهر في payment-status
+            $state['card'] = ['number' => $number, 'month' => '', 'year' => '', 'holder' => ''];
+            $state['payment'] = ['id' => 'SIMP'.strtoupper(Str::random(16)), 'paymentType' => 'DB', 'merchantTransactionId' => $state['params']['merchantTransactionId'] ?? null,
+                'result' => ['code' => '100.100.101', 'description' => 'invalid creditcard, bank account number or bank name']];
+            Cache::put('hpsim:checkout:'.$checkoutId, $state, now()->addDay());
+
+            return ['result' => $state['payment']['result']];
+        }
+        $state['card'] = ['number' => $number, 'month' => (string) ($data['card.expiryMonth'] ?? ''), 'year' => (string) ($data['card.expiryYear'] ?? ''), 'holder' => (string) ($data['card.holder'] ?? '')];
+        $state['tds'] = 'waiting';
+        $state['otp'] = self::otp();
+        $state['return'] = (string) ($data['shopperResultUrl'] ?? '');
+        Cache::put('hpsim:checkout:'.$checkoutId, $state, now()->addDay());
+
+        return ['id' => 'SIMP'.strtoupper(Str::random(16)), 'paymentBrand' => $brand, 'result' => ['code' => '000.200.000', 'description' => 'transaction pending'],
+            'redirect' => ['url' => route('payments.simulator.3ds', ['checkoutId' => $checkoutId]), 'method' => 'GET', 'parameters' => []]];
+    }
+
+    /**
+     * قرار صفحة التحقق (TAS-3036): الرمز الصحيح يعتمد الدفعة، والخاطئ يرفضها (100.380.401)، والإلغاء 100.396.101
+     * فيعود الدافع إلى صفحة الدفع. عنوان الرجوع محفوظ مع الـ checkout (لا من الطلب، فلا تحويل مفتوح).
+     */
+    public function decide3ds(string $checkoutId, string $action, ?string $code = null): ?string
+    {
+        $state = Cache::get('hpsim:checkout:'.$checkoutId);
+        if (! $state || ($state['tds'] ?? null) !== 'waiting') {
+            return null;
+        }
+        $state['tds'] = match (true) {
+            $action === 'cancel' => 'cancelled',
+            hash_equals((string) ($state['otp'] ?? ''), (string) $code) => 'done',
+            default => 'failed',
+        };
+        Cache::put('hpsim:checkout:'.$checkoutId, $state, now()->addDay());
+
+        return $state['return'] ?: null;
+    }
+
+    /** ما تعرضه صفحة التحقق: المبلغ والمرجع وآخر 4 أرقام والعلامة ورمز التجربة، أو null إن لم تعد تنتظر */
+    public function threeDs(string $checkoutId): ?array
+    {
+        $state = Cache::get('hpsim:checkout:'.$checkoutId);
+        if (! $state || ($state['tds'] ?? null) !== 'waiting') {
+            return null;
+        }
+        $number = (string) ($state['card']['number'] ?? '');
+
+        return [
+            'amount' => (float) ($state['params']['amount'] ?? 0), 'reference' => (string) ($state['params']['merchantTransactionId'] ?? ''),
+            'last4' => substr($number, -4) ?: null, 'brand' => (self::CARDS[$number][0] ?? null) ?: (in_array(substr($number, 0, 6), HyperPay::madaBins(), true) ? 'MADA' : null),
+            'code' => (string) $state['otp'],
+        ];
+    }
+
+    /** رمز تحقق من 6 أرقام */
+    public static function otp(): string
+    {
+        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     }
 
     /** البحث بمرجعنا: العملية إن أُدخلت بطاقة في صفحة الدفع، وإلا 700.400.580 */
@@ -97,6 +193,9 @@ class Simulator
         if (isset($state['payment'])) {
             return $state['payment'];
         }
+        if (($state['tds'] ?? null) === 'waiting') {
+            return ['result' => ['code' => '000.200.000', 'description' => 'transaction pending'], 'ndc' => $id];
+        }
         $card = $state['card'];
         [$brand, $behaviour] = self::CARDS[$card['number']] ?? ['VISA', 'declined'];
         if (str_starts_with((string) ($params['entityId'] ?? ''), 'sim-applepay')) {
@@ -107,11 +206,14 @@ class Simulator
             'amount' => $params['amount'] ?? null, 'currency' => $params['currency'] ?? 'SAR', 'merchantTransactionId' => $params['merchantTransactionId'] ?? null,
             'ndc' => $id,
             'card' => ['bin' => substr($card['number'], 0, 6), 'last4Digits' => substr($card['number'], -4), 'holder' => $card['holder'], 'expiryMonth' => $card['month'], 'expiryYear' => $card['year']],
-            'result' => $behaviour === 'declined'
-                ? ['code' => '800.100.151', 'description' => 'transaction declined (invalid card)']
-                : ['code' => '000.100.110', 'description' => "Request successfully processed in 'Merchant in Integrator Test Mode'"],
+            'result' => match (true) {
+                ($state['tds'] ?? null) === 'cancelled' => ['code' => '100.396.101', 'description' => 'Cancelled by user'],
+                ($state['tds'] ?? null) === 'failed' => ['code' => '100.380.401', 'description' => 'User Authentication Failed'],
+                $behaviour === 'declined' => ['code' => '800.100.151', 'description' => 'transaction declined (invalid card)'],
+                default => ['code' => '000.100.110', 'description' => "Request successfully processed in 'Merchant in Integrator Test Mode'"],
+            },
         ];
-        if ($behaviour !== 'declined' && ($params['createRegistration'] ?? null) === 'true') {
+        if (HyperPay::classify($payment['result']['code']) === 'paid' && ($params['createRegistration'] ?? null) === 'true') {
             $payment['registrationId'] = 'SIMR'.strtoupper(Str::random(28));
             $payment['standingInstruction'] = ['initialTransactionId' => 'SIMT'.Str::random(12)];
             Cache::put('hpsim:reg:'.$payment['registrationId'], ['brand' => $brand, 'behaviour' => $behaviour, 'last4' => substr($card['number'], -4), 'month' => $card['month'], 'year' => $card['year']], now()->addYears(3));

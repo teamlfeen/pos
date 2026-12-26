@@ -153,7 +153,7 @@
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
                     <div><label class="label">{{ __('سبب المردود') }}</label><select name="reason" class="input" required>@foreach (Purchase::RETURN_REASONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-                    <div><label class="label">{{ __('التسوية مع المورد') }}</label><select name="refund_method" class="input" onchange="retMethod(this.value)">@foreach (Purchase::REFUND_METHODS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+                    <div><label class="label">{{ __('التسوية مع المورد') }}</label><select required name="refund_method" class="input" onchange="retMethod(this.value)">@foreach (Purchase::REFUND_METHODS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
                     <div data-for="cash" class="hidden"><label class="label">{{ __('الصندوق المستلم') }}</label><select name="cash_register_id" class="input">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>
                     <div data-for="transfer" class="hidden"><label class="label">{{ __('الحساب المستلم') }}</label><select name="financial_account_id" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
                     <div data-for="transfer" class="hidden"><label class="label">{{ __('رقم التحويل') }}</label><input name="reference" class="input" dir="ltr" maxlength="100"></div>

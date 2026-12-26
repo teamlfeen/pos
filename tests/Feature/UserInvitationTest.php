@@ -22,7 +22,7 @@ class UserInvitationTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         Notification::fake();
     }
 
@@ -101,7 +101,7 @@ class UserInvitationTest extends TestCase
         $user = User::where('email', 'layan@store.test')->firstOrFail();
         $url = $this->inviteUrl($user);
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->post(route('users.invite', $user))->assertForbidden();
 
         $user->update(['is_active' => false]);
@@ -116,7 +116,7 @@ class UserInvitationTest extends TestCase
     public function test_active_user_gets_a_set_password_link_and_existing_users_are_not_pending(): void
     {
         $this->assertFalse($this->owner->isPendingInvite());
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($this->owner)->post(route('users.invite', $cashier))->assertSessionHas('status', fn ($s) => str_contains($s, 'رابط تعيين كلمة المرور'));
         $url = $this->inviteUrl($cashier);
         $this->assertStringContainsString('تعيين كلمة المرور', (new UserInvitation($url))->toMail($cashier)->subject);

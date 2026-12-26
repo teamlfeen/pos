@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Support\OptionPresets;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +25,8 @@ class VariantService
             'name' => trim((string) ($o['name'] ?? '')),
             'values' => collect(is_array($o['values'] ?? null) ? $o['values'] : preg_split('/[\n,،]+/u', (string) ($o['values'] ?? '')))
                 ->map(fn ($v) => trim((string) $v))->filter(fn ($v) => $v !== '')->unique()->values()->all(),
-        ])->filter(fn ($o) => $o['name'] !== '' && $o['values'])->values();
+        ])->map(fn ($o) => ['name' => $o['name'], 'values' => OptionPresets::sortValues($o['values'])]) // المقاسات بترتيبها القياسي (TAS-2872)
+            ->filter(fn ($o) => $o['name'] !== '' && $o['values'])->values();
 
         if ($options->isEmpty()) {
             throw ValidationException::withMessages(['options' => __('أضف خيارًا واحدًا على الأقل بقيمه (مثل: اللون — أسود، أبيض).')]);
@@ -65,12 +67,14 @@ class VariantService
 
                 continue;
             }
-            Product::create($this->inherited($parent) + [
+            $child = Product::create($this->inherited($parent) + [
                 'parent_id' => $parent->id, 'variant_values' => $values, 'variant_sort' => $i,
                 'name' => $parent->name.' — '.implode(' / ', $values),
                 'sku' => $this->nextSku($parent, ++$n),
                 'price' => $parent->price, 'cost' => $parent->cost ?? 0, 'is_active' => true,
             ]);
+            // المتغير الجديد يأخذ مجموعات خيارات القالب (TAS-2786)
+            $child->modifierGroups()->sync(DB::table('product_modifier_group')->where('product_id', $parent->id)->pluck('modifier_group_id')->all());
             $created++;
         }
         foreach ($existing as $child) {
@@ -80,6 +84,123 @@ class VariantService
         }
 
         return $created;
+    }
+
+    /**
+     * أحجام الصنف (TAS-3404): متغيرات بخيار واحد («الحجم»: عادي، وسط، كبير)، لكل حجم سعره ورمزه واسمه بالإنجليزية وترتيبه.
+     * الصف بـ id متغير قائم يُعدَّل (وإعادة تسميته تنقل صوره)، وبلا id يُنشأ، والمتغير الغائب عن الصفوف يُوقف ولا يُحذف.
+     * الصنف المحضَّر عند البيع أو الخدمة يبقى بنوعه (وكل حجم بنوعه)، وغيره مخزني كالمتغيرات.
+     *
+     * @param  list<array{id?:int|string|null, name?:string, name_en?:?string, price?:float|string|null, sku?:?string}>  $rows
+     */
+    public function saveSizes(Product $parent, array $rows, ?string $option = null): void
+    {
+        $rows = collect($rows)->map(fn ($r) => [
+            'id' => (int) ($r['id'] ?? 0) ?: null,
+            'name' => trim(preg_replace('/\s+/u', ' ', (string) ($r['name'] ?? ''))),
+            'name_en' => ($e = trim(preg_replace('/\s+/u', ' ', (string) ($r['name_en'] ?? '')))) !== '' ? mb_substr($e, 0, 60) : null,
+            'price' => is_numeric($r['price'] ?? null) ? round((float) $r['price'], 2) : null,
+            'sku' => trim((string) ($r['sku'] ?? '')),
+        ])->filter(fn ($r) => $r['name'] !== '')->values();
+
+        $current = (array) ($parent->variant_options ?? []);
+        if (count($current) > 1) {
+            throw ValidationException::withMessages(['sizes' => __('الصنف له أكثر من خيار (مثل اللون والمقاس) — عدّل متغيراته من صفحة المتغيرات.')]);
+        }
+        // تحويل صنف عادي إلى أحجام يحتاج حجمين، أما الصنف القائم بأحجام فيبقى بحجم واحد إن حذف التاجر غيره (BUG-4477):
+        // الحجم المحذوف يُوقف ولا يُحذف، فتبقى فواتيره ومخزونه، ويظهر الحجم الباقي في المنيو صنفًا بلا اختيار
+        if ($rows->count() < ($parent->has_variants ? 1 : 2)) {
+            throw ValidationException::withMessages(['sizes' => $parent->has_variants
+                ? __('أبقِ حجمًا واحدًا على الأقل. لإيقاف الصنف كله أوقفه من قائمة الأصناف.')
+                : __('أضف حجمين على الأقل، لكل حجم اسمه وسعره.')]);
+        }
+        if ($rows->count() > 20) {
+            throw ValidationException::withMessages(['sizes' => __('حتى :max حجمًا للصنف.', ['max' => 20])]);
+        }
+        if ($rows->pluck('name')->map(fn ($n) => mb_strtolower($n))->duplicates()->isNotEmpty()) {
+            throw ValidationException::withMessages(['sizes' => __('أسماء الأحجام مكررة.')]);
+        }
+        if ($rows->contains(fn ($r) => $r['price'] === null || $r['price'] < 0)) {
+            throw ValidationException::withMessages(['sizes' => __('لكل حجم سعر (صفر أو أكثر).')]);
+        }
+        if (! $parent->has_variants && $this->hasHistory($parent)) {
+            throw ValidationException::withMessages(['sizes' => __('الصنف عليه حركات مخزون أو فواتير — أنشئ صنفًا جديدًا بأحجام بدل تحويله.')]);
+        }
+        $this->assertFreeSkus($parent, $rows->pluck('sku')->filter()->values());
+        $name = trim((string) ($option ?: ($current[0]['name'] ?? ''))) ?: 'الحجم';
+
+        DB::transaction(function () use ($parent, $rows, $name) {
+            if (! $parent->has_variants) {
+                DB::table('stock_levels')->where('product_id', $parent->id)->delete();
+                $parent->barcodes()->delete();
+                $parent->units()->delete();
+            }
+            $type = in_array($parent->type, ['made', 'service'], true) ? $parent->type : 'stock';
+            $children = Product::where('parent_id', $parent->id)->get()->keyBy('id');
+            $images = (array) ($parent->option_images ?? []);
+            $kept = [];
+            $n = $children->count();
+            foreach ($rows as $i => $r) {
+                $child = $r['id'] ? $children->get($r['id']) : null;
+                // حجم بالاسم نفسه موقوف سابقًا يعود بدل إنشاء نسخة
+                $child ??= $children->first(fn ($c) => ! in_array($c->id, $kept, true) && array_values((array) $c->variant_values) === [$r['name']]);
+                $old = $child ? (string) (array_values((array) $child->variant_values)[0] ?? '') : null;
+                $attrs = ['variant_values' => [$name => $r['name']], 'variant_en' => $r['name_en'], 'variant_sort' => $i, 'name' => $parent->name.' — '.$r['name'], 'price' => $r['price'], 'is_active' => true];
+                if ($child) {
+                    if ($old !== null && $old !== $r['name'] && isset($images['values'][$old])) {
+                        $images['values'][$r['name']] = $images['values'][$old];
+                        unset($images['values'][$old]);
+                    }
+                    $child->update($attrs + ($r['sku'] !== '' ? ['sku' => $r['sku']] : []));
+                } else {
+                    $parent->type = $type;
+                    $child = Product::create($this->inherited($parent) + $attrs + [
+                        'parent_id' => $parent->id, 'cost' => $parent->cost ?? 0,
+                        'sku' => $r['sku'] !== '' ? $r['sku'] : $this->nextSku($parent, ++$n),
+                    ]);
+                    $child->modifierGroups()->sync(DB::table('product_modifier_group')->where('product_id', $parent->id)->pluck('modifier_group_id')->all());
+                    // الحجم الجديد من صنف محضَّر يبدأ بوصفة الصنف، ثم تُعدَّل كمياته لكل حجم
+                    if ($type === 'made') {
+                        $child->components()->sync(DB::table('product_components')->where('product_id', $parent->id)->pluck('quantity', 'component_id')->map(fn ($q) => ['quantity' => $q])->all());
+                    }
+                }
+                $kept[] = $child->id;
+            }
+            Product::where('parent_id', $parent->id)->whereNotIn('id', $kept)->where('is_active', true)->update(['is_active' => false]);
+            $values = $rows->pluck('name')->all();
+            $images['option'] = $name;
+            $images['values'] = array_intersect_key((array) ($images['values'] ?? []), array_flip($values));
+            $parent->forceFill(['has_variants' => true, 'type' => $type, 'variant_options' => [['name' => $name, 'values' => $values]], 'option_images' => $images])->save();
+        });
+    }
+
+    /** صفوف «الأحجام» لنافذة الصنف: null إن لم يكن الصنف بأحجام (بلا متغيرات، أو بأكثر من خيار) */
+    public static function sizeRows(Product $parent): ?array
+    {
+        if (! $parent->has_variants || count((array) $parent->variant_options) !== 1) {
+            return null;
+        }
+        $images = $parent->optionImageItems();
+
+        return Product::where('parent_id', $parent->id)->where('is_active', true)->orderBy('variant_sort')->orderBy('id')->get()
+            ->map(fn ($c) => ['id' => $c->id, 'name' => $c->variantLabel(), 'name_en' => $c->variant_en, 'price' => (float) $c->price, 'sku' => $c->sku, 'img' => $images[$c->variantLabel()][0]['url'] ?? null])->all();
+    }
+
+    /** نوع المتغير: الحجم من صنف محضَّر عند البيع أو خدمة يبقى بنوعه، وغيره مخزني */
+    private static function childType(Product $parent): string
+    {
+        return in_array($parent->type, ['made', 'service'], true) && count((array) $parent->variant_options) <= 1 ? $parent->type : 'stock';
+    }
+
+    /** الرمز فريد في المنشأة: رمز حجم مكتوب مكرر أو لصنف آخر (غير أحجام هذا الصنف) يُرفض قبل الحفظ */
+    private function assertFreeSkus(Product $parent, Collection $skus): void
+    {
+        $own = Product::withTrashed()->where('parent_id', $parent->id)->pluck('id')->push($parent->id)->all();
+        $taken = $skus->duplicates()->merge(Product::withTemplates()->withTrashed()->where('establishment_id', $parent->establishment_id)
+            ->whereNotIn('id', $own)->whereIn('sku', $skus->all())->pluck('sku'));
+        if ($taken->isNotEmpty()) {
+            throw ValidationException::withMessages(['sizes' => __('الرمز مستخدم: :values', ['values' => $taken->unique()->join('، ')])]);
+        }
     }
 
     /** تعديل الأب (الاسم/التصنيف/الضريبة/الوحدة/الضمان) ينزل على المتغيرات */
@@ -96,7 +217,7 @@ class VariantService
     /**
      * حفظ جدول المتغيرات: لكل متغير الرمز والباركود والسعر والتكلفة والتفعيل.
      *
-     * @param  array<int, array{sku?:string, barcode?:?string, price?:float, cost?:float, is_active?:bool}>  $rows  [child_id => row]
+     * @param  array<int, array{sku?:string, barcode?:?string, price?:float, cost?:float, is_active?:bool, variant_desc?:?string, variant_desc_en?:?string}>  $rows  [child_id => row]
      */
     public function saveRows(Product $parent, array $rows): void
     {
@@ -135,6 +256,9 @@ class VariantService
                     'price' => round((float) ($r['price'] ?? $child->price), 2),
                     'cost' => round((float) ($r['cost'] ?? $child->cost), 4),
                     'is_active' => filter_var($r['is_active'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    // وصف خيار الشراء في المنيو (TAS-3046)، والحقل الغائب يبقي القديم
+                    ...collect(['variant_desc', 'variant_desc_en'])->filter(fn ($k) => array_key_exists($k, $r))
+                        ->mapWithKeys(fn ($k) => [$k => ($v = trim(preg_replace('/\s+/u', ' ', (string) $r[$k]))) !== '' ? mb_substr($v, 0, 160) : null])->all(),
                 ]);
                 $code = preg_replace('/\s+/', '', (string) ($r['barcode'] ?? ''));
                 // الباركود الأساسي للمتغير (سطر واحد بكمية 1) — باركودات الكرتون تبقى
@@ -173,10 +297,14 @@ class VariantService
     private function inherited(Product $parent): array
     {
         return [
-            'establishment_id' => $parent->establishment_id, 'category_id' => $parent->category_id, 'brand_id' => $parent->brand_id, 'type' => 'stock', 'unit' => $parent->unit,
-            'tax_rate_id' => $parent->tax_rate_id, 'track_batches' => (bool) $parent->track_batches, 'track_serials' => (bool) $parent->track_serials, 'name_en' => $parent->name_en, 'warranty_months' => $parent->warranty_months,
+            'establishment_id' => $parent->establishment_id, 'category_id' => $parent->category_id, 'brand_id' => $parent->brand_id, 'type' => self::childType($parent), 'unit' => $parent->unit,
+            'tax_rate_id' => $parent->tax_rate_id, 'track_batches' => (bool) $parent->track_batches, 'track_serials' => (bool) $parent->track_serials, 'storage' => $parent->storage, 'storage_public' => (bool) $parent->storage_public, 'name_en' => $parent->name_en, 'warranty_months' => $parent->warranty_months,
             'warranty_by' => $parent->warranty_by, 'warranty_agent_id' => $parent->warranty_agent_id, 'warranty_terms' => $parent->warranty_terms,
+            'return_rule' => $parent->return_rule, 'return_days' => $parent->return_days,
             'description' => $parent->description, 'is_sellable' => (bool) ($parent->is_sellable ?? true), 'is_purchasable' => (bool) ($parent->is_purchasable ?? true),
+            'unlimited_stock' => (bool) $parent->unlimited_stock, // كمية غير محدودة (TAS-3771)
+            // بيانات الشحن (TAS-3774، TAS-3759): الوزن ورمز التنسيق الجمركي وبلد المنشأ تُعدَّل في الصنف الأب
+            'weight' => $parent->weight, 'hs_code' => $parent->hs_code, 'origin_country' => $parent->origin_country,
         ];
     }
 

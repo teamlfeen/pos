@@ -31,6 +31,9 @@
                     <dd>@if ($warrantyEnds)
                         <span @class(['badge', 'badge-good' => $warrantyEnds->isFuture(), 'badge-bad' => ! $warrantyEnds->isFuture()])>{{ $warrantyEnds->isFuture() ? __('ساري حتى') : __('منتهي حتى') }}&nbsp;<bdi dir="ltr">{{ $warrantyEnds->format('Y-m-d') }}</bdi></span>
                         <div class="mt-1 text-xs text-slate-500">{{ $saleItem->warrantyText() }}</div>
+                        @foreach ($saleItem->warrantyClaims as $claim)
+                            <div class="mt-1 text-xs text-slate-500">{{ __('مطالبة :date: :issue — :resolution، :term', ['date' => $claim->claimed_on->format('Y-m-d'), 'issue' => $claim->issue, 'resolution' => $claim->resolutionLabel(), 'term' => $claim->termLabel()]) }}</div>
+                        @endforeach
                     @else {{ __('بدون ضمان') }} @endif</dd>
                 @endif
             </dl>

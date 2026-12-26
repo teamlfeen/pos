@@ -33,7 +33,7 @@ class ReleaseSlipTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereHas('branch', fn ($b) => $b->where('establishment_id', $this->owner->establishment_id))->firstOrFail();
         $this->warehouse = Location::create(['branch_id' => $this->register->branch_id, 'code' => 'WHX', 'name' => 'المستودع الرئيسي', 'type' => 'warehouse', 'is_sellable' => false, 'is_active' => true]);
         [$this->product, $this->other] = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')
@@ -159,7 +159,7 @@ class ReleaseSlipTest extends TestCase
         // مكان بلا أصناف للفسح (موقع الصندوق) مرفوض
         $this->actingAs($this->owner)->post($url, ['location' => $this->register->location_id, 'delivered' => 1])->assertNotFound();
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->post($url, ['location' => $this->warehouse->id, 'delivered' => 0])->assertForbidden();
 
         $this->actingAs($this->owner)->post($url, ['location' => $this->warehouse->id, 'delivered' => 0])->assertRedirect();

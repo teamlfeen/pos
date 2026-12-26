@@ -38,7 +38,7 @@ class LoyaltyStampsTiersTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
         DB::table('promotions')->delete();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'name' => 'عميل الأختام', 'code' => 'C-STAMP', 'is_customer' => true]);
         [$this->product, $this->other] = Product::where('type', 'stock')->where('track_batches', false)->whereDoesntHave('units')->whereDoesntHave('branchPrices')->take(2)->get()->all();
@@ -63,7 +63,7 @@ class LoyaltyStampsTiersTest extends TestCase
     {
         $this->post(route('loyalty.goals.store'), ['metric' => 'visits', 'amount' => 3, 'min' => 60, 'period' => 'invoice', 'type' => 'voucher', 'reward' => 20, 'active' => 1])
             ->assertSessionHasErrors('period');
-        $this->post(route('loyalty.goals.store'), ['metric' => 'visits', 'name' => 'بطاقة الزيارات', 'amount' => 3, 'min' => 60, 'period' => 'lifetime', 'type' => 'voucher', 'reward' => 20, 'active' => 1])
+        $this->post(route('loyalty.goals.store'), ['metric' => 'visits', 'name' => 'بطاقة الزيارات', 'amount' => 3, 'min' => 60, 'per_day' => 0, 'period' => 'lifetime', 'type' => 'voucher', 'reward' => 20, 'active' => 1])
             ->assertSessionHasNoErrors();
 
         $this->sale([[$this->other, 1]]); // 57.5 مع الضريبة أو 50: أقل من 60 فلا تُحسب

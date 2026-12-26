@@ -111,6 +111,12 @@ class VatFiling
     /** سداد الصافي للهيئة (أو استلام المسترد) من/إلى حساب مالي */
     public function pay(VatReturn $r, int $accountId, float $amount, string $date, User $user, ?string $reference = null): CashMovement
     {
+        // المتبقي يُحسب على الإقرار المقفول، فلا يسجّل طلبان متزامنان (نقرتان) السداد مرتين (BUG-4278)
+        return DB::transaction(fn () => $this->payLocked(VatReturn::whereKey($r->id)->lockForUpdate()->firstOrFail(), $accountId, $amount, $date, $user, $reference));
+    }
+
+    private function payLocked(VatReturn $r, int $accountId, float $amount, string $date, User $user, ?string $reference): CashMovement
+    {
         $r->load('payments');
         $open = $r->outstanding();
         $amount = round($amount, 2);
@@ -120,7 +126,7 @@ class VatFiling
         if ($amount <= 0 || $amount - abs($open) > 0.004) {
             throw ValidationException::withMessages(['amount' => __('المبلغ بين 0.01 و:max.', ['max' => number_format(abs($open), 2)])]);
         }
-        $account = FinancialAccount::where('establishment_id', $r->establishment_id)->selectable()->where('is_active', true)->find($accountId);
+        $account = FinancialAccount::where('establishment_id', $r->establishment_id)->selectable()->where('is_active', true)->lockForUpdate()->find($accountId);
         if (! $account) {
             throw ValidationException::withMessages(['financial_account_id' => __('اختر حسابًا ماليًا فعّالًا.')]);
         }

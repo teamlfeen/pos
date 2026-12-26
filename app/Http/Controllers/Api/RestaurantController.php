@@ -16,6 +16,9 @@ use Illuminate\Http\Request;
  */
 class RestaurantController extends PosRestaurantController
 {
+    /** طلب النادل: في الإرسال اليدوي والطباعة الواحدة ينتظر أن يرسله الكاشير (TAS-2969) */
+    protected bool $cashier = false;
+
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->can('sell'), 403);
@@ -31,7 +34,7 @@ class RestaurantController extends PosRestaurantController
     public function show(Request $request, RestaurantOrder $order): JsonResponse
     {
         abort_unless($request->user()->can('sell') && $order->establishment_id === $request->user()->establishment_id && $request->user()->canAccessBranch($order->branch_id), 404);
-        $order->load('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name');
+        $order->load('diningTable:id,public_id,name,open_seating', 'user:id,public_id,name', 'party:id,public_id,name');
 
         return response()->json(['order' => self::payload($order)]);
     }

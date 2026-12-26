@@ -2,25 +2,15 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
-    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $title }} — {{ config('app.name') }}</title>
-    <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
-    <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @include('partials.auth-head', ['title' => $title])
 </head>
-<body class="grid min-h-screen place-items-center bg-gradient-to-br from-brand-50 to-slate-100 p-4 font-sans text-slate-800 dark:from-slate-950 dark:to-slate-900 dark:text-slate-100">
+{{-- على نطاق متجر خاص: خلفية سادة يلونها تخصيص مظهره بدل تدرج المنصة --}}
+<body @class(['grid min-h-screen place-items-center p-4 font-sans text-slate-800 dark:text-slate-100', 'bg-white dark:bg-slate-950' => \App\Support\StoreDomain::current(), 'bg-gradient-to-br from-brand-50 to-slate-100 dark:from-slate-950 dark:to-slate-900' => ! \App\Support\StoreDomain::current()])>
     <div class="w-full max-w-sm">
         <div class="mb-6 text-center">
-            <x-brand-mark class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-brand-600 text-2xl font-bold text-on-brand" />
+            @include('partials.auth-mark')
             <h1 class="text-xl font-bold">{{ $title }}</h1>
-            <p class="text-sm text-slate-500">@if ($invite && $name){{ __('مرحبًا :name، اختر كلمة مرور لحسابك.', ['name' => $name]) }}@else{{ __('نظام نقاط البيع والمخزون') }}@endif</p>
+            <p class="text-sm text-slate-500">@if ($invite && $name){{ __('مرحبًا :name، اختر كلمة مرور لحسابك.', ['name' => $name]) }}@else{{ \App\Support\StoreDomain::current()?->brandLabel() ?? __('نظام نقاط البيع والمخزون') }}@endif</p>
         </div>
         @if (session('status'))
             <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</div>

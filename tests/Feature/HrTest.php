@@ -30,7 +30,7 @@ class HrTest extends TestCase
         // الأربعاء 25 نوفمبر 2026، 09:00 الرياض
         Carbon::setTestNow(Carbon::parse('2026-11-25 09:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->branch = Branch::where('code', 'MAIN')->first();
     }
 
@@ -91,7 +91,7 @@ class HrTest extends TestCase
 
     public function test_staff_without_hr_permission_is_blocked(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('hr.index'))->assertForbidden();
         $this->actingAs($cashier)->get(route('hr.payroll'))->assertForbidden();
     }
@@ -193,6 +193,29 @@ class HrTest extends TestCase
         $this->actingAs($this->owner)->post(route('hr.payroll.store'), ['month' => '2026-11'])->assertSessionHasErrors('month');
     }
 
+    /** BUG-4277: طلب متزامن أنشأ مسير الشهر بعد الفحص الأول وقبل المعاملة، فيُرفض هذا ولا يتكرر المسير */
+    public function test_payroll_created_meanwhile_by_a_concurrent_request_is_not_duplicated(): void
+    {
+        $this->employee();
+        $hr = app(HrService::class);
+        $est = $this->owner->establishment_id;
+        $once = false;
+        Employee::retrieved(function () use (&$once, $hr, $est) {
+            if (! $once) {
+                $once = true;
+                $hr->generatePayroll($est, '2026-11', null, $this->owner);
+            }
+        });
+
+        try {
+            $hr->generatePayroll($est, '2026-11', null, $this->owner);
+            $this->fail('created a second payroll for the same month');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertSame('يوجد مسير لهذا الشهر يغطي نفس الموظفين.', collect($e->errors())->flatten()->first());
+        }
+        $this->assertSame(1, PayrollRun::where(['establishment_id' => $est, 'month' => '2026-11'])->count());
+    }
+
     public function test_end_of_service_award_by_law(): void
     {
         $e = $this->employee(['hire_date' => '2019-11-26', 'basic_salary' => 8000, 'housing_allowance' => 2000]);
@@ -205,7 +228,7 @@ class HrTest extends TestCase
 
     public function test_employee_checks_in_from_app(): void
     {
-        $user = User::where('email', 'employee@sabeel.test')->first();
+        $user = User::where('email', 'employee@lfeen.test')->first();
         $token = $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Employee@123', 'device_name' => 'test'])->json('token');
         $auth = ['Authorization' => 'Bearer '.$token];
 

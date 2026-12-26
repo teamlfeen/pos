@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -103,6 +104,27 @@ class StoreIntegrationController extends Controller
         }
 
         return back()->with('status', __('أُرسلت كميات :count صنفًا إلى :provider.', ['count' => $n, 'provider' => __(StoreIntegration::PROVIDERS[$provider])]));
+    }
+
+    /** منتجات المتجر الخارجي إلى استيراد بمعاينة (TAS-3771)، ثم شاشة المعاينة نفسها لاستيراد الملفات */
+    public function importProducts(Request $request, string $provider): RedirectResponse
+    {
+        $integration = StoreIntegration::where('establishment_id', $request->user()->establishment_id)->where('provider', $provider)->firstOrFail();
+        abort_unless($this->sync->importsProducts($provider), 404);
+        if (! $integration->connected()) {
+            return back()->withErrors(['connect' => __('المتجر غير مربوط.')]);
+        }
+        try {
+            $import = $this->sync->importProducts($integration, $request->user());
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->withErrors(['connect' => __('تعذّرت قراءة المنتجات من :provider: :error', ['provider' => __(StoreIntegration::PROVIDERS[$provider]), 'error' => Str::limit($e->getMessage(), 200)])]);
+        }
+
+        return redirect()->route('imports.show', $import)->with('status', __('قُرئ :count منتجًا من :provider. راجعها ثم نفّذ الاستيراد.', ['count' => $import->total_rows, 'provider' => __(StoreIntegration::PROVIDERS[$provider])]));
     }
 
     public function disconnect(Request $request, string $provider): RedirectResponse

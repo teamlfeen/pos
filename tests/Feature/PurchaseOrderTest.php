@@ -31,7 +31,7 @@ class PurchaseOrderTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->supplier = Party::where('is_supplier', true)->whereNotNull('vat_number')->first();
         $this->loc = Location::orderBy('id')->first();
         [$this->a, $this->b] = Product::where('type', 'stock')->where('track_batches', false)->whereDoesntHave('units')->take(2)->get()->all();
@@ -63,10 +63,12 @@ class PurchaseOrderTest extends TestCase
         $this->assertNotNull($po->public_token);
 
         $this->get(route('purchase-orders.show', $po))->assertOk()->assertSee($po->number)->assertSee('data-tabs="po"', false)->assertSee('data-panel="receipts"', false);
-        $this->get(route('purchase-orders.print', $po))->assertOk()->assertSee('أمر شراء');
+        $this->get(route('purchase-orders.print', $po))->assertOk()->assertSee('أمر شراء')->assertDontSee('data-made-with-lfeen', false);
         $this->get(route('purchase-orders.pdf', $po))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         auth()->logout();
-        $this->get(route('purchase-orders.public', $po->public_token))->assertOk()->assertSee($this->a->name);
+        // TAS-3191: المورد يرى شارة «صُنع بحب في لفين» في الرابط العام فقط، وتنسبه إلى المتجر
+        $this->get(route('purchase-orders.public', $po->public_token))->assertOk()->assertSee($this->a->name)
+            ->assertSee('data-made-with-lfeen', false)->assertSee(e(\App\Platform\MadeWithLfeen::url($po->branch->establishment)), false);
         $this->assertNotNull($po->fresh()->supplier_seen_at);
     }
 
@@ -168,6 +170,57 @@ class PurchaseOrderTest extends TestCase
         $this->assertEqualsWithDelta(100, (float) $lines->sum('credit'), 0.001);
     }
 
+    /** طلب آخر على الأمر نفسه يُحفظ بينما هذا الطلب ينتظر القفل: الفحص يجري بعد القفل فيرى ما حفظه */
+    private function meanwhile(PurchaseOrder $po, callable $other): void
+    {
+        $done = false;
+        PurchaseOrder::retrieved(function (PurchaseOrder $o) use ($po, $other, &$done) {
+            if (! $done && $o->id === $po->id) {
+                $done = true;
+                $other();
+            }
+        });
+    }
+
+    public function test_concurrent_receipt_cannot_receive_the_order_twice(): void
+    {
+        $po = $this->order();
+        [$ia, $ib] = $po->items->all();
+        $this->actingAs($this->owner);
+        $this->meanwhile($po, function () use ($po, $ia) {
+            DB::table('purchase_order_items')->where('id', $ia->id)->update(['received_quantity' => 10]);
+            DB::table('purchase_orders')->where('id', $po->id)->update(['status' => 'partial']);
+        });
+        try {
+            app(\App\Services\PurchaseOrderService::class)->receive($po, [$ia->id => 10], [], $this->owner);
+            $this->fail('received twice');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('lines', $e->errors());
+        }
+        $this->assertSame(0, Purchase::where('purchase_order_id', $po->id)->count());
+    }
+
+    public function test_concurrent_refund_or_credit_cannot_spend_the_advance_twice(): void
+    {
+        $po = $this->order();
+        $register = \App\Models\CashRegister::whereHas('openSession')->where('branch_id', $this->loc->branch_id)->first();
+        $this->actingAs($this->owner)->post(route('purchase-orders.advance', $po), ['action' => 'pay', 'cash_register_id' => $register->id, 'method' => 'cash', 'amount' => 100])->assertRedirect();
+        $balance = (float) $this->supplier->fresh()->balance;
+        $service = app(\App\Services\PurchaseOrderService::class);
+        foreach ([fn () => $service->creditAdvance($po, 100, null, $this->owner), fn () => $service->refundAdvance($po, ['cash_register_id' => $register->id, 'method' => 'cash', 'amount' => 100], $this->owner)] as $call) {
+            // الطلب الآخر استرد الدفعة كلها (ويُلغى مع رفض هذا الطلب لأنه داخل معاملته في الاختبار)
+            $this->meanwhile($po, fn () => $po->advances()->create(['establishment_id' => $po->establishment_id, 'party_id' => $po->party_id, 'branch_id' => $po->branch_id, 'kind' => 'refunded', 'amount' => 100, 'user_id' => $this->owner->id]));
+            try {
+                $call();
+                $this->fail('advance spent twice');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('amount', $e->errors());
+            }
+        }
+        $this->assertEqualsWithDelta(100, $po->advanceBalance(), 0.001);
+        $this->assertEqualsWithDelta($balance, (float) $this->supplier->fresh()->balance, 0.001);
+    }
+
     public function test_low_stock_suggestions_index_tabs_and_permissions(): void
     {
         DB::table('stock_levels')->where(['location_id' => $this->loc->id, 'product_id' => $this->a->id])->update(['quantity' => 2, 'reorder_level' => 10]);
@@ -181,7 +234,7 @@ class PurchaseOrderTest extends TestCase
         \App\Support\Alerts::forget($this->owner);
         $this->assertContains('po_late', array_column(\App\Support\Alerts::for($this->owner->fresh()), 'key'));
 
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('purchase-orders.index'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('purchase-orders.index'))->assertForbidden();
     }
 
     public function test_supplier_performance_report(): void
@@ -243,5 +296,32 @@ class PurchaseOrderTest extends TestCase
         $other = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'name' => 'مورد ثاني', 'code' => 'S-X9', 'is_supplier' => true]);
         $b = \App\Models\PartyAddress::create(['party_id' => $other->id, 'kind' => 'branch', 'label' => 'غريب']);
         $this->assertNull($this->order(['supplier_branch_id' => $b->id])->supplier_branch_id);
+    }
+
+    public function test_cancel_send_and_edit_on_a_stale_copy_respect_a_receipt_saved_meanwhile(): void
+    {
+        $po = $this->order();
+        [$ia] = $po->items->all();
+        $stale = PurchaseOrder::with('items')->find($po->id);
+        // استُلم الأمر كاملًا بعد أن فُتحت صفحته وقبل الضغط (BUG-4339)
+        DB::table('purchase_order_items')->where('purchase_order_id', $po->id)->update(['received_quantity' => DB::raw('quantity')]);
+        DB::table('purchase_orders')->where('id', $po->id)->update(['status' => 'received']);
+        $service = app(\App\Services\PurchaseOrderService::class);
+        $this->actingAs($this->owner);
+        foreach ([
+            fn () => $service->cancel($stale, 'المورد تأخر'),
+            fn () => $service->send($stale),
+            fn () => $service->save($stale, ['party_id' => $this->supplier->id, 'location_id' => $this->loc->id, 'items' => [['product_id' => $this->a->id, 'quantity' => 1, 'unit_cost' => 12]]], $this->owner),
+        ] as $race) {
+            try {
+                $race();
+                $this->fail('تغيّر أمر شراء مستلَم');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey('order', $e->errors());
+            }
+        }
+        $this->assertSame('received', $po->fresh()->status);
+        $this->assertSame(2, $po->items()->count());
+        $this->assertEqualsWithDelta(10, (float) $ia->fresh()->received_quantity, 0.001);
     }
 }
