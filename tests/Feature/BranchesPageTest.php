@@ -199,7 +199,12 @@ class BranchesPageTest extends TestCase
         $this->get('/b/morning-coffee')->assertDontSee('data-shop', false);
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'slug' => 'morning-shop', 'name' => 'متجر الصباح', 'is_active' => true, 'pickup' => true]);
-        $this->get('/b/morning-coffee')->assertSee('data-shop', false)->assertSee($store->url(), false);
+        $page = $this->get('/b/morning-coffee')->assertSee('data-shop', false)->assertSee($store->url(), false);
+        // «تسوّق أونلاين» مرة واحدة في الرأس (TAS-3964)، والشارة «صُنع بحب عبر لفين» بدعوة «ابدأ مع لفين»
+        $this->assertSame(1, substr_count($page->getContent(), 'تسوّق أونلاين'));
+        // المدن قائمة منسدلة بجوار البحث (TAS-3964) لا أزرار
+        $this->assertMatchesRegularExpression('/<select class="input h-11 !py-0" data-cities>\s*<option value="">'.preg_quote(__('كل المدن'), '/').'/u', $page->getContent());
+        $page->assertSee('صُنع بحب عبر')->assertSee('ابدأ مع لفين')->assertDontSee('أنشئ متجرك');
 
         $this->est->subscription()->firstOrFail()->update(['status' => 'suspended']);
         $this->get('/b/morning-coffee')->assertNotFound();

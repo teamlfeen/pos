@@ -16,18 +16,18 @@
         {{-- البحث بالاسم أو الحي، والمدينة حين تتعدد المدن --}}
         @if ($settings['filters'] && (count($branches) > 3 || $cities->count() > 1))
             <div class="mb-4 flex flex-wrap items-center gap-2" data-filters>
-                <label class="relative min-w-0 flex-1 basis-60">
+                <label class="relative min-w-0 flex-1">
                     <span class="sr-only">{{ __('ابحث عن فرع') }}</span>
                     <svg class="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                    <input type="search" class="input !ps-9" placeholder="{{ __('ابحث باسم الفرع أو الحي…') }}" autocomplete="off" data-branch-q>
+                    <input type="search" class="input h-11 !ps-9" placeholder="{{ __('ابحث باسم الفرع أو الحي…') }}" autocomplete="off" data-branch-q>
                 </label>
                 @if ($cities->count() > 1)
-                    <div class="flex flex-wrap gap-1.5" role="group" aria-label="{{ __('المدينة') }}" data-cities>
-                        <button type="button" class="rounded-full border border-slate-200 px-3 py-1.5 text-sm aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:border-slate-700 dark:aria-pressed:border-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-city="" aria-pressed="true">{{ __('كل المدن') }}</button>
-                        @foreach ($cities as $c)
-                            <button type="button" class="rounded-full border border-slate-200 px-3 py-1.5 text-sm aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:border-slate-700 dark:aria-pressed:border-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-city="{{ $c }}" aria-pressed="false">{{ $c }}</button>
-                        @endforeach
-                    </div>
+                    <label class="w-36 shrink-0 sm:w-48"><span class="sr-only">{{ __('المدينة') }}</span>
+                        <select class="input h-11 !py-0" data-cities>
+                            <option value="">{{ __('كل المدن') }}</option>
+                            @foreach ($cities as $c)<option value="{{ $c }}">{{ $c }}</option>@endforeach
+                        </select>
+                    </label>
                 @endif
                 <p class="hidden w-full text-sm text-slate-500" data-no-match>{{ __('لا يوجد فرع يطابق البحث.') }}</p>
             </div>
@@ -40,9 +40,6 @@
             'pin' => $settings['pin'], 'mapType' => $settings['map_type'],
             'qr' => $settings['qr'] ? ['img' => route('branches-page.qr', $est->branches_slug), 'download' => route('branches-page.qr', [$est->branches_slug, 'download' => 1]), 'poster' => route('branches-page.poster', $est->branches_slug)] : null,
         ])
-        @if ($store)
-            <a href="{{ $store->url() }}" class="btn btn-primary mt-6 w-full sm:hidden">{{ __('تسوّق أونلاين') }}</a>
-        @endif
     @endif
 @endsection
 
@@ -67,12 +64,7 @@
         document.dispatchEvent(new CustomEvent('branches:filter', {detail: {ids}}));
     }
     q.addEventListener('input', apply);
-    cities?.addEventListener('click', e => {
-        const b = e.target.closest('[data-city]'); if (!b) return;
-        city = b.dataset.city;
-        cities.querySelectorAll('[data-city]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
-        apply();
-    });
+    cities?.addEventListener('change', () => { city = cities.value; apply(); });
 })();
 </script>
 @endpush

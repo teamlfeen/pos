@@ -30,7 +30,7 @@
     <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ __('صُنع بحب في لفين') }} — {{ \App\Support\Brand::name() }}</title>
+    <title>{{ __('صُنع بحب عبر لفين') }} — {{ \App\Support\Brand::name() }}</title>
     <meta name="description" content="{{ __('ابدأ متجرك على نظام لفين: نقطة بيع ومتجر إلكتروني ومخزون وفوترة إلكترونية في اشتراك واحد.') }}">
     <meta name="robots" content="noindex">
     <script>
@@ -62,7 +62,7 @@
     <section class="mx-auto max-w-4xl px-4 pb-14 pt-14 text-center sm:pt-20">
         <span class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1 text-sm font-medium dark:border-slate-700">
             <svg class="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.5 1.1 5.2 3 1.7-1.9 3.1-3 5.2-3 3.8 0 5.9 3.9 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg>
-            {{ __('صُنع بحب في لفين') }}
+            {{ __('صُنع بحب عبر لفين') }}
         </span>
         @if ($brand)
             <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl" data-made-from>{!! __('«:store» يعمل بنظام لفين، وتستطيع أن تبدأ متجرك مثله اليوم', ['store' => '<bdi>'.e($brand).'</bdi>']) !!}</h1>

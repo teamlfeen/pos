@@ -40,7 +40,8 @@
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4"/></svg>{{ __('رمز QR') }}
                 </button>
             @endif
-            @if (count($branches) > 1)
+            {{-- «الأقرب إليّ» على الخريطة نفسها مكان زر ملء الشاشة (طلب حسن، TAS-3964)، وفي الأدوات حين لا خريطة --}}
+            @if (count($branches) > 1 && ! $mapsKey)
                 <button type="button" class="btn btn-ghost gap-2 text-sm" data-nearest>
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></svg>{{ __('الأقرب إليّ') }}
                 </button>
@@ -50,7 +51,7 @@
 
     {{-- أدوات الصفحة المستضيفة تحت العنوان (بحث صفحة الفروع العامة) --}}
     @yield('branch-tools')
-    <div class="group grid gap-4 lg:data-[view=both]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-view="{{ $view }}" data-branches>
+    <div class="group grid gap-4 lg:data-[view=both]:grid-cols-[minmax(22rem,2fr)_minmax(0,3fr)] 2xl:data-[view=both]:grid-cols-[minmax(24rem,1fr)_minmax(0,2fr)]" data-view="{{ $view }}" data-branches>
         @if ($mapsKey)
             {{-- الخريطة: فوق القائمة على الجوال، وبجانبها على الشاشات الواسعة --}}
             {{-- التثبيت على الغلاف: Google تضع position: relative على حاوية الخريطة --}}
@@ -127,10 +128,17 @@
         @endforeach
     </div>
 </template>
+@if (count($branches) > 1)
+<template id="mapNearest">
+    <button type="button" class="m-2.5 flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-md ring-1 ring-black/5 hover:bg-slate-50 disabled:opacity-60 dark:bg-slate-900 dark:text-slate-100 dark:ring-white/10 dark:hover:bg-slate-800" data-nearest>
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></svg>{{ __('الأقرب إليّ') }}
+    </button>
+</template>
+@endif
 @if ($qr)
 {{-- رمز QR مصغّر في زاوية الخريطة، والضغط عليه يكبّره --}}
 <template id="mapQr">
-    <button type="button" class="m-2.5 flex flex-col items-center gap-1 rounded-xl bg-white p-1.5 text-[11px] font-semibold text-slate-700 shadow-md ring-1 ring-black/5 dark:bg-slate-900 dark:text-slate-200 dark:ring-white/10" aria-label="{{ __('رمز QR لصفحة الفروع') }}" data-qr-open>
+    <button type="button" class="m-2.5 hidden flex-col items-center gap-1 rounded-xl bg-white p-1.5 sm:flex text-[11px] font-semibold text-slate-700 shadow-md ring-1 ring-black/5 dark:bg-slate-900 dark:text-slate-200 dark:ring-white/10" aria-label="{{ __('رمز QR لصفحة الفروع') }}" data-qr-open>
         <img src="{{ $qr['img'] }}" alt="" class="size-16 rounded bg-white" loading="lazy"><span>{{ __('امسح الرمز') }}</span>
     </button>
 </template>
@@ -245,7 +253,8 @@
             me = {lat: p.coords.latitude, lng: p.coords.longitude}; placed(selectFirst);
         }, () => { if (btn) { btn.disabled = false; notify(__('تعذّر تحديد موقعك — اسمح للمتصفح بالوصول إلى الموقع')); } }, {enableHighAccuracy: true, timeout: 10000, maximumAge: 300000});
     }
-    document.querySelector('[data-nearest]')?.addEventListener('click', e => locate(e.currentTarget, true));
+    // الزر في الأدوات أو على الخريطة (يُضاف بعد تحميلها)
+    document.addEventListener('click', e => { const b = e.target.closest('[data-nearest]'); if (b) locate(b, true); });
     // المسافة تظهر من أول فتح: الموقع بلا سؤال إن سمح به العميل من قبل، وإلا يسأله المتصفح مرة
     if (B.some(b => b.lat != null || b.address)) {
         navigator.permissions?.query({name: 'geolocation'}).then(st => st.state !== 'denied' && locate(null, false)).catch(() => locate(null, false)) ?? locate(null, false);
@@ -289,7 +298,7 @@
         // نمط الخريطة (TAS-2803): خريطة، وقمر صناعي، وتضاريس، ومختلط، ويُحفظ اختيار العميل
         const TYPES = ['roadmap', 'satellite', 'terrain', 'hybrid'];
         let type = TYPES.includes(localStorage.getItem('store.mapType')) ? localStorage.getItem('store.mapType') : (TYPES.includes(MAP_TYPE) ? MAP_TYPE : 'roadmap');
-        map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, mapTypeId: type, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, keyboardShortcuts: false, clickableIcons: false});
+        map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, mapTypeId: type, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, keyboardShortcuts: false, clickableIcons: false});
         const types = document.getElementById('mapTypes').content.firstElementChild.cloneNode(true);
         const mark = () => types.querySelectorAll('[data-map-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mapType === type ? 'true' : 'false'));
         types.addEventListener('click', e => {
@@ -297,6 +306,8 @@
             type = b.dataset.mapType; map.setMapTypeId(type); localStorage.setItem('store.mapType', type); mark();
         });
         mark(); map.controls[google.maps.ControlPosition.TOP_LEFT].push(types);
+        const nearTpl = document.getElementById('mapNearest');
+        if (nearTpl) map.controls[google.maps.ControlPosition.TOP_RIGHT].push(nearTpl.content.firstElementChild.cloneNode(true));
         const qrTpl = document.getElementById('mapQr');
         if (qrTpl) map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(qrTpl.content.firstElementChild.cloneNode(true));
         // الفرع بلا إحداثيات: يُبحث عن عنوانه (للعرض فقط)

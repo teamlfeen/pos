@@ -36,14 +36,14 @@
         </div>
     @endif
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div class="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4">
+        <div class="flex h-16 w-full items-center justify-between gap-3 px-4 lg:px-8">
             <a href="{{ $url }}" class="flex min-w-0 items-center gap-2.5" data-home>
                 @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', ...array_filter([$est->logoTone()])])>@endif
                 <span class="truncate text-lg font-extrabold">{{ $title }}</span>
             </a>
             <div class="flex shrink-0 items-center gap-1.5">
                 @if ($store)
-                    <a href="{{ $store->url() }}" class="btn btn-primary !px-3 !py-1.5 text-sm max-sm:hidden" data-shop>{{ __('تسوّق أونلاين') }}</a>
+                    <a href="{{ $store->url() }}" class="btn btn-primary !px-3 !py-1.5 text-sm" data-shop>{{ __('تسوّق أونلاين') }}</a>
                 @endif
                 <button type="button" class="grid size-10 place-items-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">
                     <svg class="h-5 w-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
@@ -54,12 +54,12 @@
         </div>
     </header>
 
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+    <main class="w-full flex-1 px-4 py-6 lg:px-8">
         @yield('content')
     </main>
 
     <footer class="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" data-footer>
-        <div class="mx-auto grid w-full max-w-7xl gap-6 px-4 py-8 sm:grid-cols-2">
+        <div class="grid w-full gap-6 px-4 py-8 lg:px-8 sm:grid-cols-2">
             <div>
                 <div class="flex items-center gap-2.5">
                     @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-24 object-contain', ...array_filter([$est->logoTone()])])>@endif
@@ -74,9 +74,8 @@
                     </ul>
                 @endif
             </div>
-            @if ($settings['website'] || $settings['email'] || $store)
+            @if ($settings['website'] || $settings['email'])
                 <ul class="space-y-2 text-sm sm:justify-self-end" data-footer-contact>
-                    @if ($store)<li><a href="{{ $store->url() }}" class="inline-flex items-center gap-2 font-semibold hover:underline">@include('store.social-icon', ['icon' => 'website', 'class' => 'h-4 w-4 shrink-0']){{ __('تسوّق أونلاين') }}</a></li>@endif
                     @if ($settings['website'])<li><a href="{{ $settings['website'] }}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 hover:underline">@include('store.social-icon', ['icon' => 'website', 'class' => 'h-4 w-4 shrink-0'])<span dir="ltr" class="break-all">{{ preg_replace('#^https?://(www\.)?#', '', rtrim($settings['website'], '/')) }}</span></a></li>@endif
                     @if ($settings['email'])<li><a href="mailto:{{ $settings['email'] }}" class="inline-flex items-center gap-2 hover:underline">@include('store.social-icon', ['icon' => 'email', 'class' => 'h-4 w-4 shrink-0'])<span dir="ltr" class="break-all">{{ $settings['email'] }}</span></a></li>@endif
                 </ul>
