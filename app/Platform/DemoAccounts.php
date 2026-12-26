@@ -574,7 +574,9 @@ class DemoAccounts
             $added = true;
         }
 
-        return $this->hideUnreal($est->refresh()) || $added;
+        $pages = $this->showroomPages($est->refresh());
+
+        return $this->hideUnreal($est->refresh()) || $added || $pages;
     }
 
     /**
@@ -721,6 +723,42 @@ class DemoAccounts
             $total = round(array_sum(array_column($sales->priceLines($register->branch->establishment, $items, $register->branch_id), 'line_total')), 2);
             $sales->create($register, ['party_id' => $customers[$i]->id ?? null, 'items' => $items, 'payments' => [['method' => 'cash', 'amount' => $total]]], $owner);
         }
+    }
+
+    /**
+     * صفحات المعرض (TAS-3952): ملاحظة السعر، والدفعة الأخيرة، وحجز موعد الصيانة مفعّلة في المعاينة،
+     * وطلبات شراء (فرد نقدًا، وشركة بعدة سيارات بالتمويل) وموعد صيانة. يُطبّق على الحساب الموجود أيضًا.
+     */
+    public function showroomPages(Establishment $est): bool
+    {
+        $changed = false;
+        $s = $est->settings ?? [];
+        if (! isset($s['vehicles']['sale'])) {
+            $s['vehicles']['sale'] = ['mode' => 'request', 'note' => 'الأسعار شاملة ضريبة القيمة المضافة، ولا تشمل اللوحات والتأمين. يُثبّت السعر بعد دفع العربون.',
+                'note_en' => 'Prices include VAT and exclude plates and insurance. The price is fixed once the deposit is paid.', 'service' => true];
+            $s['vehicles']['finance']['balloon'] ??= 30;
+            $s['vehicles']['finance']['dbr'] ??= 33;
+            $est->update(['settings' => $s]);
+            $changed = true;
+        }
+        if (! VehicleLead::where('establishment_id', $est->id)->whereIn('kind', ['purchase', 'service'])->exists()) {
+            $store = OnlineStore::where('establishment_id', $est->id)->first();
+            $cars = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'like', 'FLEET-%')->get()->keyBy('sku');
+            $item = fn ($sku, $qty) => isset($cars[$sku]) ? ['product_id' => $cars[$sku]->id, 'name' => $cars[$sku]->name, 'qty' => $qty, 'price' => (float) $cars[$sku]->price] : null;
+            $rows = [
+                ['purchase', 'FLEET-ELANTRA', 'فهد السبيعي', 'new', ['pay' => 'cash', 'buyer' => 'person', 'items' => array_values(array_filter([$item('FLEET-ELANTRA', 1)])), 'city' => 'الرياض', 'source' => 'social']],
+                ['purchase', 'FLEET-HIACE', 'شركة المسار للنقل', 'contacted', ['pay' => 'finance', 'buyer' => 'company', 'company' => 'شركة المسار للنقل', 'items' => array_values(array_filter([$item('FLEET-HIACE', 4), $item('FLEET-HILUX', 2)])), 'city' => 'جدة', 'source' => 'search']],
+                ['service', null, 'نواف المطيري', 'scheduled', ['make' => 'تويوتا', 'model' => 'كامري', 'year' => 2021, 'plate' => 'ر س ع 4821', 'mileage' => 64000, 'city' => 'الرياض']],
+            ];
+            foreach ($rows as $i => [$kind, $sku, $name, $status, $details]) {
+                VehicleLead::create(['establishment_id' => $est->id, 'online_store_id' => $store?->id, 'kind' => $kind, 'product_id' => $sku ? ($cars[$sku]->id ?? null) : null,
+                    'branch_id' => $store?->branch_id, 'name' => $name, 'phone' => self::NO_PHONE, 'status' => $status, 'details' => $details,
+                    'preferred_on' => $kind === 'service' ? now()->addDays(2)->toDateString() : null, 'preferred_time' => $kind === 'service' ? 'morning' : null, 'created_at' => now()->subHours(2 + $i * 5)]);
+            }
+            $changed = true;
+        }
+
+        return $changed;
     }
 
     /** طلبات العملاء من صفحات السيارات: تجربة قيادة وتمويل وعرض سعر، بحالات مختلفة */

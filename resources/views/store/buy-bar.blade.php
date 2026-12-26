@@ -5,8 +5,11 @@
     $S = \App\Models\OnlineStore::class;
     $bbIcons = ['add' => 'cart', 'buy' => 'wallet'];
     $bbLabels = ['add' => __('أضف للسلة'), 'buy' => __('اشترِ الآن')];
+    // السيارة بوضع «طلب شراء» (TAS-3952): بلا سلة ولا كمية، و«طلب شراء» والحجز بالعربون مكانهما، وتفصيل السعر قبل الضريبة
+    $vReq = (bool) ($vehicle['request'] ?? false);
+    $vDep = $vReq && $vehicle['deposit']['on'] && (float) $vehicle['deposit']['value'] > 0;
 @endphp
-<div id="buyBar" data-buy-bar @if ($buyBar['sticky']) data-bottom-bar @endif @class(['buy-bar mt-3', 'buy-bar-sticky' => $buyBar['sticky'], 'bb-out' => $sel['stock'] !== null && $sel['stock'] <= 0]) style="--bb-r: {{ $S::BUY_RADIUS_CSS[$buyBar['radius']] }}">
+<div id="buyBar" data-buy-bar @if ($buyBar['sticky']) data-bottom-bar @endif @class(['buy-bar mt-3', 'bb-req' => $vReq, 'buy-bar-sticky' => $buyBar['sticky'], 'bb-out' => $sel['stock'] !== null && $sel['stock'] <= 0]) style="--bb-r: {{ $S::BUY_RADIUS_CSS[$buyBar['radius']] }}">
     <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
             <div class="flex flex-wrap items-baseline gap-x-2">
@@ -14,6 +17,7 @@
                 <span id="was" class="text-base text-slate-400 line-through tabular-nums {{ $sel['offer'] || ($sel['was'] ?? null) ? '' : 'hidden' }}">{{ $f($sel['offer'] ? $sel['price'] : ($sel['was'] ?? $sel['price'])) }}</span>
             </div>
             <div class="text-xs text-slate-500"><span id="offerName" dir="auto" class="font-medium text-accent-600 {{ $sel['offer'] ? '' : 'hidden' }}">{{ $sel['offer']['name'] ?? '' }}</span>@if (filled($store->establishment->vat_number)) {{ __('شامل الضريبة') }}@endif</div>
+            @if ($vReq && $vehicle['vat'] > 0)<div class="text-xs text-slate-500 tabular-nums" id="vatBreak" data-vat="{{ $vehicle['vat'] }}"></div>@endif
         </div>
         @if ($buyBar['qty'])
             <div class="bb-qty flex shrink-0 items-center border border-slate-300 dark:border-slate-700" dir="ltr" role="group" aria-label="{{ __('الكمية') }}">
@@ -48,9 +52,23 @@
                 </button>
             @endif
         @endforeach
+        @if ($vReq)
+            <button type="button" class="bb-btn flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap bg-brand-600 px-2 py-3 text-sm font-semibold text-on-brand transition hover:bg-brand-700 sm:text-base" data-veh-lead="purchase" data-veh-buy>{{ __('طلب شراء') }}</button>
+            @if ($vDep)<button type="button" class="bb-btn flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap border-2 border-brand-600 px-2 py-3 text-sm font-semibold text-brand-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-slate-800 sm:text-base" data-veh-book onclick="window.VEH_BOOK?.()">{{ __('احجزها بعربون') }}</button>@endif
+        @endif
     </div>
+    @if ($vReq && $vehicle['price_note'] !== '')<p class="mt-2 text-xs leading-5 text-slate-500" dir="auto" data-price-note>{{ $vehicle['price_note'] }}</p>@endif
 </div>
+@if ($vReq && $vehicle['vat'] > 0)
+    <script>
+    // تفصيل السعر: قبل الضريبة والضريبة من السعر الشامل المعروض، ويتحدث مع الفئة واللون
+    window.VEH_VAT = p => { const el = document.getElementById('vatBreak'); if (!el) return; const r = +el.dataset.vat, net = p / (1 + r / 100), f = v => Math.round(v).toLocaleString('en');
+        el.textContent = @json(__('قبل الضريبة :net + الضريبة (:rate%) :vat')).replace(':net', f(net)).replace(':rate', r).replace(':vat', f(p - net)); };
+    window.VEH_VAT({{ (float) $price }});
+    </script>
+@endif
 <style>
+    .bb-req [data-bb], .bb-req .bb-qty { display: none !important; }
     .buy-bar { border-radius: 1rem; background: var(--color-white); padding: 1rem; box-shadow: 0 0 0 1px var(--color-slate-200); }
     .dark .buy-bar { background: var(--color-slate-900); box-shadow: 0 0 0 1px var(--color-slate-800); }
     .bb-btn, .bb-qty { border-radius: var(--bb-r); }

@@ -132,7 +132,10 @@
                 </dl>
             </div>
             <p class="mt-2 text-xs text-slate-500" id="vfNote">{{ __('تقدير بالنسبة الثابتة السنوية، والقرار النهائي والقسط الفعلي لجهة التمويل.') }}</p>
-            <button type="button" class="btn btn-ghost mt-2 w-full sm:w-auto" data-veh-lead="finance">{{ __('قدّم طلب التمويل') }}</button>
+            <div class="mt-2 flex flex-wrap items-center gap-3">
+                <button type="button" class="btn btn-ghost w-full sm:w-auto" data-veh-lead="finance">{{ __('قدّم طلب التمويل') }}</button>
+                @if ($fl = $vehicle['links']['finance'] ?? null)<a href="{{ $fl['url'] }}?car={{ $head->public_id }}" class="text-sm font-semibold underline underline-offset-4" data-veh-fullcalc>{{ __('احسب بالراتب والالتزامات') }}</a>@endif
+            </div>
         @endif
         @if ($dep['on'] && (float) $dep['value'] > 0)
             <div class="mt-4 rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-700" data-veh-deposit>
@@ -175,7 +178,7 @@
 @endif
 
 {{-- نافذة طلب العميل: تجربة قيادة، أو تمويل، أو نقل إلى فرعه --}}
-<dialog id="vlDlg" class="w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 text-slate-900 backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vlTitle">
+<dialog id="vlDlg" class="m-auto max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl bg-white p-0 text-slate-900 backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vlTitle">
     <form id="vlForm" class="space-y-3 p-5" novalidate>
         <div class="flex items-center justify-between gap-2"><h2 class="text-lg font-bold" id="vlTitle"></h2><button type="button" class="btn btn-ghost !px-2" data-vl-close aria-label="{{ __('إغلاق') }}">✕</button></div>
         <p class="text-sm text-slate-600 dark:text-slate-300" id="vlSub"></p>
@@ -187,7 +190,20 @@
             <div><label class="label" for="vl-day">{{ __('اليوم المفضل') }}</label><input id="vl-day" type="date" class="input" min="{{ now(config('app.display_timezone'))->toDateString() }}" max="{{ now(config('app.display_timezone'))->addMonths(2)->toDateString() }}"></div>
             <div><label class="label" for="vl-time">{{ __('الوقت') }}</label><select id="vl-time" class="input"><option value="">{{ __('أي وقت') }}</option>@foreach (\App\Models\VehicleLead::TIMES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         </div>
-        <div class="grid gap-3 sm:grid-cols-2" data-vl-for="finance">
+        {{-- طلب الشراء (TAS-3952): نقدًا أو تمويل، لفرد أو شركة بعددها، والمدينة وكيف عرف المعرض --}}
+        <div class="space-y-3" data-vl-for="purchase">
+            <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="{{ __('طريقة الدفع') }}">@foreach (\App\Models\VehicleLead::PAYS as $k => $l)<label class="flex cursor-pointer items-center justify-center rounded-xl border border-slate-200 p-2.5 text-sm font-semibold has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900"><input type="radio" name="vl-pay" value="{{ $k }}" class="sr-only" @checked($loop->first)>{{ __($l) }}</label>@endforeach</div>
+            <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="{{ __('الشراء باسم') }}">@foreach (\App\Models\VehicleLead::BUYERS as $k => $l)<label class="flex cursor-pointer items-center justify-center rounded-xl border border-slate-200 p-2.5 text-sm font-semibold has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="vl-buyer" value="{{ $k }}" class="sr-only" @checked($loop->first)>{{ __($l) }}</label>@endforeach</div>
+            <div class="grid hidden gap-3 sm:grid-cols-[1fr_6rem]" data-vl-company>
+                <div><label class="label" for="vl-company">{{ __('اسم الشركة') }}</label><input id="vl-company" class="input" maxlength="100" autocomplete="organization"></div>
+                <div><label class="label" for="vl-qty">{{ __('العدد') }}</label><input id="vl-qty" type="number" min="1" max="{{ \App\Models\VehicleLead::MAX_QTY }}" value="1" class="input text-center tabular-nums"></div>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="label" for="vl-city">{{ __('المدينة') }}</label><input id="vl-city" class="input" maxlength="60" autocomplete="address-level2"></div>
+                <div><label class="label" for="vl-source">{{ __('كيف عرفتنا؟') }}</label><select id="vl-source" class="input"><option value="">{{ __('اختر') }}</option>@foreach (\App\Models\VehicleLead::SOURCES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            </div>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2" data-vl-for="finance purchase-finance">
             <div><label class="label" for="vl-salary">{{ __('الراتب الشهري') }}</label><input id="vl-salary" type="number" min="0" step="100" class="input" inputmode="numeric"></div>
             <div><label class="label" for="vl-employer">{{ __('جهة العمل') }}</label><input id="vl-employer" class="input" maxlength="80"></div>
         </div>
@@ -238,13 +254,20 @@
     window.VEH_STOCK = paint;
     // نافذة الطلب
     const dlg = $('vlDlg'); let kind = '';
-    const TITLES = {test_drive: __('احجز تجربة قيادة'), finance: __('قدّم طلب التمويل'), transfer: __('انقلها إلى فرعك'), quote: __('اطلب عرض سعر')};
+    const TITLES = {test_drive: __('احجز تجربة قيادة'), finance: __('قدّم طلب التمويل'), transfer: __('انقلها إلى فرعك'), quote: __('اطلب عرض سعر'), purchase: __('طلب شراء')};
+    // طلب الشراء: الشركة تكتب اسمها وعدد السيارات، والتمويل يطلب الراتب وجهة العمل
+    const vlUi = () => {
+        const fin = dlg.querySelector('[name=vl-pay]:checked')?.value === 'finance', co = dlg.querySelector('[name=vl-buyer]:checked')?.value === 'company';
+        dlg.querySelectorAll('[data-vl-for]').forEach(el => el.classList.toggle('hidden', !el.dataset.vlFor.split(' ').some(k => k === kind || (kind === 'purchase' && fin && k === 'purchase-finance'))));
+        dlg.querySelector('[data-vl-company]').classList.toggle('hidden', kind !== 'purchase' || !co);
+    };
+    dlg.addEventListener('change', e => { if (e.target.name === 'vl-pay' || e.target.name === 'vl-buyer') vlUi(); });
     document.addEventListener('click', e => {
         const b = e.target.closest('[data-veh-lead]'); if (!b) return;
         kind = b.dataset.vehLead; const cur = window.VEH_CUR?.();
         $('vlTitle').textContent = TITLES[kind];
         $('vlSub').textContent = [cur?.label, kind === 'transfer' ? names[branch] : '', kind === 'finance' && $('vfM') ? __('القسط التقديري :m شهريًا').replace(':m', $('vfM').textContent) : ''].filter(Boolean).join(' · ');
-        dlg.querySelectorAll('[data-vl-for]').forEach(el => el.classList.toggle('hidden', el.dataset.vlFor !== kind));
+        vlUi();
         $('vl-err').classList.add('hidden'); dlg.showModal();
     });
     dlg.querySelector('[data-vl-close]').addEventListener('click', () => dlg.close());
@@ -254,6 +277,13 @@
         const body = {kind, product_id: cur?.id, branch_id: branch || null, name: $('vl-name').value.trim(), phone: $('vl-phone').value.replace(/\s+/g, ''), note: $('vl-note').value.trim() || null};
         if (kind === 'test_drive') Object.assign(body, {preferred_on: $('vl-day').value || null, preferred_time: $('vl-time').value || null});
         if (kind === 'finance') Object.assign(body, {provider: +($('vfP')?.value || 0), down: +($('vfD')?.value || 0), term: +(document.querySelector('#vfT .bg-slate-900')?.dataset.term || 0) || null, salary: $('vl-salary').value || null, employer: $('vl-employer').value.trim() || null});
+        if (kind === 'purchase') {
+            const co = dlg.querySelector('[name=vl-buyer]:checked').value === 'company', pay = dlg.querySelector('[name=vl-pay]:checked').value;
+            if (co && !$('vl-company').value.trim()) { err.textContent = __('اكتب اسم الشركة.'); err.classList.remove('hidden'); return; }
+            Object.assign(body, {pay, buyer: co ? 'company' : 'person', company: co ? $('vl-company').value.trim() : null, qty: co ? +$('vl-qty').value || 1 : 1,
+                city: $('vl-city').value.trim() || null, source: $('vl-source').value || null});
+            if (pay === 'finance') Object.assign(body, {salary: $('vl-salary').value || null, employer: $('vl-employer').value.trim() || null});
+        }
         if (!body.name || !/^(05\d{8}|\+?9665\d{8})$/.test(body.phone)) { err.textContent = !body.name ? __('اكتب اسمك.') : __('اكتب رقم جوال سعوديًا (05xxxxxxxx).'); err.classList.remove('hidden'); return; }
         btn.disabled = true;
         try {

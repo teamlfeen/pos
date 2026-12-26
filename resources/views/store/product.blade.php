@@ -153,7 +153,9 @@
 
             {{-- التوفر فوق أزرار الشراء: فرع الاستلام وتغييره، أو حالة المخزون للتوصيل فقط --}}
             <div class="mt-6">
-                @if ($branches && ! $digital && ! $remote)
+                @if ($vehicle['request'] ?? false)
+                    {{-- السيارة بوضع «طلب شراء» (TAS-3952): التوفر في الفروع أسفل الصفحة، فلا فرع استلام ولا «خلال دقائق» --}}
+                @elseif ($branches && ! $digital && ! $remote)
                     @include('store.pickup-row', ['id' => 'pickupRow'])
                 @else
                     <div id="stockMsg" class="text-sm font-medium"></div>
@@ -175,6 +177,7 @@
                     {{ __('أهدِ من تحب — أرسل كهدية') }}
                 </button>
             @endif
+            @unless ($vehicle['request'] ?? false)
             <ul class="mt-6 space-y-2 rounded-2xl bg-white p-4 text-sm text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800">
                 @if ($digital)
                     @include('store.digital-ways', ['mark' => '✓ '])
@@ -188,6 +191,7 @@
                 @endif
                 <li>✓ {{ $cod && ! ($remote && ! $digital) ? ($digital ? __('الدفع للمتجر مباشرة، ويصلك المنتج بعد أن يؤكده') : __('الدفع عند الاستلام: نقدًا أو بالشبكة')) : __('دفع إلكتروني آمن عند إتمام الطلب') }}</li>
             </ul>
+            @endunless
             </div>
         </div>
     </div>
@@ -632,7 +636,7 @@
     function render() {
         // العرض الترويجي يشمل زيادة الخيارات بنسبته (كما يحسبها الخادم)
         const out = cur.stock !== null && cur.stock <= 0, price = unitPrice();
-        $('price').textContent = money(price);
+        $('price').textContent = money(price); window.VEH_VAT?.(price);
         // السعر قبل الخصم من التاجر (TAS-3771) يُشطب حين لا يوجد عرض تلقائي
         $('was').textContent = money((cur.offer ? cur.price : cur.was || cur.price) + plus()); $('was').classList.toggle('hidden', !cur.offer && !cur.was); $('offerBadge').classList.toggle('hidden', !cur.offer && !cur.was);
         $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);

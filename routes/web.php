@@ -897,6 +897,8 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/q/{product}', [StorefrontController::class, 'quick'])->wherePublicId('product')->name('quick');
         Route::get('/p/{product}/inspection', [StorefrontController::class, 'vehicleReport'])->wherePublicId('product')->name('vehicle-report');
         Route::get('/p/{product}/brochure', [StorefrontController::class, 'vehicleBrochure'])->wherePublicId('product')->name('vehicle-brochure');
+        // صفحات المعرض العامة (TAS-3952): حاسبة التمويل، وطلب الشراء، وتجربة القيادة، وموعد الصيانة
+        Route::get('/cars/{page}', [StorefrontController::class, 'vehiclePage'])->whereIn('page', StorefrontController::VEHICLE_PAGES)->name('vehicle-page');
         // تقييمات المنتج (TAS-2843): صفحات القائمة وصور التقييمات
         Route::get('/p/{product}/reviews', [StoreReviewController::class, 'list'])->wherePublicId('product')->name('reviews');
         Route::get('/rp/{file}', [StoreReviewController::class, 'photo'])->where('file', '[a-z0-9]{16}\.webp')->name('review-photo');

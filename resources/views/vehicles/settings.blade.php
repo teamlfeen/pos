@@ -82,7 +82,26 @@
         <section data-panel="sales" role="tabpanel" hidden>
             <form method="POST" action="{{ route('vehicles.settings.sales') }}" class="space-y-6">
                 @csrf @method('PUT')
-                <div>
+                @php $sale = $settings['sale']; @endphp
+                {{-- البيع في المتجر (TAS-3952): «طلب شراء» بدل السلة، وملاحظة السعر، وحجز موعد الصيانة --}}
+                <fieldset data-sale-settings>
+                    <legend class="font-bold">{{ __('البيع في المتجر') }}</legend>
+                    <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                        @foreach (Vehicles::SALE_MODES as $k => $l)
+                            <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100">
+                                <input type="radio" name="sale_mode" value="{{ $k }}" class="mt-0.5" @checked($sale['mode'] === $k)>
+                                <span><span class="block font-semibold">{{ __($l) }}</span><span class="text-slate-500">{{ $k === 'request' ? __('صفحة السيارة تعرض «طلب شراء» (نقدًا أو تمويل، لفرد أو شركة) والحجز بالعربون، بلا سلة ولا كمية.') : __('السيارة تُضاف إلى السلة وتُدفع كأي منتج.') }}</span></span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                        <div><label class="label" for="v-pn">{{ __('ملاحظة السعر') }}</label><textarea id="v-pn" name="price_note" rows="2" maxlength="300" class="input" placeholder="{{ __('مثال: الأسعار شاملة الضريبة ولا تشمل اللوحات والتأمين.') }}">{{ old('price_note', $sale['note']) }}</textarea></div>
+                        <div><label class="label" for="v-pne">{{ __('ملاحظة السعر بالإنجليزية') }}</label><textarea id="v-pne" name="price_note_en" rows="2" maxlength="300" class="input" dir="ltr">{{ old('price_note_en', $sale['note_en']) }}</textarea></div>
+                    </div>
+                    <label class="mt-3 flex items-center gap-2"><input type="hidden" name="service_on" value="0"><input type="checkbox" name="service_on" value="1" class="rounded" @checked($sale['service'])> {{ __('«حجز موعد صيانة» في المتجر لسيارات العملاء') }}</label>
+                </fieldset>
+
+                <div class="border-t border-slate-200 pt-5 dark:border-slate-800">
                     <label class="flex items-center gap-2 font-bold"><input type="hidden" name="finance_on" value="0"><input type="checkbox" name="finance_on" value="1" class="rounded" @checked($fin['on'])> {{ __('حاسبة التمويل في صفحة السيارة') }}</label>
                     <p class="mt-1 text-sm text-slate-500">{{ __('القسط تقديري بالنسبة الثابتة السنوية (المرابحة): (السعر − الدفعة الأولى) × (1 + النسبة × السنوات) ÷ الأشهر. والقرار النهائي لجهة التمويل.') }}</p>
                     <div class="mt-3 grid gap-3 sm:grid-cols-2">
@@ -97,6 +116,18 @@
                                     <label class="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="checkbox" name="terms[]" value="{{ $t }}" class="rounded" @checked(in_array($t, $fin['terms']))> {{ $t }}</label>
                                 @endforeach
                             </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="label" for="v-dbr">{{ __('أقصى نسبة استقطاع من الراتب (%)') }}</label>
+                            <input id="v-dbr" name="dbr" type="number" min="10" max="70" step="0.5" class="input" value="{{ old('dbr', $fin['dbr']) }}" required>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('تنبّه الحاسبةُ العميلَ حين يتجاوز القسط مع التزاماته هذه النسبة، وتقترح أقصى سعر يناسبه.') }}</p>
+                        </div>
+                        <div>
+                            <label class="label" for="v-bl">{{ __('أقصى دفعة أخيرة (%)') }}</label>
+                            <input id="v-bl" name="balloon" type="number" min="0" max="50" step="1" class="input" value="{{ old('balloon', $fin['balloon']) }}" required>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('0 يخفي الدفعة الأخيرة من الحاسبة.') }}</p>
                         </div>
                     </div>
                     <h3 class="mt-4 text-sm font-semibold">{{ __('جهات التمويل') }}</h3>

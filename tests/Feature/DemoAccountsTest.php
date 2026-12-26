@@ -136,7 +136,10 @@ class DemoAccountsTest extends TestCase
             }
         }
         $this->assertSame(['سيدان'], Product::withTemplates()->whereIn('sku', ['CAMRY-23', 'CAMRY-25'])->where('establishment_id', $est->id)->with('category')->get()->pluck('category.name')->unique()->values()->all());
-        $this->assertSame(8, VehicleLead::where('establishment_id', $est->id)->count());
+        // 8 طلبات من صفحات السيارات، وطلبا شراء وموعد صيانة من صفحات المعرض (TAS-3952)
+        $this->assertSame(11, VehicleLead::where('establishment_id', $est->id)->count());
+        $this->assertSame(['purchase' => 2, 'service' => 1], VehicleLead::where('establishment_id', $est->id)->whereIn('kind', ['purchase', 'service'])->get()->countBy('kind')->sortKeys()->all());
+        $this->assertTrue(Vehicles::settings($est->fresh())['sale']['service']);
         $this->assertEqualsCanonicalizing(['sent', 'accepted', 'draft'], Quotation::where('establishment_id', $est->id)->pluck('status')->all());
         $this->assertSame(DemoAccounts::SHOWROOM_THEME['light']['primary'], $est->fresh()->settings['theme']['light']['primary']);
 
@@ -148,7 +151,7 @@ class DemoAccountsTest extends TestCase
         VehicleLead::where('establishment_id', $est->id)->delete();
         $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
         $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
-        $this->assertSame(8, VehicleLead::where('establishment_id', $est->id)->count());
+        $this->assertSame(11, VehicleLead::where('establishment_id', $est->id)->count());
         $this->assertSame(count($fleet), Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'like', 'FLEET-%')->count());
         $this->assertSame(3, Quotation::where('establishment_id', $est->id)->count());
     }

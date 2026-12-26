@@ -158,7 +158,15 @@ class Vehicles
     public const FINANCE = ['on' => true, 'terms' => [12, 24, 36, 48, 60], 'down' => 20, 'providers' => [
         ['name' => 'مصرف الراجحي', 'rate' => 3.75, 'min_down' => 0, 'max_term' => 60],
         ['name' => 'البنك الأهلي السعودي', 'rate' => 3.95, 'min_down' => 10, 'max_term' => 60],
-    ]];
+    ], 'dbr' => 33, 'balloon' => 0];
+
+    /**
+     * صفحات المعرض العامة والبيع (TAS-3952): «طلب شراء» بدل السلة للسيارات (request) أو الشراء من السلة (cart)،
+     * وملاحظة السعر تحت السعر بلغتين، وحجز موعد الصيانة.
+     */
+    public const SALE = ['mode' => 'request', 'note' => '', 'note_en' => '', 'service' => false];
+
+    public const SALE_MODES = ['request' => 'طلب شراء أو حجز بعربون', 'cart' => 'الشراء من السلة'];
 
     public const DEPOSIT = ['on' => true, 'type' => 'amount', 'value' => 2000, 'hold_days' => 3, 'refund' => 'full',
         'policy' => 'يُخصم العربون من سعر السيارة، ويُسترد كاملًا إن لم تتم الصفقة خلال مدة الحجز.'];
@@ -256,6 +264,7 @@ class Vehicles
             'finance' => array_merge(self::FINANCE, (array) ($s['finance'] ?? [])),
             'deposit' => array_merge(self::DEPOSIT, (array) ($s['deposit'] ?? [])),
             'test_drive' => (bool) ($s['test_drive'] ?? true),
+            'sale' => array_merge(self::SALE, (array) ($s['sale'] ?? [])),
             'stock' => array_merge(self::STOCK, (array) ($s['stock'] ?? [])),
             'sheet' => array_merge(self::SHEET, (array) ($s['sheet'] ?? [])),
         ];
@@ -471,6 +480,30 @@ class Vehicles
      * حالة السيارة على ورقة السعر: المفروضة يدويًا على السيارة، وإلا من مخزون المتغير (أو كل المتغيرات):
      * متاحة أو في الطريق = معروضة (null)، وكلها محجوزة بعربون = reserved، ولا مخزون وبيعت قطعة منها = sold.
      */
+    /**
+     * أهم المواصفات على بطاقة السيارة في المتجر (TAS-3952): أول أربعة حقول «أعلى الصفحة» بأيقوناتها (السنة، والوقود، والقير، والمقاعد…)
+     * من قيم السيارة نفسها، فلا تتغير بين ألوانها.
+     *
+     * @return list<array{icon:string, label:string, value:string}>
+     */
+    public static function cardSpecs(Establishment $est, Product $head): array
+    {
+        $d = self::data($head);
+        $out = [];
+        foreach (self::settings($est)['groups'] as $g) {
+            if ($g['hidden'] || ($g['for'] !== 'all' && $g['for'] !== $d['condition'])) {
+                continue;
+            }
+            foreach ($g['fields'] as $f) {
+                if ($f['top'] && ! $f['hidden'] && array_key_exists($f['key'], $d['values']) && count($out) < 4) {
+                    $out[] = ['icon' => $f['icon'], 'label' => self::label($f), 'value' => self::display($f, $d['values'][$f['key']])];
+                }
+            }
+        }
+
+        return $out;
+    }
+
     public static function sheetStatus(Product $car, ?Product $variant = null, bool $manual = true): ?string
     {
         $forced = $manual ? (string) ($car->vehicle['sheet_status'] ?? 'auto') : 'auto';
@@ -761,21 +794,52 @@ class Vehicles
         $f = self::settings($est)['finance'];
         $providers = array_values(array_filter((array) $f['providers'], fn ($p) => ! empty($p['name'])));
 
-        return ! empty($f['on']) && $providers ? ['terms' => array_values(array_map('intval', (array) $f['terms'])), 'down' => (float) $f['down'], 'providers' => $providers] : null;
+        return ! empty($f['on']) && $providers ? ['terms' => array_values(array_map('intval', (array) $f['terms'])), 'down' => (float) $f['down'], 'providers' => $providers,
+            'dbr' => (float) $f['dbr'], 'balloon' => (float) $f['balloon']] : null;
+    }
+
+    /** وضع بيع السيارات في المتجر: «طلب شراء» (الافتراضي) أو السلة */
+    public static function requestMode(?Establishment $est): bool
+    {
+        return self::settings($est)['sale']['mode'] !== 'cart';
+    }
+
+    /** ملاحظة السعر بلغة الصفحة، وتسقط إلى العربية */
+    public static function priceNote(?Establishment $est): string
+    {
+        $s = self::settings($est)['sale'];
+
+        return trim((string) (app()->getLocale() === 'en' && filled($s['note_en']) ? $s['note_en'] : $s['note']));
     }
 
     /**
      * القسط الشهري بالمرابحة (النسبة السنوية الثابتة): (السعر − الدفعة) × (1 + النسبة × السنوات) ÷ الأشهر.
      * تقدير للعميل، والقرار النهائي لجهة التمويل.
      */
-    public static function monthly(float $price, float $down, float $rate, int $months): float
+    public static function monthly(float $price, float $down, float $rate, int $months, float $balloon = 0): float
     {
         if ($months <= 0) {
             return 0.0;
         }
         $principal = max(0, $price - $down);
 
-        return round($principal * (1 + $rate / 100 * $months / 12) / $months, 2);
+        // الدفعة الأخيرة (TAS-3952) تُدفع في آخر المدة فتُطرح من الأقساط، والربح على المبلغ الممول كله
+        return round(max(0, $principal * (1 + $rate / 100 * $months / 12) - $balloon) / $months, 2);
+    }
+
+    /**
+     * أقصى سعر سيارة يناسب الراتب (TAS-3952): القسط لا يتجاوز نسبة الاستقطاع من الراتب بعد الالتزامات.
+     * القسط = (السعر × (1 − الدفعة%) × (1 + النسبة × السنوات) − السعر × الأخيرة%) ÷ الأشهر.
+     */
+    public static function maxPrice(float $salary, float $obligations, float $dbr, float $downPct, float $balloonPct, float $rate, int $months): float
+    {
+        $room = $salary * $dbr / 100 - $obligations;
+        $factor = (1 - $downPct / 100) * (1 + $rate / 100 * $months / 12) - $balloonPct / 100;
+        if ($room <= 0 || $months <= 0 || $factor <= 0) {
+            return 0.0;
+        }
+
+        return floor($room * $months / $factor);
     }
 
     /** العربون للعرض: المبلغ من السعر، ومدة الحجز، وسياسة الاسترداد، وnull حين يوقفه التاجر */

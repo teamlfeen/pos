@@ -2002,5 +2002,7 @@
     "سُلّم الطلب رقم :n.": "Order :n handed over.",
     "لا يوجد طلب مفتوح بهذا الرمز في هذه الشاشة.": "No open order with this code on this screen.",
     "أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الملصقات.": "Send the order changes to the kitchen first, then print the labels.",
-    "ملصقات الطلب :n": "Order labels :n"
+    "ملصقات الطلب :n": "Order labels :n",
+    "طلب شراء": "Purchase request",
+    "اكتب اسم الشركة.": "Enter the company name."
 }

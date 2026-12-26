@@ -113,7 +113,7 @@ class VehicleController extends Controller
             'staff_note' => ['nullable', 'string', 'max:500'],
         ], [], ['status' => __('الحالة'), 'staff_note' => __('ملاحظة الموظف')]);
         $lead->update(['status' => $data['status'], 'staff_note' => filled($data['staff_note'] ?? null) ? trim($data['staff_note']) : null, 'handled_by' => $request->user()->id]
-            + ($lead->kind === 'test_drive' && filled($data['preferred_on'] ?? null) ? ['preferred_on' => $data['preferred_on']] : []));
+            + (in_array($lead->kind, ['test_drive', 'service'], true) && filled($data['preferred_on'] ?? null) ? ['preferred_on' => $data['preferred_on']] : []));
 
         return back()->with('status', __('حُدّث الطلب.'));
     }
@@ -516,6 +516,12 @@ class VehicleController extends Controller
             'stock_order' => ['nullable', 'string', 'max:30'],
             'stock_counts' => ['nullable', 'boolean'],
             'stock_transfer_on' => ['nullable', 'boolean'],
+            'sale_mode' => ['nullable', Rule::in(array_keys(Vehicles::SALE_MODES))],
+            'price_note' => ['nullable', 'string', 'max:300'],
+            'price_note_en' => ['nullable', 'string', 'max:300'],
+            'service_on' => ['nullable', 'boolean'],
+            'dbr' => ['nullable', 'numeric', 'min:10', 'max:70'],
+            'balloon' => ['nullable', 'numeric', 'min:0', 'max:50'],
         ], [], ['down' => __('الدفعة الأولى'), 'deposit_value' => __('العربون'), 'hold_days' => __('مدة الحجز')]);
         if ($data['deposit_type'] === 'percent' && $data['deposit_value'] > 100) {
             return back()->withErrors(['deposit_value' => __('نسبة العربون لا تزيد على 100%.')])->withInput();
@@ -526,7 +532,10 @@ class VehicleController extends Controller
         $terms = array_values(array_unique(array_map('intval', $data['terms'] ?? [])));
         sort($terms);
         $est->update(['settings' => array_merge($est->settings ?? [], ['vehicles' => array_merge((array) ($est->settings['vehicles'] ?? []), [
-            'finance' => ['on' => $request->boolean('finance_on'), 'terms' => $terms ?: Vehicles::FINANCE['terms'], 'down' => (float) $data['down'], 'providers' => $providers],
+            'finance' => ['on' => $request->boolean('finance_on'), 'terms' => $terms ?: Vehicles::FINANCE['terms'], 'down' => (float) $data['down'], 'providers' => $providers,
+                'dbr' => (float) ($data['dbr'] ?? Vehicles::FINANCE['dbr']), 'balloon' => (float) ($data['balloon'] ?? 0)],
+            'sale' => ['mode' => $data['sale_mode'] ?? Vehicles::SALE['mode'], 'note' => trim((string) ($data['price_note'] ?? '')), 'note_en' => trim((string) ($data['price_note_en'] ?? '')),
+                'service' => $request->boolean('service_on')],
             'deposit' => ['on' => $request->boolean('deposit_on'), 'type' => $data['deposit_type'], 'value' => (float) $data['deposit_value'], 'hold_days' => (int) $data['hold_days'],
                 'refund' => $data['refund'], 'policy' => trim((string) ($data['policy'] ?? ''))],
             'test_drive' => $request->boolean('test_drive'),

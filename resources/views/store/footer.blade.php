@@ -68,6 +68,13 @@
                 @if ($loginOn || $customer)<li><a class="hover:underline" href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif>{{ __('طلباتي') }}</a></li>@endif
             </ul>
         </nav>
+        {{-- خدمات المعرض (TAS-3952): حاسبة التمويل، وطلب الشراء، وتجربة القيادة، وموعد الصيانة --}}
+        @if ($vLinks = \App\Http\Controllers\StorefrontController::vehicleLinks($store))
+            <nav class="{{ $col }}" aria-label="{{ __('خدمات المعرض') }}" data-footer-cars>
+                <div class="font-bold">{{ __('خدمات المعرض') }}</div>
+                <ul class="mt-3 space-y-2 text-slate-600 dark:text-slate-300">@foreach ($vLinks as $k => $l)<li><a class="hover:underline" href="{{ $l['url'] }}" data-car-page="{{ $k }}">{{ $l['title'] }}</a></li>@endforeach</ul>
+            </nav>
+        @endif
         @foreach ($groups as $g)
             <nav class="{{ $col }}" data-footer-group aria-label="{{ $g['title'] ?: __('روابط') }}">
                 @if ($g['title'])<div class="font-bold">{{ $g['title'] }}</div>@endif

@@ -3,7 +3,10 @@
 @php
     $c = $card ?? \App\Models\OnlineStore::cardDesign([]);
     $out = $t['stock'] !== null && $t['stock'] <= 0;
-    $money = fn ($v) => number_format((float) $v, 2);
+    // السيارة (TAS-3952): السعر بلا كسور، وبوضع «طلب شراء» يفتح الزر صفحتها، وما لا يتوفر يُطلب من الوكيل
+    $car = $t['car'] ?? null;
+    $carReq = (bool) ($car['req'] ?? false);
+    $money = fn ($v) => number_format((float) $v, $car ? 0 : 2);
     $offer = $t['offer'] ?? null;
     $price = $offer ?? $t['price'];
     // المشطوب: السعر قبل العرض التلقائي، وإلا «السعر قبل الخصم» الذي يضعه التاجر (TAS-3771)
@@ -53,7 +56,7 @@
     $actsAt = $favBtn || $quickBtn ? $c['actions'] : null;
 
     $pre = $t['pre'] ?? null; // طلب مسبق (TAS-2878)
-    $cartLabel = $out ? __('نبّهني عند التوفر') : ($t['add'] ? ($pre ? __('اطلب مسبقًا') : __('أضف للسلة')) : __('اختر الخيارات'));
+    $cartLabel = $carReq ? __('طلب شراء') : ($out ? __('نبّهني عند التوفر') : ($t['add'] ? ($pre ? __('اطلب مسبقًا') : __('أضف للسلة')) : __('اختر الخيارات')));
     $cartIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/></svg>';
     $bellIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
 @endphp
@@ -70,12 +73,12 @@
         </a>
         <div class="pointer-events-none absolute start-2 top-2 flex flex-col items-start gap-1" data-card-badges>
             @if ($out)
-                @if ($c['badge_out'])<span class="rounded-full bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-white">{{ __('نفدت الكمية') }}</span>@endif
+                @if ($c['badge_out'])<span class="rounded-full bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-white">{{ $car ? __('بالطلب') : __('نفدت الكمية') }}</span>@endif
             @else
                 @if ($pre)<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900" data-badge="preorder">{{ __('طلب مسبق') }}@if ($pre['eta_label']) · {{ $pre['eta_label'] }}@endif</span>@endif
                 @if ($c['badge_sale'] && $pct > 0)<span class="rounded-full bg-accent-600 px-2 py-0.5 text-[11px] font-bold text-on-accent tabular-nums" data-badge="sale">{{ __('خصم :n٪', ['n' => $pct]) }}</span>@endif
                 @if ($c['badge_new'] && $isNew)<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white dark:bg-white dark:text-slate-900" data-badge="new">{{ __('جديد') }}</span>@endif
-                @if (! $pre && $t['stock'] !== null && $t['stock'] <= 5)<span class="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">{{ __('كمية محدودة') }}</span>@endif
+                @if (! $pre && ! $car && $t['stock'] !== null && $t['stock'] <= 5)<span class="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">{{ __('كمية محدودة') }}</span>@endif
             @endif
         </div>
         @if ($swatches->isNotEmpty() && $swAt === 'image')
@@ -90,7 +93,7 @@
         @if ($c['cart'] === 'image')
             {{-- زر السلة على أسفل الصورة بعرضها --}}
             <div class="store-card-overlay absolute inset-x-2 bottom-2">
-                @if ($out)
+                @if ($out && ! $carReq)
                     <button type="button" class="btn btn-ghost w-full !bg-white/95 !py-2 text-sm backdrop-blur dark:!bg-slate-900/95" data-notify="{{ $t['pid'] }}" data-notify-short aria-pressed="false">{{ $cartLabel }}</button>
                 @elseif ($t['add'])
                     <button type="button" class="btn btn-primary w-full !py-2 text-sm" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}" data-card-cart><span data-card-cart-label>{{ $cartLabel }}</span></button>
@@ -109,6 +112,11 @@
             </div>
         @else
             <a href="{{ $t['url'] }}" class="line-clamp-2 min-h-10 text-sm font-medium leading-5 hover:underline" data-product-link>{{ $t['name'] }}</a>
+        @endif
+        @if ($car && $car['specs'])
+            <ul class="mt-1.5 flex flex-wrap gap-1 {{ $center ? 'justify-center' : '' }}" data-card-car>
+                @foreach ($car['specs'] as $sp)<li class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300" title="{{ $sp['label'] }}">@include('vehicles._icon', ['i' => $sp['icon'], 'class' => 'h-3 w-3 shrink-0'])<span class="max-w-24 truncate">{{ $sp['value'] }}</span></li>@endforeach
+            </ul>
         @endif
         {{-- عرض له تاريخ انتهاء (TAS-2976) --}}
         @if ($c['badge_limited'] && $was && ($t['offer_ends'] ?? null))<div class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent-600 dark:text-accent-400" data-badge="limited" title="{{ __('ينتهي :date', ['date' => \Illuminate\Support\Carbon::createFromTimestamp($t['offer_ends'], 'Asia/Riyadh')->translatedFormat('j F')]) }}">@include('store.icon', ['icon' => 'clock', 'class' => 'h-3.5 w-3.5'])<span>{{ __('خصم لفترة محدودة') }}</span></div>@endif
@@ -129,7 +137,7 @@
                 <s @class(['ms-1 text-xs font-normal text-slate-400', 'hidden' => ! $was]) data-card-was>{{ $was ? $money($was) : '' }}</s>
             </div>
             @if ($c['cart'] === 'icon')
-                @if ($out)
+                @if ($out && ! $carReq)
                     <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-300 text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300" data-notify="{{ $t['pid'] }}" data-notify-short aria-pressed="false" aria-label="{{ $cartLabel }}" title="{{ $cartLabel }}">{!! $bellIcon !!}</button>
                 @elseif ($t['add'])
                     <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white hover:opacity-90 dark:bg-white dark:text-slate-900" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}" aria-label="{{ $cartLabel }}" title="{{ $cartLabel }}" data-card-cart>{!! $cartIcon !!}</button>
@@ -152,12 +160,12 @@
         @if ($c['cart'] !== 'icon')
             {{-- مع «أسفل الصورة» يظهر هذا الصف في عرض القائمة فقط، لأن الصورة فيه صغيرة --}}
             <div @class(['store-card-actions mt-auto w-full pt-3', 'hidden' => $c['cart'] === 'image'])>
-                @if ($out)
+                @if ($out && ! $carReq)
                     <button type="button" class="btn btn-ghost w-full !py-2 text-sm" data-notify="{{ $t['pid'] }}" data-notify-short aria-pressed="false">{{ $cartLabel }}</button>
                 @elseif ($t['add'])
                     <button type="button" class="btn btn-primary w-full !py-2 text-sm" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}" data-card-cart><span data-card-cart-label>{{ $cartLabel }}</span></button>
                 @else
-                    <a href="{{ $t['url'] }}" class="btn btn-ghost w-full !py-2 text-sm" data-card-cart data-product-link><span data-card-cart-label>{{ $cartLabel }}</span></a>
+                    <a href="{{ $t['url'] }}" class="btn {{ $carReq ? 'btn-primary' : 'btn-ghost' }} w-full !py-2 text-sm" data-card-cart data-product-link><span data-card-cart-label>{{ $cartLabel }}</span></a>
                 @endif
             </div>
         @endif

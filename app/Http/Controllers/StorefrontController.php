@@ -1375,15 +1375,62 @@ class StorefrontController extends Controller
         return Storage::disk('local')->response($s['brochure'], $s['brochure_name'] ?: Str::slug($head->label()).'.pdf', ['Content-Type' => 'application/pdf']);
     }
 
+    /** صفحات المعرض العامة (TAS-3952) */
+    public const VEHICLE_PAGES = ['finance', 'order', 'test-drive', 'service'];
+
+    /**
+     * صفحات المعرض العامة (TAS-3952): حاسبة التمويل بنسبة الاستقطاع وأقصى سعر مناسب، وطلب الشراء (نقدًا أو تمويل، لفرد أو شركة بعدة سيارات)،
+     * وتجربة القيادة باختيار السيارة والفرع، وحجز موعد صيانة لسيارة العميل. كلها ترسل إلى «طلبات السيارات».
+     */
+    public function vehiclePage(Request $request, string $slug, string $page): View
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Vehicles::on($est), 404);
+        $set = Vehicles::settings($est);
+        $fin = Vehicles::finance($est);
+        abort_if(($page === 'finance' && ! $fin) || ($page === 'test-drive' && ! $set['test_drive']) || ($page === 'service' && empty($set['sale']['service'])), 404);
+        $cars = OnlineOrderService::catalogQuery($store)->with('parent')->orderBy('name')->limit(300)->get()
+            ->filter(fn ($p) => Vehicles::isVehicle($p->parent_id ? $p->parent : $p))
+            ->map(fn ($p) => ['id' => $p->id, 'pid' => ($p->parent ?? $p)->public_id, 'label' => $p->parent_id ? $p->parent->name.' — '.Vehicles::variantLabel($p->parent, $p) : $p->name, 'price' => Vehicles::gross($est, $p)])
+            ->sortBy('label')->values();
+        $chosen = $request->query('car');
+
+        return view('store.vehicle-page', $this->shared($store, null) + [
+            'page' => $page, 'cars' => $cars, 'fin' => $fin, 'set' => $set,
+            'chosen' => $cars->firstWhere('pid', $chosen)['id'] ?? $cars->firstWhere('id', (int) $chosen)['id'] ?? null,
+            'branches' => Vehicles::branches($est)->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->values()->all(),
+            'leadUrl' => StoreDomain::route('store.vehicle-lead', $store->slug),
+            'links' => self::vehicleLinks($store),
+        ]);
+    }
+
+    /** روابط صفحات المعرض المفعّلة بعناوينها، للتنقل بينها وللتذييل وصفحة السيارة */
+    public static function vehicleLinks(OnlineStore $store): array
+    {
+        $est = $store->establishment;
+        if (! Vehicles::on($est)) {
+            return [];
+        }
+        $set = Vehicles::settings($est);
+        $on = ['finance' => (bool) Vehicles::finance($est), 'order' => true, 'test-drive' => $set['test_drive'], 'service' => ! empty($set['sale']['service'])];
+        $titles = ['finance' => __('حاسبة التمويل'), 'order' => __('طلب شراء'), 'test-drive' => __('تجربة قيادة'), 'service' => __('حجز موعد صيانة')];
+
+        return collect(self::VEHICLE_PAGES)->filter(fn ($p) => $on[$p])->mapWithKeys(fn ($p) => [$p => ['title' => $titles[$p], 'url' => StoreDomain::route('store.vehicle-page', [$store->slug, $p])]])->all();
+    }
+
     public function vehicleLead(Request $request, string $slug): JsonResponse
     {
         $store = $this->store($slug);
         $est = $store->establishment;
         abort_unless(Vehicles::on($est), 404);
         $set = Vehicles::settings($est);
+        $kind = (string) $request->input('kind');
+        // طلب الشراء العام وموعد الصيانة (TAS-3952) بلا سيارة محددة، وباقي الطلبات لسيارة من المعرض
+        $carless = in_array($kind, ['purchase', 'service'], true);
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(VehicleLead::KINDS))],
-            'product_id' => ['required', 'integer'],
+            'product_id' => [$carless ? 'nullable' : 'required', 'integer'],
             'branch_id' => ['nullable', 'integer'],
             'name' => ['required', 'string', 'max:80'],
             'phone' => ['required', 'string', 'regex:/^(05\d{8}|\+?9665\d{8})$/'],
@@ -1392,53 +1439,116 @@ class StorefrontController extends Controller
             'provider' => ['nullable', 'integer', 'min:0', 'max:20'],
             'down' => ['nullable', 'numeric', 'min:0', 'max:90'],
             'term' => ['nullable', 'integer', 'min:6', 'max:120'],
+            'balloon' => ['nullable', 'numeric', 'min:0', 'max:50'],
             'salary' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'obligations' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'employer' => ['nullable', 'string', 'max:80'],
             'note' => ['nullable', 'string', 'max:500'],
-        ], ['phone.regex' => __('اكتب رقم جوال سعوديًا (05xxxxxxxx).')], ['name' => __('الاسم'), 'phone' => __('الجوال'), 'preferred_on' => __('اليوم المفضل')]);
-        $product = OnlineOrderService::catalogQuery($store)->with('parent')->find($data['product_id']) ?? abort(404);
-        $head = $product->parent_id ? $product->parent : $product;
-        abort_unless(Vehicles::isVehicle($head), 404);
-        if ($data['kind'] === 'test_drive' && ! $set['test_drive']) {
+            // طلب الشراء: الدفع، والمشتري (والشركة)، والمدينة، وكيف عرف المعرض، والسيارات وعددها
+            'pay' => [$kind === 'purchase' ? 'required' : 'nullable', Rule::in(array_keys(VehicleLead::PAYS))],
+            'buyer' => ['nullable', Rule::in(array_keys(VehicleLead::BUYERS))],
+            'company' => ['nullable', 'required_if:buyer,company', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:60'],
+            'source' => ['nullable', Rule::in(array_keys(VehicleLead::SOURCES))],
+            'qty' => ['nullable', 'integer', 'min:1', 'max:'.VehicleLead::MAX_QTY],
+            'items' => ['nullable', 'array', 'max:'.VehicleLead::MAX_ITEMS],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:'.VehicleLead::MAX_QTY],
+            // موعد الصيانة: سيارة العميل
+            'make' => [$kind === 'service' ? 'required' : 'nullable', 'string', 'max:40'],
+            'model' => [$kind === 'service' ? 'required' : 'nullable', 'string', 'max:60'],
+            'year' => [$kind === 'service' ? 'required' : 'nullable', 'integer', 'min:1980', 'max:'.(now()->year + 1)],
+            'plate' => ['nullable', 'string', 'max:20'],
+            'mileage' => ['nullable', 'integer', 'min:0', 'max:2000000'],
+        ], ['phone.regex' => __('اكتب رقم جوال سعوديًا (05xxxxxxxx).')], ['name' => __('الاسم'), 'phone' => __('الجوال'), 'preferred_on' => __('اليوم المفضل'),
+            'pay' => __('طريقة الدفع'), 'company' => __('اسم الشركة'), 'make' => __('الماركة'), 'model' => __('الموديل'), 'year' => __('سنة الصنع')]);
+        $catalog = fn () => OnlineOrderService::catalogQuery($store)->with('parent');
+        $car = function (?int $id) use ($catalog) {
+            $p = $id ? $catalog()->find($id) : null;
+            $h = $p ? ($p->parent_id ? $p->parent : $p) : null;
+
+            return $h && Vehicles::isVehicle($h) ? [$p, $h] : [null, null];
+        };
+        [$product, $head] = $kind === 'service' ? [null, null] : $car(isset($data['product_id']) ? (int) $data['product_id'] : null);
+        if (! $carless && ! $head) {
             abort(404);
         }
-        if ($data['kind'] === 'transfer' && empty($set['stock']['transfer_on'])) {
+        if ($kind === 'test_drive' && ! $set['test_drive']) {
+            abort(404);
+        }
+        if ($kind === 'transfer' && empty($set['stock']['transfer_on'])) {
+            abort(404);
+        }
+        if ($kind === 'service' && empty($set['sale']['service'])) {
             abort(404);
         }
         $branch = filled($data['branch_id'] ?? null) ? Vehicles::branches($est)->firstWhere('id', (int) $data['branch_id']) : null;
-        if ($data['kind'] === 'transfer' && ! $branch) {
+        if ($kind === 'transfer' && ! $branch) {
             throw ValidationException::withMessages(['branch_id' => __('اختر فرعك.')]);
         }
         $details = null;
-        if ($data['kind'] === 'finance') {
+        if ($kind === 'finance') {
             $fin = Vehicles::finance($est) ?? abort(404);
             $pv = $fin['providers'][(int) ($data['provider'] ?? 0)] ?? $fin['providers'][0];
-            $price = (float) $product->price;
+            $price = Vehicles::gross($est, $product);
             $down = max((float) ($pv['min_down'] ?? 0), (float) ($data['down'] ?? $fin['down']));
             $term = min((int) ($data['term'] ?? 60), (int) ($pv['max_term'] ?? 60));
+            $balloon = min((float) ($data['balloon'] ?? 0), $fin['balloon']);
             $details = ['provider' => $pv['name'], 'rate' => (float) $pv['rate'], 'price' => $price, 'down_pct' => $down, 'down' => round($price * $down / 100, 2), 'term' => $term,
-                'monthly' => Vehicles::monthly($price, $price * $down / 100, (float) $pv['rate'], $term),
-                'salary' => isset($data['salary']) ? (float) $data['salary'] : null, 'employer' => filled($data['employer'] ?? null) ? trim($data['employer']) : null];
+                'balloon_pct' => $balloon ?: null, 'balloon' => $balloon ? round($price * $balloon / 100, 2) : null,
+                'monthly' => Vehicles::monthly($price, $price * $down / 100, (float) $pv['rate'], $term, $price * $balloon / 100),
+                'salary' => isset($data['salary']) ? (float) $data['salary'] : null, 'obligations' => isset($data['obligations']) ? (float) $data['obligations'] : null,
+                'employer' => filled($data['employer'] ?? null) ? trim($data['employer']) : null];
+        }
+        if ($kind === 'purchase') {
+            // السيارات: سيارة الصفحة بعددها، أو قائمة الشركة (حتى 5 سيارات) من صفحة طلب الشراء
+            $rows = $data['items'] ?? ($product ? [['product_id' => $product->id, 'qty' => $data['qty'] ?? 1]] : []);
+            $items = [];
+            foreach ($rows as $r) {
+                [$p, $h] = $car((int) $r['product_id']);
+                if (! $h) {
+                    throw ValidationException::withMessages(['items' => __('اختر سيارة من المعرض.')]);
+                }
+                $items[] = ['product_id' => $p->id, 'name' => $p->parent_id ? $h->name.' — '.Vehicles::variantLabel($h, $p) : $h->name, 'qty' => (int) $r['qty'], 'price' => Vehicles::gross($est, $p)];
+            }
+            if (! $items) {
+                throw ValidationException::withMessages(['items' => __('اختر سيارة من المعرض.')]);
+            }
+            [$product, $head] = $car($items[0]['product_id']);
+            $company = ($data['buyer'] ?? 'person') === 'company';
+            $details = ['pay' => $data['pay'], 'buyer' => $company ? 'company' : 'person', 'company' => $company ? trim($data['company']) : null, 'items' => $items,
+                'salary' => $data['pay'] === 'finance' && isset($data['salary']) ? (float) $data['salary'] : null,
+                'employer' => $data['pay'] === 'finance' && filled($data['employer'] ?? null) ? trim($data['employer']) : null];
+        }
+        if ($kind === 'service') {
+            $details = ['make' => trim($data['make']), 'model' => trim($data['model']), 'year' => (int) $data['year'],
+                'plate' => filled($data['plate'] ?? null) ? mb_strtoupper(trim($data['plate'])) : null, 'mileage' => $data['mileage'] ?? null];
+        }
+        if (in_array($kind, ['purchase', 'service', 'test_drive'], true)) {
+            $details = array_merge((array) $details, array_filter(['city' => filled($data['city'] ?? null) ? trim($data['city']) : null, 'source' => $data['source'] ?? null]));
         }
         $phone = preg_replace('/^\+?966/', '0', $data['phone']);
         // حد بسيط للإغراق: طلب واحد من النوع نفسه للسيارة نفسها لكل رقم في اليوم
-        $dup = VehicleLead::where(['establishment_id' => $est->id, 'kind' => $data['kind'], 'product_id' => $head->id, 'phone' => $phone])->where('created_at', '>', now()->subDay())->exists();
+        $dup = VehicleLead::where(['establishment_id' => $est->id, 'kind' => $kind, 'product_id' => $head?->id, 'phone' => $phone])->where('created_at', '>', now()->subDay())->exists();
         if (! $dup) {
+            $dated = in_array($kind, ['test_drive', 'service'], true);
             VehicleLead::create([
-                'establishment_id' => $est->id, 'online_store_id' => $store->id, 'kind' => $data['kind'], 'product_id' => $head->id,
-                'variant_id' => $product->parent_id ? $product->id : null, 'branch_id' => $branch?->id,
+                'establishment_id' => $est->id, 'online_store_id' => $store->id, 'kind' => $kind, 'product_id' => $head?->id,
+                'variant_id' => $product?->parent_id ? $product->id : null, 'branch_id' => $branch?->id,
                 'party_id' => StoreCustomers::current($est->id)?->id,
                 'name' => trim($data['name']), 'phone' => $phone,
-                'preferred_on' => $data['kind'] === 'test_drive' ? ($data['preferred_on'] ?? null) : null,
-                'preferred_time' => $data['kind'] === 'test_drive' ? ($data['preferred_time'] ?? null) : null,
-                'details' => $details, 'note' => filled($data['note'] ?? null) ? trim($data['note']) : null,
+                'preferred_on' => $dated ? ($data['preferred_on'] ?? null) : null,
+                'preferred_time' => $dated ? ($data['preferred_time'] ?? null) : null,
+                'details' => $details ?: null, 'note' => filled($data['note'] ?? null) ? trim($data['note']) : null,
             ]);
         }
 
-        return response()->json(['ok' => true, 'message' => match ($data['kind']) {
+        return response()->json(['ok' => true, 'message' => match ($kind) {
             'test_drive' => __('وصل طلب تجربة القيادة، وسيتواصل معك المعرض لتأكيد الموعد.'),
             'finance' => __('وصل طلب التمويل، وسيتواصل معك المعرض بالعرض النهائي من جهة التمويل.'),
             'quote' => __('وصل طلب عرض السعر، وسيرسل لك المعرض العرض قريبًا.'),
+            'purchase' => __('وصل طلب الشراء، وسيتواصل معك فريق المبيعات قريبًا.'),
+            'service' => __('وصل طلب موعد الصيانة، وسيتواصل معك المعرض لتأكيد الموعد.'),
             default => __('وصل طلب النقل إلى :branch، وسيتواصل معك المعرض بموعد وصول السيارة.', ['branch' => $branch->name]),
         }], $dup ? 200 : 201);
     }
@@ -1839,8 +1949,11 @@ class StorefrontController extends Controller
         $catRows = Category::where('establishment_id', $store->establishment_id)->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
         $sold = $this->soldCounts($store, $products->pluck('id')->all());
         [$offers, $offerEnds] = $this->offerPrices($store, $products->pluck('id')->all());
+        // بطاقة السيارة (TAS-3952): أهم مواصفاتها، و«طلب شراء» يفتح صفحتها بدل الإضافة إلى السلة
+        $cars = Vehicles::on($est);
+        $carReq = $cars && Vehicles::requestMode($est);
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft, $mailReady, $extras) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft, $mailReady, $extras, $cars, $carReq) {
             $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
             $extra = $extras[$p->id] ?? [];
             $direct = collect($p->allCategoryIds($extra))->map(fn ($id) => $catRows[$id] ?? null)->filter();
@@ -1879,6 +1992,7 @@ class StorefrontController extends Controller
                 'img2' => $p->hoverThumbUrl(), 'rating_avg' => ($p->parent ?? $p)->rating_avg, 'rating_count' => (int) ($p->parent ?? $p)->rating_count,
                 'sold' => $sold[$p->id] ?? 0, 'offer' => $offers[$p->id] ?? null, 'offer_ends' => $offerEnds[$p->id] ?? null,
                 'was' => $was !== null && $was > $gross + 0.004 ? $was : null,
+                'car' => $cars && Vehicles::isVehicle($p->parent ?? $p) ? ['specs' => Vehicles::cardSpecs($est, $p->parent ?? $p), 'req' => $carReq] : null,
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
     }
@@ -1982,7 +2096,8 @@ class StorefrontController extends Controller
             return [
                 'key' => $key, 'pid' => $first['head'], 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
                 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
-                'stock' => $stock, 'pre' => $first['pre'] ?? null, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
+                'stock' => $stock, 'pre' => $first['pre'] ?? null, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] || ($first['car']['req'] ?? false) ? null : $first['id'],
+                'car' => $first['car'] ?? null,
                 'cat' => $first['cat'], 'cats' => $first['cats'], 'dcats' => $first['dcats'] ?? [], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
                 // أسماء المتغيرات والماركة والقسم وآبائه: «إلكترونيات» تجد الكيبلات والشواحن (TAS-2867)
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'].' '.collect($first['crumbs'])->pluck('name')->join(' '),
@@ -1997,7 +2112,7 @@ class StorefrontController extends Controller
                 'was' => $g->sortBy('price')->first()['was'] ?? null, // السعر قبل الخصم للخيار الأرخص (سعر البطاقة)
                 'offer_ends' => $g->max('offer_ends'), // أي خيار عليه عرض له تاريخ انتهاء (TAS-2976)
                 'variants' => $first['parent_id'] ? $g->sortBy('vsort')->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'], 'was' => $p['was'],
-                    'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] ? null : $p['id']])->values()->all() : [],
+                    'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] || ($p['car']['req'] ?? false) ? null : $p['id']])->values()->all() : [],
             ];
         })->values();
     }
@@ -2071,6 +2186,11 @@ class StorefrontController extends Controller
                 'store_branch' => (int) $store->branch_id,
             ] + ['transfer' => __(($st = Vehicles::settings($est)['stock'])['transfer']), 'order' => __($st['order'])] + $st,
             'lead_url' => StoreDomain::route('store.vehicle-lead', $store->slug),
+            // «طلب شراء» بدل السلة، وتفصيل السعر قبل الضريبة وبعدها، وملاحظة السعر، وروابط صفحات المعرض (TAS-3952)
+            'request' => Vehicles::requestMode($est),
+            'vat' => filled($est->vat_number) ? (float) Tax::forSale($head, $est)['vat_rate'] : 0.0,
+            'price_note' => Vehicles::priceNote($est),
+            'links' => self::vehicleLinks($store),
             'inspection' => ($ins = Vehicles::inspectionReport($head)) ? $ins + ['url' => StoreDomain::route('store.vehicle-report', [$store->slug, $head->public_id])] : null,
         ];
     }
