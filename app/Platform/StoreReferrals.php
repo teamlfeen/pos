@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 
 /**
- * إحالة التاجر (TAS-3951، طلب حسن 26/12): لكل منشأة رابط ‎/join/<رمز> يحفظ كوكي شارة «صُنع بحب في لفين» نفسها،
+ * إحالة التاجر (TAS-3951، طلب حسن 26/12): لكل منشأة رابط ‎/ref/<رمز> يحفظ كوكي شارة «صُنع بحب في لفين» نفسها،
  * فمن يسجّل بعده يُنسب إليها (MadeWithLfeen::attach). تُحتسب الإحالة عند أول دفعة فعلية للمتجر الجديد، وتبقى معلّقة
  * مدة ضمان الاسترداد (فتُلغى إن استرد اشتراكه)، ثم تصير مستحقة: الشهر المجاني يُضاف إلى اشتراك المحيل تلقائيًا،
  * والمبلغ النقدي يصرفه الأدمن إلى حسابه البنكي. المكافأة بحسب اختيار المحيل لحظة الدفع.
@@ -53,7 +53,7 @@ class StoreReferrals
 
     public static function url(Establishment $est): string
     {
-        return (Brand::root('pos') ?? rtrim((string) config('app.url'), '/')).'/join/'.self::code($est);
+        return (Brand::root('pos') ?? rtrim((string) config('app.url'), '/')).'/ref/'.self::code($est);
     }
 
     /** زيارة الرابط: يُحفظ المتجر المحيل في كوكي الشارة (60 يومًا). رمز غير معروف أو متجر معاينة لا يُحفظ */

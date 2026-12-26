@@ -14,7 +14,7 @@ use Illuminate\View\View;
 /** «ادعُ تاجرًا» (TAS-3951): رابط إحالة المنشأة ورمزه، واختيار المكافأة، وسجل الإحالات. للمالك فقط كصفحة الاشتراك */
 class ReferralController extends Controller
 {
-    /** الرابط العام ‎/join/<رمز>: يحفظ المحيل ثم يفتح التسجيل */
+    /** الرابط العام ‎/ref/<رمز>: يحفظ المحيل ثم يفتح التسجيل */
     public function visit(Request $request, string $code): RedirectResponse
     {
         StoreReferrals::visit($code);

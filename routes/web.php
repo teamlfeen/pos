@@ -281,7 +281,7 @@ Route::get('/terms', [PlatformController::class, 'terms'])->name('terms');
 Route::get('/made-with-lfeen', [PlatformController::class, 'made'])->middleware('throttle:60,1')->name('made');
 Route::get('/en/made-with-lfeen', [PlatformController::class, 'made'])->defaults('locale', 'en')->middleware('throttle:60,1')->name('made.en');
 // رابط إحالة التاجر (TAS-3951): يحفظ المتجر المحيل ثم يفتح التسجيل
-Route::get('/join/{code}', [\App\Http\Controllers\ReferralController::class, 'visit'])->where('code', '[A-Za-z0-9]{4,16}')->middleware('throttle:60,1')->name('join');
+Route::get('/ref/{code}', [\App\Http\Controllers\ReferralController::class, 'visit'])->where('code', '[A-Za-z0-9]{4,16}')->middleware('throttle:60,1')->name('referral.visit');
 // ملف توثيق نطاق Apple Pay من HyperPay، يُقدَّم على كل نطاق (TAS-2815)
 Route::get('/.well-known/apple-developer-merchantid-domain-association', [Admin\StorePaymentController::class, 'applePayFile'])->name('applepay.domain-file');
 Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale', 'en')->name('terms.en');

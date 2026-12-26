@@ -60,12 +60,12 @@ class StoreReferralTest extends TestCase
             ->assertSee('data-referral-link', false)->assertSee('data-referral-qr', false)->assertSee('<svg', false)->assertSee('wa.me/?text=', false);
         $est = $this->owner->establishment->fresh();
         $this->assertMatchesRegularExpression('/^[a-z2-9]{7}$/', $est->referral_code);
-        $page->assertSee('/join/'.$est->referral_code);
+        $page->assertSee('/ref/'.$est->referral_code);
         $this->assertSame($est->referral_code, StoreReferrals::code($est), 'الرمز ثابت');
 
         auth()->logout();
-        $this->get('/join/zzzzzzz')->assertRedirect(route('signup'))->assertCookieMissing(MadeWithLfeen::COOKIE);
-        $this->get('/join/'.strtoupper($est->referral_code).'?lang=en')->assertRedirect(route('signup', ['lang' => 'en']))->assertCookie(MadeWithLfeen::COOKIE, (string) $est->id);
+        $this->get('/ref/zzzzzzz')->assertRedirect(route('signup'))->assertCookieMissing(MadeWithLfeen::COOKIE);
+        $this->get('/ref/'.strtoupper($est->referral_code).'?lang=en')->assertRedirect(route('signup', ['lang' => 'en']))->assertCookie(MadeWithLfeen::COOKIE, (string) $est->id);
 
         // صفحة التسجيل تذكر العلامة التجارية فقط، ولا شيء إن لم تكن له علامة
         $est->forceFill(['brand_name' => null, 'brand_name_en' => null])->save();
