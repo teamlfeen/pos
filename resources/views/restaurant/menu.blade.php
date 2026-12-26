@@ -240,6 +240,7 @@
         .md-rail{scrollbar-width:none}.md-rail::-webkit-scrollbar{display:none}
         {!! \App\Support\MenuDesign::css($d) !!}
     </style>
+    @include('partials.input-clean')
 </head>
 <body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $app ? '' : ($table || $contact || $ordering ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8') }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}" @if ($app) style="padding-bottom: {{ $navPad }}" data-nav-pad @endif>
     @include('partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $brand, 'color' => 'var(--md-accent)'])

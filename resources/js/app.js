@@ -1,5 +1,6 @@
 // ترجمة نصوص السكربتات: __('النص العربي') يرجع الإنجليزي من window.I18N (lang/js/en.json) عند اختيار الإنجليزية
 window.__ = (s) => (window.I18N && window.I18N[s]) || s;
+import './input-clean.js';
 import './datepicker.js';
 import './logo-editor.js';
 import './image-crop.js';

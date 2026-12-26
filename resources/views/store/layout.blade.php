@@ -98,6 +98,7 @@
     @if ($optsCss !== '' || $themeEdit)<style id="store-options">{!! $optsCss !!}</style>@endif
     @if (trim($ownCss) !== '' || $themeEdit)<style id="store-custom-css">{!! str_ireplace('</style', '', $ownCss) !!}</style>@endif
     @if ($gpTheme)<style id="gym-portal-theme">{!! \App\Services\GymMemberships::themeCss($gpTheme) !!}body[data-store-body]{overflow-x:clip}.gp-bg{background-color:var(--gp-a)!important;color:var(--gp-on)!important}.gp-text{color:var(--gp-a)}.gp-border{border-color:var(--gp-a)!important}.gp-ring{box-shadow:0 0 0 2px var(--gp-a)}.gp-soft{background-color:color-mix(in srgb,var(--gp-a) 14%,transparent);color:var(--gp-a)}.gp-card{border-radius:var(--gp-r)!important}.gp-btn{border-radius:var(--gp-rb)!important}.gp-inv{background-color:var(--gp-on)!important;color:var(--gp-a)!important}.gp-glow{background:radial-gradient(60% 50% at 50% 0%,color-mix(in srgb,var(--gp-a) 22%,transparent),transparent)}</style>@endif
+    @include('partials.input-clean')
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-store-body>
     @includeUnless($embed, 'partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $store->title()])

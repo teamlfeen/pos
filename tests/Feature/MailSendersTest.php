@@ -242,6 +242,16 @@ class MailSendersTest extends TestCase
         $this->admin()->post(route('admin.mail.test'), ['purpose' => 'other', 'email' => 'qa@example.com'])->assertSessionHasErrors('purpose');
     }
 
+    public function test_hidden_direction_marks_copied_with_an_address_are_removed(): void
+    {
+        // عنوان منسوخ من نص عربي يحمل حروف اتجاه لا تُرى (U+200E وU+202A وU+202C)، فيرفضه التحقق لولا التنظيف
+        $this->admin()->put(route('admin.mail.update'), $this->form())->assertRedirect();
+        $this->admin()->post(route('admin.mail.test'), ['purpose' => 'account', 'email' => "\u{202A}\u{200E}fatmh161@gmail.com\u{00A0}\u{202C}"])
+            ->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertSame('fatmh161@gmail.com', $this->last()->getTo()[0]->getAddress());
+        $this->assertSame("a\u{200E}b", (new \App\Http\Middleware\CleanEmailInput)->handle(request()->duplicate(['note' => "a\u{200E}b"]), fn ($r) => $r->input('note')));
+    }
+
     public function test_the_domain_records_are_read_over_https_and_cached(): void
     {
         $dns = MailSenders::dns('lfeen.com');
