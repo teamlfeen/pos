@@ -3,6 +3,10 @@
     $otherOpen = filled(old('store_name_other', $req?->store_name_other)) || $errors->has('store_name_other');
 @endphp
 <x-signup-shell step="details" :req="$req" :heading="__('سجّل متجرك')" :subheading="__('ابدأ ببياناتك، ثم نتحقق من جوالك وبريدك، وبعدها تجهّز متجرك.')">
+    {{-- إحالة التاجر (TAS-3951): العلامة التجارية للمتجر المحيل فقط، ولا يُذكر شيء إن لم تكن له علامة --}}
+    @if (! empty($referrer))
+        <p class="mb-5 rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-800" data-referrer>{!! __('دعاك :brand إلى نظام لفين', ['brand' => '<strong>'.e($referrer).'</strong>']) !!}</p>
+    @endif
     <form method="POST" action="{{ route('signup.store') }}" class="grid gap-x-4 gap-y-5 sm:grid-cols-2" novalidate>
         @csrf
         @if ($en)<input type="hidden" name="lang" value="en">@endif

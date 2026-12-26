@@ -59,6 +59,7 @@ class AdminAccess
         'admin.messaging.' => 'messaging',
         'admin.stores.message-credits' => 'messaging',
         'admin.marketers.' => 'marketers',
+        'admin.referrals.' => 'billing',
         'admin.preview-links.' => 'preview_links',
         'admin.libraries.' => 'libraries',
         'admin.support.' => 'support',

@@ -11,6 +11,7 @@ use App\Platform\Marketing;
 use App\Platform\ServicePricing;
 use App\Platform\Signup;
 use App\Platform\StoreProvisioner;
+use App\Platform\StoreReferrals;
 use App\Support\Brand;
 use App\Support\Sms;
 use Illuminate\Http\JsonResponse;
@@ -55,6 +56,7 @@ class SignupController extends Controller
             'plan' => $plans->firstWhere('code', $request->query('plan'))?->code ?? $req?->plan,
             'cycle' => array_key_exists((string) $request->query('cycle'), Plan::CYCLE_MONTHS) ? $request->query('cycle') : $req?->cycle,
             'businessMode' => isset(Activity::MODES[(string) $request->query('type')]) ? $request->query('type') : $req?->business_mode,
+            'referrer' => StoreReferrals::brand(MadeWithLfeen::fromCookie($request)),
         ]);
     }
 
@@ -339,6 +341,7 @@ class SignupController extends Controller
         }
         // شارة «صُنع بحب في لفين» (TAS-3191): المتجر الجديد يُنسب إلى المتجر الذي جاء منه صاحبه
         MadeWithLfeen::attach($owner->establishment, $request);
+        StoreReferrals::signed($owner->establishment->refresh()); // يظهر في سجل إحالات المحيل (TAS-3951)
         $request->session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_email_code']);
         Auth::login($owner);
         $request->session()->regenerate();

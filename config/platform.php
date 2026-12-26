@@ -9,6 +9,8 @@ return [
     'payment_days' => (int) env('PLATFORM_PAYMENT_DAYS', 3),
     // ضمان الاسترداد: يسترد المالك كامل ما دفعه إن ألغى خلال هذه المدة من أول دفعة (شهر، طلب حسن 07/12)
     'guarantee_days' => (int) env('PLATFORM_GUARANTEE_DAYS', 30),
+    // مكافأة إحالة التاجر النقدية عن كل متجر يدفع أول اشتراك (TAS-3951)
+    'referral_cash' => (float) env('PLATFORM_REFERRAL_CASH', 50),
     'refund_days' => (int) env('PLATFORM_REFUND_DAYS', 14), // مدة تحويل المبلغ المسترد بعد الطلب (أيام عمل)
     'trial_days' => (int) env('PLATFORM_TRIAL_DAYS', 14), // مهلة يمنحها المشرف يدويًا عند إنشاء متجر من لوحة المنصة
     'grace_days' => (int) env('PLATFORM_GRACE_DAYS', 3), // بعد انتهاء الفترة المدفوعة قبل إيقاف الدخول

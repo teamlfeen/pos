@@ -381,3 +381,9 @@ Artisan::command('complaints:prune', function () {
     $this->info('حُذفت: '.$n);
 })->purpose('حذف الشكاوى غير المؤكدة');
 Schedule::command('complaints:prune')->dailyAt('04:10');
+
+// إحالة التاجر (TAS-3951): الشهر المجاني يُضاف إلى اشتراك المحيل بعد انتهاء مدة ضمان المتجر المُحال
+Artisan::command('referrals:grant', function () {
+    $this->info('أُضيفت: '.\App\Platform\StoreReferrals::grantDue());
+})->purpose('إضافة الشهور المستحقة من إحالات التجار');
+Schedule::command('referrals:grant')->dailyAt('04:20');

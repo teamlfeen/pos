@@ -280,6 +280,8 @@ Route::get('/terms', [PlatformController::class, 'terms'])->name('terms');
 // شارة «صُنع بحب في لفين» أسفل كل متجر (TAS-3191): صفحة تعرّف بلفين وتدعو الزائر للاشتراك، وتحفظ المتجر الذي جاء منه
 Route::get('/made-with-lfeen', [PlatformController::class, 'made'])->middleware('throttle:60,1')->name('made');
 Route::get('/en/made-with-lfeen', [PlatformController::class, 'made'])->defaults('locale', 'en')->middleware('throttle:60,1')->name('made.en');
+// رابط إحالة التاجر (TAS-3951): يحفظ المتجر المحيل ثم يفتح التسجيل
+Route::get('/join/{code}', [\App\Http\Controllers\ReferralController::class, 'visit'])->where('code', '[A-Za-z0-9]{4,16}')->middleware('throttle:60,1')->name('join');
 // ملف توثيق نطاق Apple Pay من HyperPay، يُقدَّم على كل نطاق (TAS-2815)
 Route::get('/.well-known/apple-developer-merchantid-domain-association', [Admin\StorePaymentController::class, 'applePayFile'])->name('applepay.domain-file');
 Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale', 'en')->name('terms.en');
@@ -503,6 +505,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/shipments', [Admin\ShipmentsController::class, 'index'])->name('shipments.index');
         // رصيد الخدمات للمنشآت (TAS-3762): الأرصدة والحركات، والتعديل بسبب، والشحن بتحويل بنكي، والاسترداد
         Route::get('/service-wallets', [Admin\ServiceWalletController::class, 'index'])->name('service-wallets.index');
+        // إحالات التجار (TAS-3951): السجل وصرف المكافآت النقدية
+        Route::get('/referrals', [Admin\ReferralController::class, 'index'])->name('referrals.index');
+        Route::post('/referrals/{referral}/pay', [Admin\ReferralController::class, 'pay'])->name('referrals.pay');
         Route::get('/service-wallets/{store}', [Admin\ServiceWalletController::class, 'show'])->name('service-wallets.show');
         Route::post('/service-wallets/{store}/adjust', [Admin\ServiceWalletController::class, 'adjust'])->name('service-wallets.adjust');
         Route::post('/service-wallets/{store}/entries/{entry}/refund', [Admin\ServiceWalletController::class, 'refund'])->name('service-wallets.refund');
@@ -1117,6 +1122,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');
     Route::put('/settings/subscription/services', [SubscriptionController::class, 'services'])->name('subscription.services');
     Route::post('/settings/subscription/marketer', [SubscriptionController::class, 'marketer'])->middleware('throttle:10,1')->name('subscription.marketer');
+    // «ادعُ تاجرًا» (TAS-3951): رابط الإحالة واختيار المكافأة والسجل
+    Route::get('/settings/referrals', [\App\Http\Controllers\ReferralController::class, 'show'])->name('referrals.show');
+    Route::put('/settings/referrals/reward', [\App\Http\Controllers\ReferralController::class, 'reward'])->name('referrals.reward');
     Route::delete('/settings/subscription/request', [SubscriptionController::class, 'cancelRequest'])->name('subscription.cancel-request');
     Route::post('/settings/subscription/cancel', [SubscriptionController::class, 'cancel'])->name('subscription.cancel');
     Route::delete('/settings/subscription/cancel', [SubscriptionController::class, 'withdrawCancel'])->name('subscription.withdraw-cancel');

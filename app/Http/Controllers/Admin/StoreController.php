@@ -26,6 +26,7 @@ use App\Platform\PlanLimits;
 use App\Platform\PosControls;
 use App\Platform\Signup;
 use App\Platform\StoreProvisioner;
+use App\Platform\StoreReferrals;
 use App\Platform\StoreScope;
 use App\Platform\SubscriptionBilling;
 use App\Services\AccountSecurity;
@@ -185,6 +186,7 @@ class StoreController extends Controller
             'admin_notes' => trim(($sub->admin_notes ? $sub->admin_notes."\n" : '').($data['note'] ?? '')) ?: null,
         ]);
         Marketing::reverseFor($store); // عمولة المسوّق تُلغى مع الاسترداد (TAS-2975)
+        StoreReferrals::cancelFor($store); // ومكافأة التاجر المحيل (TAS-3951)
 
         return back()->with('status', __('تم تسجيل الاسترداد وإلغاء الاشتراك.'));
     }
