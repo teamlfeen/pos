@@ -2044,5 +2044,8 @@
     "أضف :n واحصل على العرض: :qty بـ :total": "Add :n to get the offer: :qty for :total",
     "الاسترجاع": "Refunds",
     "الخصم :n": "Discount :n",
-    "المبلغ المقبوض": "Amount received"
+    "المبلغ المقبوض": "Amount received",
+    "يحل محل خامة في الوصفة": "Replaces a recipe ingredient",
+    "— إضافة على الوصفة —": "— Added to the recipe —",
+    "كمية الوصفة": "Recipe quantity"
 }

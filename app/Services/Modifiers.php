@@ -59,8 +59,16 @@ class Modifiers
             foreach ($chosen as $o) {
                 $q = $qty($o);
                 $row = ['id' => $o->id, 'group' => $g->name, 'name' => $o->name, 'price' => round((float) $o->price * $q, 2)] + ($q > 1 ? ['qty' => $q] : []);
-                if ($o->product_id && (float) $o->quantity > 0 && $o->product?->isStocked()) {
-                    $row += ['product_id' => $o->product_id, 'quantity' => (float) $o->quantity * $q, 'cost' => round((float) $o->product->cost * (float) $o->quantity * $q, 4)];
+                // خيار يحل محل خامة في وصفة الصنف (TAS-3963): الأصلية لا تُخصم، والبديلة بكميتها في الوصفة ما لم تُحدد للخيار كمية،
+                // والتكلفة صافية (البديلة ناقص الأصلية) فتبقى تكلفة السطر صحيحة
+                $swap = $o->replaces_id ? $product->components->firstWhere('id', $o->replaces_id) : null;
+                $use = (float) $o->quantity ?: ($swap ? (float) $swap->pivot->quantity : 0);
+                if ($o->product_id && $use > 0 && $o->product?->isStocked()) {
+                    $row += ['product_id' => $o->product_id, 'quantity' => $use * $q, 'cost' => round((float) $o->product->cost * $use * $q, 4)];
+                }
+                if ($swap && (float) $swap->pivot->quantity > 0) {
+                    $row['replaces'] = (int) $swap->id;
+                    $row['cost'] = round(($row['cost'] ?? 0) - (float) $swap->cost * (float) $swap->pivot->quantity, 4);
                 }
                 $picked[] = $row;
             }
@@ -112,6 +120,12 @@ class Modifiers
         }
 
         return $parts;
+    }
+
+    /** خامات الوصفة التي حلت محلها الخيارات المختارة، فلا تُخصم عند البيع (TAS-3963) @return list<int> */
+    public static function replaced(?array $picked): array
+    {
+        return array_values(array_unique(array_map('intval', array_filter(array_column($picked ?? [], 'replaces')))));
     }
 
     /** نص الخيارات تحت اسم الصنف: «كبير، + جبن إضافي»، والمكرر بعدده «ماربل ×3» */

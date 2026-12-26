@@ -351,7 +351,7 @@ class Product extends Model
     }
 
     /** رموز الوحدات القديمة → اسمها؛ أي نص آخر يظهر كما هو */
-    public const UNIT_CODES = ['pcs' => 'حبة', 'box' => 'علبة', 'carton' => 'كرتون', 'kg' => 'كجم', 'g' => 'جرام', 'l' => 'لتر', 'm' => 'متر'];
+    public const UNIT_CODES = ['pcs' => 'حبة', 'box' => 'علبة', 'carton' => 'كرتون', 'kg' => 'كجم', 'g' => 'جرام', 'l' => 'لتر', 'ml' => 'مل', 'm' => 'متر'];
 
     public static function unitLabel(?string $unit): string
     {

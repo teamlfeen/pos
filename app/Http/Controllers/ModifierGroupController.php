@@ -85,6 +85,7 @@ class ModifierGroupController extends Controller
             'options.*.item_id' => ['nullable', 'integer'],
             'options.*.product_id' => ['nullable', 'integer'],
             'options.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'options.*.replaces_id' => ['nullable', 'integer'],
             'options.*.max_qty' => ['nullable', 'integer', 'min:1', 'max:100'],
             'options.*.image' => ['nullable', 'image', 'max:6144'],
             'options.*.remove_image' => ['nullable', 'boolean'],
@@ -115,13 +116,17 @@ class ModifierGroupController extends Controller
             throw ValidationException::withMessages(['options' => __('أضف خيارًا واحدًا على الأقل.')]);
         }
         // مكوّن الخيار: صنف مخزني من المنشأة نفسها، وكميته أكبر من صفر
-        $parts = array_filter(array_map(fn ($o) => (int) ($o['product_id'] ?? 0), $data['options']));
+        // والخامة التي يحل محلها في الوصفة (TAS-3963) صنف مخزني من المنشأة أيضًا، وتلزمها خامة بديلة
+        $parts = array_filter([...array_map(fn ($o) => (int) ($o['product_id'] ?? 0), $data['options']), ...array_map(fn ($o) => (int) ($o['replaces_id'] ?? 0), $data['options'])]);
         $stocked = $parts ? Product::query()->where(['establishment_id' => $request->user()->establishment_id, 'type' => 'stock'])->whereIn('id', $parts)->pluck('id')->all() : [];
         foreach ($data['options'] as $o) {
             if (! empty($o['product_id']) && ! in_array((int) $o['product_id'], $stocked, true)) {
                 throw ValidationException::withMessages(['options' => __('مكوّن «:name» يجب أن يكون صنفًا مخزنيًا.', ['name' => trim($o['name'])])]);
             }
-            if (! empty($o['product_id']) && (float) ($o['quantity'] ?? 0) <= 0) {
+            if (! empty($o['replaces_id']) && (empty($o['product_id']) || ! in_array((int) $o['replaces_id'], $stocked, true) || (int) $o['replaces_id'] === (int) $o['product_id'])) {
+                throw ValidationException::withMessages(['options' => __('«:name» يحل محل خامة: اختر الخامة البديلة التي يخصمها، وخامة أخرى من الوصفة.', ['name' => trim($o['name'])])]);
+            }
+            if (! empty($o['product_id']) && empty($o['replaces_id']) && (float) ($o['quantity'] ?? 0) <= 0) {
                 throw ValidationException::withMessages(['options' => __('أدخل الكمية التي يخصمها «:name» من المخزون.', ['name' => trim($o['name'])])]);
             }
         }
@@ -148,7 +153,8 @@ class ModifierGroupController extends Controller
         $keep = [];
         foreach ($data['options'] as $n => $o) {
             $part = (int) ($o['product_id'] ?? 0) ?: null;
-            $row = ['item_id' => (int) ($o['item_id'] ?? 0) ?: null, 'name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null, 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part ? round((float) $o['quantity'], 4) : null,
+            $row = ['item_id' => (int) ($o['item_id'] ?? 0) ?: null, 'name' => trim($o['name']), 'name_en' => trim((string) ($o['name_en'] ?? '')) ?: null, 'price' => round((float) ($o['price'] ?? 0), 2), 'product_id' => $part, 'quantity' => $part && (float) ($o['quantity'] ?? 0) > 0 ? round((float) $o['quantity'], 4) : null,
+                'replaces_id' => $part ? ((int) ($o['replaces_id'] ?? 0) ?: null) : null,
                 'max_qty' => $data['rules']['allow_qty'] && ! empty($o['max_qty']) ? (int) $o['max_qty'] : null,
                 'is_default' => ! empty($o['is_default']), 'sort' => $n + 1];
             $opt = ! empty($o['id']) ? $group->options()->find((int) $o['id']) : null;

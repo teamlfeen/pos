@@ -33,7 +33,7 @@
                     <div class="mt-3 flex items-center gap-3 text-sm">
                         <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openMod({{ json_encode([
                             'name' => $g->name, 'name_en' => $g->name_en, 'kind' => $g->kind(), 'required' => $g->min_select > 0 ? '1' : '0', 'min_select' => $g->min_select ?: null, 'max_select' => $g->max_select, 'allow_qty' => $g->allow_qty ? '1' : '0', 'is_active' => $g->is_active ? '1' : '0',
-                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'item_id' => $o->item_id, 'own_image' => (bool) $o->image, 'image_url' => $o->imageUrl(), 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null, 'max_qty' => $o->max_qty])->values(),
+                            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'item_id' => $o->item_id, 'own_image' => (bool) $o->image, 'image_url' => $o->imageUrl(), 'name' => $o->name, 'name_en' => $o->name_en, 'price' => (float) $o->price, 'is_default' => $o->is_default, 'product_id' => $o->product_id, 'quantity' => $o->product_id ? (float) $o->quantity : null, 'replaces_id' => $o->replaces_id, 'max_qty' => $o->max_qty])->values(),
                             'products' => $g->products->pluck('id')->values(),
                         ]) }}, "{{ route('restaurant.modifiers.update', $g) }}")'>{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('restaurant.modifiers.destroy', $g) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ لا تتأثر الفواتير السابقة.', ['name' => $g->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
@@ -135,6 +135,11 @@
                     </select>
                     <input name="options[${n}][quantity]" type="number" min="0" step="0.001" class="input w-24 !py-1 text-sm tabular-nums" placeholder="${__('الكمية')}" aria-label="${__('الكمية لكل وحدة مبيعة')}" dir="ltr">
                     <span data-unit-label class="shrink-0 text-xs text-slate-500"></span>
+                    {{-- بديل خامة في الوصفة (TAS-3963): «حليب الشوفان» بدل «حليب طازج»، والكمية الفارغة = كمية الوصفة --}}
+                    <label data-swap class="flex min-w-0 shrink-0 items-center gap-1 text-xs text-slate-500">${__('بدل')}<select name="options[${n}][replaces_id]" class="input min-w-0 max-w-44 !py-1 text-sm" aria-label="${__('يحل محل خامة في الوصفة')}">
+                        <option value="">${__('— إضافة على الوصفة —')}</option>
+                        ${mParts.map(p => `<option value="${p.id}">${mEsc(p.name)}</option>`).join('')}
+                    </select></label>
                     <label data-qty-only class="flex shrink-0 items-center gap-1 text-xs text-slate-500">${__('أقصى عدد')}<input name="options[${n}][max_qty]" type="number" min="1" max="100" step="1" class="input w-16 !py-1 text-sm tabular-nums" placeholder="—" aria-label="${__('أقصى عدد لهذا الخيار')}" dir="ltr"></label>
                 </div>`;
             div.querySelector('[name$="[name]"]').value = o.name || '';
@@ -144,9 +149,15 @@
             const part = div.querySelector('[name$="[product_id]"]'), qty = div.querySelector('[name$="[quantity]"]');
             div.querySelector('[name$="[max_qty]"]').value = o.max_qty || '';
             div.querySelector('[data-qty-only]').classList.toggle('hidden', !mQtyOn());
-            part.value = o.product_id || ''; qty.value = o.product_id && o.quantity ? +o.quantity : '';
-            const sync = () => { qty.disabled = !part.value; qty.required = !!part.value; if (part.value && !qty.value) qty.value = 1; if (!part.value) qty.value = ''; div.querySelector('[data-unit-label]').textContent = part.selectedOptions[0]?.dataset.unit || ''; };
-            part.addEventListener('change', sync); sync();
+            const swap = div.querySelector('[name$="[replaces_id]"]');
+            part.value = o.product_id || ''; qty.value = o.product_id && o.quantity ? +o.quantity : ''; swap.value = o.product_id && o.replaces_id ? o.replaces_id : '';
+            const sync = () => {
+                qty.disabled = swap.disabled = !part.value; qty.required = !!part.value && !swap.value;
+                qty.placeholder = swap.value ? __('كمية الوصفة') : __('الكمية');
+                if (part.value && !qty.value && !swap.value) qty.value = 1; if (!part.value) qty.value = swap.value = '';
+                div.querySelector('[data-unit-label]').textContent = part.selectedOptions[0]?.dataset.unit || '';
+            };
+            part.addEventListener('change', sync); swap.addEventListener('change', sync); sync();
             // المصدر: كتابة يدوية، أو صنف من المتجر يملأ الاسمين والصورة ويقفل الاسم (يتزامن مع الصنف بعد الحفظ)
             const itemSel = div.querySelector('[name$="[item_id]"]'), nameIn = div.querySelector('[name$="[name]"]'), enIn = div.querySelector('[name$="[name_en]"]'), priceIn = div.querySelector('[name$="[price]"]'), useP = div.querySelector('[data-item-price]');
             const src = on => {

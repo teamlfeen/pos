@@ -264,7 +264,11 @@ class SaleService
                 }
                 if ($product->isBundle() || $product->isMade()) {
                     // الطقم والمحضَّر عند البيع يخصمان مكوناتهما (والتكلفة تدخل القيد من حركاتها)، والمحضَّر بلا وصفة لا حركة له
+                    $swapped = Modifiers::replaced($line['modifiers'] ?? null); // خامة حل محلها خيار (حليب الشوفان بدل الطازج) لا تُخصم
                     foreach ($product->components as $c) {
+                        if (in_array($c->id, $swapped, true)) {
+                            continue;
+                        }
                         $this->stock->move($from, $c, -$line['quantity'] * (float) $line['unit_factor'] * (float) $c->pivot->quantity, 'sale', $invoice, $user, (float) $c->cost, $allowNegative);
                     }
 
