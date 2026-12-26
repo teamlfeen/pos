@@ -60,7 +60,7 @@ class EstablishmentChannelsTest extends TestCase
     public function test_establishment_channels_are_the_union_of_its_active_branches(): void
     {
         $est = $this->trial->establishment;
-        $this->channels($est, ['menu']);
+        $this->channels($est, ['menu'], ['online_store', 'digital_menu', 'restaurant']);
         $this->assertSame(['menu'], BranchChannels::forEstablishment($est));
 
         $branch = $est->branches()->first();
@@ -70,6 +70,29 @@ class EstablishmentChannelsTest extends TestCase
         DB::table('branches')->where('establishment_id', $est->id)->where('site_type', 'store')->update(['is_active' => false]);
         BranchChannels::forget();
         $this->assertSame(['menu'], BranchChannels::forEstablishment($est), 'الفرع الموقوف لا يُحسب');
+    }
+
+    /** TAS-3969: «منيو إلكتروني» المحفوظ على فروع تجزئة بلا إضافة المنيو (قنواتها الأولى) لا يظهر في القنوات ولا الفروع ولا النافذة */
+    public function test_a_saved_menu_channel_without_a_menu_addon_is_not_shown(): void
+    {
+        $est = $this->channels($this->trial->establishment, ['shop', 'store', 'menu']);
+        $this->assertSame(['shop', 'store'], BranchChannels::forEstablishment($est));
+        $branch = $est->branches()->first();
+        $this->assertSame(['shop', 'store', 'menu'], $branch->salesChannels(), 'المحفوظ يبقى ليعود إن فعّل التاجر الإضافة');
+        $this->assertSame(['shop', 'store'], BranchChannels::effective($branch));
+        $this->assertNotContains('menu', BranchChannels::offered($est));
+        $this->assertSame([__('محل فعلي'), __('متجر إلكتروني')], BranchChannels::labels($branch));
+        $page = $this->actingAs($this->trial)->get(route('branches.index'))->assertOk();
+        $page->assertSee('data-branch-channels="shop,store"', false)->assertDontSee('value="menu"', false);
+
+        // المستودع لا يُكتب له «محل فعلي»، ونوع مقره ظاهر بجانبه
+        DB::table('branches')->where('id', $branch->id)->update(['site_type' => 'warehouse']);
+        $this->assertSame([__('متجر إلكتروني')], BranchChannels::labels($branch->fresh()));
+
+        // تفعيل «المنيو الإلكتروني للتجزئة» يعيد المنيو المحفوظ
+        $est = $this->channels($est, ['shop', 'store', 'menu'], ['online_store', 'digital_menu']);
+        $this->assertSame(['shop', 'store', 'menu'], BranchChannels::forEstablishment($est));
+        $this->assertContains('menu', BranchChannels::offered($est));
     }
 
     public function test_store_only_establishment_sees_no_pos_registers_or_shifts(): void

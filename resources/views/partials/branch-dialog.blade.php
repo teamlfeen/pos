@@ -6,15 +6,16 @@
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
     {{-- قنوات الفرع (TAS-3866): محل فعلي، ومتجر إلكتروني، ومنيو إلكتروني، قناة أو أكثر (أو قناة واحدة إن قصرتها المنصة).
          بلا «محل» يكون الفرع بلا مقر (site_type = cloud)، ومعه نوع المقر. والخادم يتحقق (BranchChannels::assertValid) --}}
-    @php $chSingle = \App\Services\BranchChannels::single($est); $chLock = \App\Platform\PosControls::lock($est, 'branch_channels'); @endphp
+    @php $chSingle = \App\Services\BranchChannels::single($est); $chOffered = \App\Services\BranchChannels::offered($est); $chLock = \App\Platform\PosControls::lock($est, 'branch_channels'); @endphp
     <fieldset class="sm:col-span-2" data-br-channels data-single="{{ $chSingle ? 1 : 0 }}"><legend class="label">{{ __('قنوات البيع') }}</legend>
         <input type="hidden" name="channels_sent" value="1">
         <div class="grid gap-2 sm:grid-cols-3">
-            @foreach (\App\Services\BranchChannels::CHANNELS as $k => $label)
+            {{-- المعروض ما يعمل لأنشطة المنشأة وإضافاتها فقط (TAS-3969): لا منيو لتجزئة بلا «المنيو الإلكتروني للتجزئة» --}}
+            @foreach (\Illuminate\Support\Arr::only(\App\Services\BranchChannels::CHANNELS, $chOffered) as $k => $label)
                 <label class="fd-check"><input type="checkbox" name="channels[]" value="{{ $k }}" @checked($k === 'shop' || (! $chSingle && $k === 'menu'))><span><span class="block font-medium">{{ __($label) }}</span><span class="text-xs text-slate-500">{{ __(\App\Services\BranchChannels::HINTS[$k]) }}</span></span></label>
             @endforeach
         </div>
-        <p class="mt-1 text-xs text-slate-500">{{ $chSingle ? __('المنصة تسمح بقناة واحدة لكل فرع، فللقناة الأخرى أضف فرعًا مستقلًا. وكل فرع يُحسب في اشتراكك.') : __('اختر قناة أو أكثر للفرع نفسه. والأسرة المنتجة التي تبيع من البيت تختار «منيو إلكتروني» وحده بلا محل. وكل فرع يُحسب في اشتراكك أيًّا كانت قنواته.') }}@if ($chLock && filled($chLock['reason'] ?? null)) <span data-channels-lock>{{ __('سبب المنصة: :reason', ['reason' => $chLock['reason']]) }}</span>@endif</p>
+        <p class="mt-1 text-xs text-slate-500">{{ $chSingle ? __('المنصة تسمح بقناة واحدة لكل فرع، فللقناة الأخرى أضف فرعًا مستقلًا. وكل فرع يُحسب في اشتراكك.') : (in_array('menu', $chOffered, true) ? __('اختر قناة أو أكثر للفرع نفسه. والأسرة المنتجة التي تبيع من البيت تختار «منيو إلكتروني» وحده بلا محل. وكل فرع يُحسب في اشتراكك أيًّا كانت قنواته.') : __('اختر قناة أو أكثر للفرع نفسه. وكل فرع يُحسب في اشتراكك أيًّا كانت قنواته.')) }}@if ($chLock && filled($chLock['reason'] ?? null)) <span data-channels-lock>{{ __('سبب المنصة: :reason', ['reason' => $chLock['reason']]) }}</span>@endif</p>
         <p class="mt-1 text-xs text-slate-500" data-br-noshop hidden>{{ __('الفرع بلا محل فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام».') }}</p>
     </fieldset>
     <div class="sm:col-span-2" data-br-site><label class="label" for="br-site">{{ __('نوع المقر') }}</label><select id="br-site" name="site_type" class="input" required>@foreach (\Illuminate\Support\Arr::except(\App\Models\Branch::SITE_TYPES, 'cloud') as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach<option value="cloud" hidden>{{ __('بلا مقر') }}</option></select></div>

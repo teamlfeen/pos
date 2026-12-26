@@ -24786,5 +24786,6 @@
     "سريع الدوران": "Fast-moving",
     "متوسط الدوران": "Medium-moving",
     "بطيء الدوران": "Slow-moving",
-    "في مسودة أمر شراء": "In a draft purchase order"
+    "في مسودة أمر شراء": "In a draft purchase order",
+    "اختر قناة أو أكثر للفرع نفسه. وكل فرع يُحسب في اشتراكك أيًّا كانت قنواته.": "Choose one or more channels for the same branch. Every branch counts in your subscription, whatever its channels."
 }

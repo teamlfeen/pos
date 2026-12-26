@@ -41,12 +41,14 @@ class OnboardingTest extends TestCase
         $steps = Onboarding::for($this->est)->steps();
         $this->assertTrue($steps['activity']['done']);
         $this->assertFalse($steps['identity']['done']);
-        $this->assertSame(['done' => 1, 'total' => 7, 'percent' => 14], Onboarding::for($this->est)->progress());
+        // بقالة بلا «المنيو الإلكتروني للتجزئة»: محل فقط، فلا خطوة متجر أو منيو لم تفعّله (TAS-3969)
+        $this->assertArrayNotHasKey('channel', $steps);
+        $this->assertSame(['done' => 1, 'total' => 6, 'percent' => 17], Onboarding::for($this->est)->progress());
 
         $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()
-            ->assertSee('data-getting-started', false)->assertSee('ابدأ هنا')->assertSee('1 من 7 خطوات مكتملة');
+            ->assertSee('data-getting-started', false)->assertSee('ابدأ هنا')->assertSee('1 من 6 خطوات مكتملة');
         $this->get(route('onboarding'))->assertRedirect(route('onboarding', 'identity'));
-        $this->get(route('onboarding', 'identity'))->assertOk()->assertSee('الخطوة 2 من 7')->assertSee('data-logo-field', false)
+        $this->get(route('onboarding', 'identity'))->assertOk()->assertSee('الخطوة 2 من 6')->assertSee('data-logo-field', false)
             ->assertSee(route('manage.establishment'), false)->assertSee('مرحبًا سعد');
         $this->get(route('onboarding', 'activity'))->assertOk()->assertSee('بقالة')->assertSee('الصندوق «صندوق 1» في «الفرع الرئيسي»');
         $this->get(route('onboarding', 'nothing'))->assertNotFound();
@@ -109,7 +111,7 @@ class OnboardingTest extends TestCase
     public function test_skipping_moves_on_and_keeps_the_step_open_in_the_list(): void
     {
         $this->actingAs($this->owner);
-        $this->post(route('onboarding.skip', 'payments'))->assertRedirect(route('onboarding', 'channel'));
+        $this->post(route('onboarding.skip', 'payments'))->assertRedirect(route('onboarding', 'sale'));
         $this->post(route('onboarding.skip', 'nothing'))->assertNotFound();
 
         $steps = Onboarding::for($this->est->refresh())->steps();

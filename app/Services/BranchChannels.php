@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
 use App\Models\PlatformSetting;
 use App\Platform\PosControls;
+use App\Support\Addons;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -60,10 +62,13 @@ class BranchChannels
         return array_values(array_intersect(array_keys(self::CHANNELS), array_map('strval', $channels)));
     }
 
-    /** قنوات الفرع الجديد من نوع مقره: المحل بمنيوه، والفرع بلا مقر متجر إلكتروني (وقناة واحدة إن قصرتها المنصة) */
+    /**
+     * قنوات الفرع الجديد من نوع مقره: المحل بمنيوه، والفرع بلا مقر متجر إلكتروني، والمستودع والمصنع والمكتب بلا منيو
+     * (وقناة واحدة إن قصرتها المنصة). والمنيو لا يظهر حتى يعمل لنشاط الفرع وإضافاته (effective)، فيعود وحده عند تفعيلها.
+     */
     public static function initial(Branch $branch): array
     {
-        $channels = $branch->isCloud() ? ['store'] : ['shop', 'menu'];
+        $channels = $branch->isCloud() ? ['store'] : (in_array($branch->site_type, self::BACK_SITES, true) ? ['shop'] : ['shop', 'menu']);
 
         return $branch->establishment_id && self::single(Establishment::find($branch->establishment_id)) ? [$channels[0]] : $channels;
     }
@@ -110,7 +115,7 @@ class BranchChannels
     private static ?\WeakMap $memo = null;
 
     /**
-     * قنوات المنشأة (TAS-3920): اتحاد قنوات فروعها الفعّالة بالترتيب الثابت. المصدر الواحد لما تبيع به المنشأة،
+     * قنوات المنشأة (TAS-3920): اتحاد القنوات التي تعمل فعلًا في فروعها الفعّالة (TAS-3969) بالترتيب الثابت. المصدر الواحد لما تبيع به المنشأة،
      * فتتبعه القائمة ولوحة التحكم والإعدادات بدل التخمين من الإضافات.
      *
      * @return list<string>
@@ -119,8 +124,8 @@ class BranchChannels
     {
         self::$memo ??= new \WeakMap;
 
-        return self::$memo[$est] ??= self::clean(Branch::query()->where('establishment_id', $est->id)->where('is_active', true)->get()
-            ->flatMap(fn (Branch $b) => $b->salesChannels())->all());
+        return self::$memo[$est] ??= self::clean(Branch::query()->with('activity')->where('establishment_id', $est->id)->where('is_active', true)->get()
+            ->each(fn (Branch $b) => $b->setRelation('establishment', $est))->flatMap(fn (Branch $b) => self::effective($b))->all());
     }
 
     /** يمسح الذاكرة بعد تغيير قنوات فرع أو حالته */
@@ -134,9 +139,38 @@ class BranchChannels
         }
     }
 
-    /** أسماء القنوات للعرض */
+    /** مقار لا يزورها العملاء للشراء: نوع مقرها يظهر بدل «محل فعلي» (طلب حسن 27/12، TAS-3969) */
+    public const BACK_SITES = ['warehouse', 'factory', 'office'];
+
+    /**
+     * هل تعمل القناة فعلًا للفرع (طلب حسن 27/12، TAS-3969): المنيو لفرع مطعم بإضافة المطعم أو فرع تجزئة بإضافة منيو التجزئة
+     * (كما في BranchMenu::enabled). فلا يظهر «منيو إلكتروني» لتاجر لم يفعّله، ولو بقي محفوظًا على الفرع من قنواته الأولى.
+     */
+    public static function works(Branch $branch, string $channel): bool
+    {
+        return $channel !== 'menu' || RestaurantOrders::branchOn($branch) || BranchMenu::retail($branch);
+    }
+
+    /** قنوات الفرع التي تعمل فعلًا، بالترتيب الثابت */
+    public static function effective(Branch $branch): array
+    {
+        return array_values(array_filter($branch->salesChannels(), fn ($c) => self::works($branch, $c)));
+    }
+
+    /** القنوات التي تُعرض للاختيار في نافذة الفرع: ما يعمل لأنشطة المنشأة وإضافاتها */
+    public static function offered(Establishment $est): array
+    {
+        $modes = Activity::activeModes($est);
+        $menu = (in_array('restaurant', $modes, true) && Addons::on($est, 'restaurant')) || (in_array('retail', $modes, true) && Addons::on($est, 'digital_menu'));
+
+        return self::clean(['shop', 'store', $menu ? 'menu' : '']);
+    }
+
+    /** أسماء القنوات للعرض: الفعّالة فقط، و«المحل» لا يُكتب لمستودع أو مصنع أو مكتب (نوع مقره ظاهر بجانبه) */
     public static function labels(Branch $branch): array
     {
-        return array_map(fn ($c) => __(self::CHANNELS[$c]), $branch->salesChannels());
+        $back = in_array($branch->site_type, self::BACK_SITES, true);
+
+        return array_values(array_map(fn ($c) => __(self::CHANNELS[$c]), array_filter(self::effective($branch), fn ($c) => ! ($back && $c === 'shop'))));
     }
 }
