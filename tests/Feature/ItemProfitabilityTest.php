@@ -187,4 +187,17 @@ class ItemProfitabilityTest extends TestCase
         $items = $this->report(SalesForecast::class, ['forecast_weeks' => '4']);
         $this->assertEqualsWithDelta(1.4 * 2.5, $items['شاي']['d0218'], 0.01); // (2×4 + 2×3) ÷ 10 × 2.5
     }
+
+    public function test_raw_material_usage_compares_recipes_with_waste_and_counts(): void
+    {
+        $this->sell([[$this->latte, 2]]); // 36 جرامًا بالوصفة
+        app(StockService::class)->move($this->register->location_id, $this->beans, -5, 'waste', null, $this->owner, 0.1, true);
+        app(StockService::class)->move($this->register->location_id, $this->beans, -3, 'count', null, $this->owner, 0.1, true);
+
+        $b = $this->report(\App\Reports\Stock\MaterialUsage::class, ['range' => 'today'])['بن مختص'];
+        $this->assertEquals([36.0, 36.0, 5.0, 3.0, 44.0], [$b['recipe'], $b['theoretical'], $b['waste'], $b['count'], $b['actual']]);
+        $this->assertEqualsWithDelta(22.2, $b['variance'], 0.05);
+        $this->assertEqualsWithDelta(0.8, $b['cost'], 0.001);
+        $this->actingAs($this->owner)->get(route('reports.show', ['material-usage', 'range' => 'today']))->assertOk()->assertSee('الاستهلاك النظري')->assertSee('بن مختص');
+    }
 }

@@ -24709,5 +24709,15 @@
     "في أوامر مفتوحة": "On open orders",
     "النقص": "Shortfall",
     "مصروفات أخرى": "Other expenses",
-    "الإيجار والمصروفات الأخرى": "Rent and other expenses"
+    "الإيجار والمصروفات الأخرى": "Rent and other expenses",
+    "استهلاك الخامات: النظري والفعلي": "Raw material usage: theoretical vs actual",
+    "لكل خامة في الفترة: ما يفترض أن يُستهلك حسب الوصفات والإضافات والمجاني، والهدر المسجل، وفرق الجرد، فالاستهلاك الفعلي. والفرق الكبير يعني هدرًا غير مسجل أو وصفة تحتاج إلى تعديل.": "For each raw material in the period: what should have been used according to the recipes, add-ons and free extras, the recorded waste and the stock count difference, giving the actual usage. A large difference means unrecorded waste or a recipe that needs adjusting.",
+    "بالوصفات والبيع": "Recipes and sales",
+    "الاستهلاك النظري": "Theoretical usage",
+    "هدر": "Waste",
+    "فرق الجرد": "Count difference",
+    "الاستهلاك الفعلي": "Actual usage",
+    "نسبة الفرق": "Difference %",
+    "تكلفة الفرق": "Difference cost",
+    "خامات فرقها أكثر من 5%": "Materials over 5% difference"
 }
