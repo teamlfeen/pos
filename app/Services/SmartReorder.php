@@ -303,7 +303,8 @@ class SmartReorder
     {
         $s = self::settings($est);
         $owner = User::where('establishment_id', $est->id)->where('role', 'owner')->where('is_active', true)->orderBy('id')->first();
-        if ($s['mode'] === 'off' || ! $owner) {
+        // منشأة أوقفت إضافة الطلبيات الذكية لا يُرسل لها شيء ولو بقي إعدادها (TAS-3963)
+        if ($s['mode'] === 'off' || ! $owner || ! \App\Support\Addons::on($est, 'smart_purchasing')) {
             return [0, 0, 0];
         }
         $locs = Location::whereIn('branch_id', $est->branches()->pluck('id'))->where('is_active', true)->pluck('id');

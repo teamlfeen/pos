@@ -168,8 +168,8 @@ final class Addons
     /** ما تبدأ به شركة الشحن والتوصيل عند التسجيل (TAS-3370) */
     public const STARTER_COURIER = ['courier'];
 
-    /** ما يبدأ به المطعم أو المقهى عند التسجيل */
-    public const STARTER_RESTAURANT = ['restaurant', 'promotions'];
+    /** ما يبدأ به المطعم أو المقهى عند التسجيل، ومعه الطلبيات الذكية لشراء الخامات من الموردين عند النقص (TAS-3963) */
+    public const STARTER_RESTAURANT = ['restaurant', 'promotions', 'smart_purchasing'];
 
     /** محل الخياطة: أوامر التفصيل بالمقاسات (الورشة) والعربون */
     public const STARTER_TAILORING = ['workshop', 'deposits'];

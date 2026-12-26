@@ -24,6 +24,7 @@ use App\Models\Party;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\ProductRelation;
+use App\Models\ProductUnit;
 use App\Models\Promotion;
 use App\Models\Quotation;
 use App\Models\RentalItem;
@@ -106,6 +107,9 @@ class DemoAccounts
             $added = $p['kind'] === 'car_dealer' && $this->showroom($owner);
             // منيو المطعم والمقهى (TAS-3958) يُستكمل في الحساب القائم أيضًا
             $added = $this->restaurantMenu($owner->establishment, $key) || $added;
+            // خامات المقهى ووصفاته (TAS-3963) تُستكمل في الحساب القائم أيضًا
+            $added = $this->rawStock($owner->establishment->refresh(), $key) || $added;
+            $this->rawOptions($owner->establishment, $key);
 
             return ['status' => $added ? 'completed' : 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($owner->establishment_id)];
         }
@@ -144,6 +148,8 @@ class DemoAccounts
             $this->rentals($products);
         }
         $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('code', 'like', 'C-%')->get()->all() ?: $this->customers($est->id);
+        // الخامات والوصفات قبل مبيعات المعاينة، فتخصم المبيعات خاماتها (TAS-3963)
+        $this->rawStock($est->refresh(), $key);
         if (empty($p['rent']) && ! Invoice::where('establishment_id', $est->id)->exists()) {
             $this->sales($register, $owner, $customers, $products);
         }
@@ -163,6 +169,7 @@ class DemoAccounts
             $this->homeServices($est);
         }
         $this->restaurantMenu($est, $key);
+        $this->rawOptions($est, $key);
         // حساب تجربة (TAS-3182): الدفع بوضع التجربة، ولا رسائل حقيقية، والرموز 111111
         DemoStores::make($est->refresh(), null, $withStore);
 
@@ -285,6 +292,60 @@ class DemoAccounts
         $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['demo_menu' => true])])->save();
 
         return true;
+    }
+
+    /**
+     * خامات المعاينة (TAS-3963، database/data/demo-raw.php): موردون، وخامات غير معروضة للبيع بأصغر وحدة ووحدة شراء افتراضية
+     * ومورد مفضل وحد طلب ورصيد افتتاحي، ووصفة لكل منتج محضَّر بتكلفتها، و«الطلبيات الذكية» ترسل أوامر الشراء للموردين كل صباح.
+     */
+    private function rawStock(Establishment $est, string $key): bool
+    {
+        $data = (require database_path('data/demo-raw.php'))[$key] ?? null;
+        $owner = User::where('establishment_id', $est->id)->where('role', 'owner')->orderBy('id')->first();
+        $location = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->orderBy('id')->value('location_id');
+        if (! $data || ! $owner || ! $location || ! empty(((array) $est->settings)['demo_raw'])) {
+            return false;
+        }
+        $cat = Category::firstOrCreate(['establishment_id' => $est->id, 'name' => 'الخامات'], ['name_en' => 'Raw materials']);
+        $suppliers = array_map(fn ($s) => Party::firstOrCreate(['establishment_id' => $est->id, 'name' => $s[0]], ['kind' => 'company', 'is_supplier' => true, 'phone' => $s[1], 'email' => $s[2]]), $data['suppliers']);
+        $raw = [];
+        foreach ($data['raw'] as $sku => [$ar, $en, $unit, $cost, [$buy, $factor, $buyCost], $sup, $reorder, $qty, $storage]) {
+            $p = Product::firstOrCreate(['establishment_id' => $est->id, 'sku' => $sku], ['category_id' => $cat->id, 'name' => $ar, 'name_en' => $en, 'type' => 'stock', 'unit' => $unit,
+                'price' => 0, 'cost' => $cost, 'is_active' => true, 'is_sellable' => false, 'is_purchasable' => true, 'preferred_supplier_id' => $suppliers[$sup]->id, 'storage' => $storage]);
+            ProductUnit::firstOrCreate(['product_id' => $p->id, 'name' => $buy], ['establishment_id' => $est->id, 'factor' => $factor, 'cost' => $buyCost, 'is_default_purchase' => true]);
+            if (! DB::table('stock_levels')->where(['location_id' => $location, 'product_id' => $p->id])->exists()) {
+                app(StockService::class)->move($location, $p, $qty, 'manual_fill', null, $owner, $cost);
+            }
+            DB::table('stock_levels')->where(['location_id' => $location, 'product_id' => $p->id])->update(['reorder_level' => $reorder]);
+            $raw[$sku] = $p;
+        }
+        $products = Product::where('establishment_id', $est->id)->whereIn('name_en', array_keys($data['recipes']))->get()->keyBy('name_en');
+        foreach ($data['recipes'] as $en => $rows) {
+            if ($p = $products->get($en)) {
+                $p->components()->sync(collect($rows)->mapWithKeys(fn ($q, $sku) => [$raw[$sku]->id => ['quantity' => $q]])->all());
+                $p->update(['cost' => $p->load('components')->bundleCost()]);
+            }
+        }
+        $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['demo_raw' => true, 'smart_reorder' => ['mode' => 'send', 'target' => 30]])])->save();
+        \App\Support\Addons::enableFor($est, 'smart_purchasing');
+
+        return true;
+    }
+
+    /** خيارات المنتج التي تخصم خامة أو تحل محل خامة الوصفة (حليب الشوفان بدل الطازج)، بعد إنشاء مجموعات المنيو */
+    private function rawOptions(Establishment $est, string $key): void
+    {
+        $data = (require database_path('data/demo-raw.php'))[$key] ?? null;
+        if (! $data) {
+            return;
+        }
+        $raw = Product::where('establishment_id', $est->id)->whereIn('sku', array_keys($data['raw']))->pluck('id', 'sku');
+        foreach ($data['options'] as [$group, $name, $sku, $qty, $replaces]) {
+            if (isset($raw[$sku])) {
+                ModifierOption::whereHas('group', fn ($g) => $g->where(['establishment_id' => $est->id, 'name' => $group]))->where('name', $name)
+                    ->update(['product_id' => $raw[$sku], 'quantity' => $qty, 'replaces_id' => $replaces ? ($raw[$replaces] ?? null) : null]);
+            }
+        }
     }
 
     private function file(string $path): UploadedFile
