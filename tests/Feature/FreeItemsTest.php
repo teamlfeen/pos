@@ -165,7 +165,7 @@ class FreeItemsTest extends TestCase
         $id = $this->actingAs($this->owner)->postJson(route('restaurant.orders.store'), ['cash_register_id' => $this->register->id, 'service' => 'takeaway', 'items' => $items, 'total' => 0])
             ->assertSuccessful()->json('order.id');
         $order = RestaurantOrder::findOrFail($id);
-        $this->assertSame([['id' => $this->ice->id, 'name' => 'ثلج مكعبات', 'unit' => 'جرام', 'qty' => 100]], $order->items[0]['free']);
+        $this->assertEquals([['id' => $this->ice->id, 'name' => 'ثلج مكعبات', 'unit' => 'جرام', 'qty' => 100]], $order->items[0]['free']); // ترتيب المفاتيح في JSON يختلف في MySQL
 
         // الدفع يصرفها على السطر، والسفري يصل المطبخ بعد الدفع وملاحظته فيها الإضافة
         $this->postJson(route('pos.store'), ['cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->coffee->id, 'quantity' => 1]],
