@@ -392,6 +392,14 @@ class DigitalGoodsTest extends TestCase
         \App\Mailbox\MailService::$transport = null;
     }
 
+    public function test_mail_direction_follows_the_body_language_not_any_non_ascii_character(): void
+    {
+        // BUG-5113: الشرطة «—» أو اسم متجر عربي في رسالة إنجليزية كانا يجعلانها rtl
+        $html = fn (string $body) => view('mail.outbound', ['message' => new MailMessage(['body' => $body, 'attachments' => []]), 'account' => new MailAccount(['from_name' => 'هاء']), 'est' => null])->render();
+        $this->assertStringContainsString('<html lang="en" dir="ltr">', $html('Thank you for buying from هاء — here are your digital purchases.'));
+        $this->assertStringContainsString('<html lang="ar" dir="rtl">', $html('شكرًا لشرائك من HAA، وهذه مشترياتك الرقمية.'));
+    }
+
     public function test_cancelling_a_paid_store_order_returns_unopened_codes(): void
     {
         $p = $this->product('codes');

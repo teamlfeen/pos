@@ -2,7 +2,9 @@
     $name = $est?->displayBrand() ?? $account->from_name;
     $digital ??= [];
     $logo ??= null;
-    $rtl = ! preg_match('/^[\x00-\x7F\s]*$/', mb_substr($message->body, 0, 200));
+    // العربية إذا غلبت حروفها على اللاتينية (الشرطة أو اسم المتجر لا يقلبان رسالة إنجليزية)
+    $head = mb_substr($message->body, 0, 200);
+    $rtl = preg_match_all('/\p{Arabic}/u', $head) > preg_match_all('/[A-Za-z]/', $head);
     // الاتجاه على كل عنصر (Gmail يحذف dir من html وbody)
     $dir = $rtl ? 'rtl' : 'ltr';
     $align = $rtl ? 'right' : 'left';
