@@ -137,7 +137,7 @@
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="kitchen_auto" value="0"><input type="checkbox" name="kitchen_auto" value="1" class="rounded" @checked($labels['kitchen_auto'])> {{ __('تُطبع تلقائيًا في شاشات المطبخ (ولكل جهاز خياره)') }}</label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="seal" value="0"><input type="checkbox" name="seal" value="1" class="rounded" @checked($labels['seal'])> {{ __('ملصق إغلاق الكيس للسفري والتوصيل بعدد ما فيه') }}</label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="logo" value="0"><input type="checkbox" name="logo" value="1" class="rounded" @checked($labels['logo'])> {{ __('شعار المتجر على الملصق') }}</label>
-            <div class="flex items-center gap-2 text-sm"><label for="lb-size" class="shrink-0">{{ __('المقاس') }}</label><select id="lb-size" name="size" class="input !py-1.5">@foreach (\App\Support\OrderLabels::SIZES as $k => $l)<option value="{{ $k }}" @selected($labels['size'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
+            <div class="flex items-center gap-2 text-sm"><label for="lb-size" class="shrink-0">{{ __('المقاس') }}</label><select id="lb-size" name="size" class="input !py-1.5" required>@foreach (\App\Support\OrderLabels::SIZES as $k => $l)<option value="{{ $k }}" @selected($labels['size'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
         </div>
         @if ($categories->isNotEmpty())
             <h3 class="mt-4 text-sm font-bold">{{ __('نوع التغليف لكل تصنيف') }}</h3>
