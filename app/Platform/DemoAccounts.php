@@ -54,6 +54,7 @@ use App\Support\StoreDomain;
 use App\Support\Vehicles;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -113,6 +114,8 @@ class DemoAccounts
             $added = $this->rawStock($owner->establishment->refresh(), $key) || $added;
             $this->rawOptions($owner->establishment, $key);
             $added = $this->overheads($owner->establishment->refresh(), $key) || $added;
+            // مبيعات 12 أسبوعًا لدوران المخزون (TAS-3968) في الحساب القائم أيضًا
+            $added = $this->turnover($owner->establishment->refresh(), $key) || $added;
 
             return ['status' => $added ? 'completed' : 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($owner->establishment_id)];
         }
@@ -156,6 +159,7 @@ class DemoAccounts
         if (empty($p['rent']) && ! Invoice::where('establishment_id', $est->id)->exists()) {
             $this->sales($register, $owner, $customers, $products);
         }
+        $this->turnover($est->refresh(), $key);
         $this->overheads($est->refresh(), $key);
         if (in_array($p['kind'], self::GYM_KINDS, true) && ! GymPlan::where('establishment_id', $est->id)->exists()) {
             $this->gym($est, $owner, $register, $customers);
@@ -438,6 +442,100 @@ class DemoAccounts
             $sales->create($register, ['party_id' => $i % 2 ? $customers[$i % count($customers)]->id : null, 'items' => $items,
                 'payments' => [['method' => 'cash', 'amount' => $total]]], $owner);
         }
+    }
+
+    /**
+     * دوران المخزون في المقهى والسوبرماركت (TAS-3968): مبيعات فعلية لآخر 12 أسبوعًا بمستويات سرعة مختلفة
+     * (يوميًا، وكل ثلاثة أيام، ونادرًا، ولا شيء)، ورصيد يكفي الأصناف السريعة أيامًا قليلة فتبلغ حد الطلب،
+     * ومورد مفضل لكل صنف في السوبرماركت ودفعة تنتهي صلاحيتها قريبًا. مرة واحدة لكل حساب.
+     */
+    private function turnover(Establishment $est, string $key): bool
+    {
+        $owner = User::where('establishment_id', $est->id)->where('role', 'owner')->orderBy('id')->first();
+        $register = CashRegister::with('branch')->whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->where('is_active', true)->where('is_channel', false)->orderBy('id')->first();
+        if (! in_array($key, ['cafe', 'supermarket'], true) || ! empty(((array) $est->settings)['demo_turnover']) || ! $owner || ! $register) {
+            return false;
+        }
+        $loc = $register->location_id;
+        $stock = app(StockService::class);
+        $products = Product::with('components')->where('establishment_id', $est->id)->where('is_sellable', true)->where('is_active', true)
+            ->whereNull('parent_id')->where('has_variants', false)->whereIn('type', ['stock', 'made'])->where('rx_required', false)->orderBy('id')->get()
+            ->filter(fn (Product $p) => $p->type === 'stock' || $p->components->isNotEmpty())->values();
+        if ($products->isEmpty()) {
+            return false;
+        }
+        if ($key === 'supermarket') {
+            $suppliers = Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('id')->take(2)->get();
+            if ($suppliers->isEmpty()) {
+                $suppliers = collect([['مؤسسة التوزيع الغذائي', '0500000101'], ['شركة المواد الاستهلاكية', '0500000102']])
+                    ->map(fn ($s, $i) => Party::create(['establishment_id' => $est->id, 'kind' => 'company', 'code' => 'S-D'.($i + 1), 'name' => $s[0], 'is_supplier' => true, 'is_customer' => false, 'phone' => $s[1]]));
+            }
+            $products->where('type', 'stock')->values()->each(fn ($p, $i) => $p->preferred_supplier_id ?: $p->update(['preferred_supplier_id' => $suppliers[$i % $suppliers->count()]->id]));
+            \App\Support\Addons::enableFor($est, 'smart_purchasing');
+        }
+
+        // خطة البيع: الصف i سريع أو متوسط أو بطيء أو لا يُباع، والكمية تتغير قليلًا بين الأيام
+        $tier = fn (int $i) => ['fast', 'fast', 'fast', 'medium', 'medium', 'medium', 'slow', 'slow', 'none', 'none'][$i % 10];
+        $plan = [];
+        $need = [];
+        $fastRaw = [];
+        foreach (range(84, 1) as $d) {
+            foreach ($products as $i => $p) {
+                $q = match ($tier($i)) {
+                    'fast' => 2 + ($i + $d) % 3,
+                    'medium' => ($d + $i) % 3 === 0 ? 1 + ($i + $d) % 2 : 0,
+                    'slow' => ($d + $i) % 21 === 0 ? 1 : 0,
+                    default => 0,
+                };
+                if (! $q) {
+                    continue;
+                }
+                $plan[$d][] = ['product_id' => $p->id, 'quantity' => $q];
+                foreach ($p->type === 'stock' ? [[$p, 1.0]] : $p->components->map(fn ($c) => [$c, (float) $c->pivot->quantity])->all() as [$item, $per]) {
+                    $need[$item->id] = ($need[$item->id] ?? 0) + $q * $per;
+                    if ($tier($i) === 'fast') {
+                        $fastRaw[$item->id] = true;
+                    }
+                }
+            }
+        }
+        // رصيد يكفي الخطة، ويبقى للسريع نحو 4 أيام وللباقي نحو 40 يومًا
+        $items = Product::whereIn('id', array_keys($need))->get()->keyBy('id');
+        $today = now()->startOfDay();
+        // أصناف المعاينة «قديمة» حتى لا يُحسب ما لم يُبع منها جديدًا
+        Product::where('establishment_id', $est->id)->where('created_at', '>', $today->copy()->subDays(85))->update(['created_at' => $today->copy()->subDays(120)]);
+        Carbon::setTestNow($today->copy()->subDays(85)->setTime(8, 0));
+        try {
+            foreach ($need as $id => $total) {
+                $have = (float) DB::table('stock_levels')->where(['location_id' => $loc, 'product_id' => $id])->value('quantity');
+                $topUp = ceil($total + $total / 84 * (isset($fastRaw[$id]) ? 4 : 40) - $have);
+                if ($topUp > 0 && $items[$id]->isStocked()) {
+                    $stock->move($loc, $items[$id], $topUp, 'manual_fill', null, $owner, (float) $items[$id]->cost);
+                }
+            }
+            $sales = app(SaleService::class);
+            foreach ($plan as $d => $lines) {
+                foreach (array_chunk($lines, 4) as $n => $chunk) {
+                    Carbon::setTestNow($today->copy()->subDays($d)->setTime(9 + $n * 3, 15 + $n * 7));
+                    $total = round(array_sum(array_column($sales->priceLines($est, $chunk, $register->branch_id), 'line_total')), 2);
+                    $sales->create($register, ['items' => $chunk, 'payments' => [['method' => 'cash', 'amount' => $total]]], $owner);
+                }
+            }
+        } finally {
+            Carbon::setTestNow();
+        }
+        // دفعة من أول صنف سريع في السوبرماركت تنتهي بعد 9 أيام، فتظهر «صلاحية قريبة» وتُصرف أولًا
+        if ($key === 'supermarket' && ($p = $products->where('type', 'stock')->first())) {
+            $qty = min(6, (float) DB::table('stock_levels')->where(['location_id' => $loc, 'product_id' => $p->id])->value('quantity'));
+            if ($qty > 0) {
+                $p->update(['track_batches' => true]);
+                DB::table('stock_batches')->insertOrIgnore(['product_id' => $p->id, 'location_id' => $loc, 'batch_no' => 'L'.now()->format('ymd'), 'quantity' => $qty,
+                    'expires_on' => now()->addDays(9)->toDateString(), 'received_on' => now()->subDays(20)->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['demo_turnover' => true])])->save();
+
+        return true;
     }
 
     /**

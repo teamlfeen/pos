@@ -274,12 +274,15 @@ class DemoAccountsTest extends TestCase
         $demo->create('supermarket', 'Demo@2026');
         $est = User::where('email', DemoAccounts::email('supermarket'))->firstOrFail()->establishment;
         $products = Product::where('establishment_id', $est->id)->count();
+        $invoices = Invoice::where('establishment_id', $est->id)->count();
         // انقطع الإنشاء قبل المتجر
         OnlineStore::where('establishment_id', $est->id)->delete();
 
         $this->assertSame('completed', $demo->create('supermarket', 'Demo@2026')['status']);
         $this->assertSame($products, Product::where('establishment_id', $est->id)->count());
-        $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
+        // مبيعات المعاينة الست ومبيعات دوران المخزون (TAS-3968) لا تتكرر
+        $this->assertGreaterThan(6, $invoices);
+        $this->assertSame($invoices, Invoice::where('establishment_id', $est->id)->count());
         $this->assertSame(1, OnlineStore::where('establishment_id', $est->id)->count());
     }
 }

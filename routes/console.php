@@ -116,6 +116,11 @@ Schedule::command('gift-cards:expire')->dailyAt('00:25')->timezone(config('app.d
 Artisan::command('stock:smart-reorder {establishment?}', function (SmartReorder $service) {
     $ests = Establishment::when($this->argument('establishment'), fn ($q, $id) => $q->whereKey($id))->get();
     foreach ($ests as $est) {
+        // حدود الطلب الديناميكية من سرعة البيع ومدة التوريد أولًا لمن فعّلها (TAS-3968)
+        $levels = \App\Services\StockTurnover::runDaily($est);
+        if ($levels) {
+            $this->info("{$est->name}: حُدّث حد الطلب لـ {$levels} صنف");
+        }
         [$items, $suppliers, $drafts] = $service->runDaily($est);
         $this->info("{$est->name}: {$items} صنف، {$suppliers} مورد، مسودات {$drafts}");
     }

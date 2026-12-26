@@ -163,6 +163,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SignupController;
 use App\Http\Controllers\SlowStockController;
 use App\Http\Controllers\SmartReorderController;
+use App\Http\Controllers\StockTurnoverController;
 use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\StockOrderController;
@@ -1996,6 +1997,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/import', 'import')->name('import');
         Route::get('/{product}', 'show')->name('show');
+    });
+    Route::controller(StockTurnoverController::class)->prefix('stock-turnover')->name('stock-turnover.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/levels', 'levels')->name('levels');
+        Route::post('/order', 'order')->middleware('can:purchase')->name('order');
+        Route::put('/settings', 'settings')->name('settings');
     });
     Route::middleware('can:purchase')->controller(SmartReorderController::class)->prefix('smart-reorder')->name('smart-reorder.')->group(function () {
         Route::get('/', 'index')->name('index');

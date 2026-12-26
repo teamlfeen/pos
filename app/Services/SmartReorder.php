@@ -331,7 +331,7 @@ class SmartReorder
     }
 
     /** آخر مورد اشترينا منه كل صنف [product_id => party_id] */
-    private function lastSuppliers(int $estId, Collection $productIds): array
+    public function lastSuppliers(int $estId, Collection $productIds): array
     {
         $ranked = DB::table('purchase_items')->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
             ->where('purchases.establishment_id', $estId)->where('purchases.kind', 'purchase')->where('purchases.status', '!=', 'cancelled')

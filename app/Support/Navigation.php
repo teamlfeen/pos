@@ -224,6 +224,7 @@ class Navigation
                 ['purchase-orders.index', 'أوامر الشراء', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M9 12h6M9 16h4', $u->can('purchase')],
                 ['purchases.index', 'فواتير المشتريات', 'M3 3h2l2 12h11l2-8H6M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z', $u->can('purchase')],
                 ['suppliers', 'الموردين', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', $u->can('purchase') || $u->can('reports') || $u->can('manage-cash')],
+                ['stock-turnover.index', 'دوران المخزون', 'M4 12a8 8 0 0114-5.3M20 12a8 8 0 01-14 5.3M18 3v4h-4M6 21v-4h4', $u->can('stock') || $u->can('purchase')],
                 ['smart-reorder.index', 'الطلبيات الذكية', 'M13 2L4 14h7l-1 8 9-12h-7z', $u->can('purchase')],
                 ['seasonality.index', 'موسمية المبيعات', 'M3 3v18h18M7 15l4-4 3 3 5-6', $u->can('purchase') || $u->can('stock')],
             ],

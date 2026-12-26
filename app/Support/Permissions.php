@@ -133,6 +133,7 @@ class Permissions
             'purchases' => ['فواتير المشتريات', ['purchases'], ['purchase']],
             'smart-reorder' => ['الطلبيات الذكية', ['smart-reorder'], ['purchase']],
             'seasonality' => ['موسمية المبيعات', ['seasonality'], ['purchase', 'stock']],
+            'stock-turnover' => ['دوران المخزون', ['stock-turnover'], ['stock', 'purchase']],
         ]],
         'cash' => ['الصندوق', [
             'sessions' => ['الورديات', ['sessions'], null, [], ['edit' => 'open-registers']],
