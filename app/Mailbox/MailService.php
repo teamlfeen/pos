@@ -90,7 +90,8 @@ class MailService
         ]);
         $m->forceFill([
             'thread_id' => $m->thread_id ?? $m->id,
-            'message_id' => $m->public_id.'.'.Str::lower(Str::random(8)).'@'.(Str::after($account->from_address, '@') ?: 'localhost'),
+            // نطاق النظام الذي ولّد المعرّف لا نطاق المرسل: معرّف ينتهي بـ ‎@gmail.com لم يولّده Google علامة انتحال تدفع الرسالة إلى غير المرغوب فيها (BUG-5113)
+            'message_id' => $m->public_id.'.'.Str::lower(Str::random(8)).'@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'localhost'),
         ])->save();
         SendMailMessage::dispatch($m->id)->afterCommit();
 

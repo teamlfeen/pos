@@ -388,6 +388,7 @@ class DigitalGoodsTest extends TestCase
         $this->assertStringContainsString('<td dir="rtl"', $html);
         $this->assertStringNotContainsString($d1->url(), $html);
         $this->assertStringNotContainsString((string) $d2->secret(), $m->fresh()->body);
+        $this->assertStringEndsWith('@'.parse_url(config('app.url'), PHP_URL_HOST), $m->message_id); // لا ‎@lfeen.test (نطاق المرسل)
         \App\Mailbox\MailService::$transport = null;
     }
 
