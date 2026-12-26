@@ -415,7 +415,7 @@
             @php $freeMaterials = \App\Services\FreeItems::eligible($invoice->establishment_id)->orderBy('name')->get(['id', 'name', 'name_en', 'unit']); @endphp
             <x-form-dialog id="dlg-free" :label="__('إضافة مجانية')" :title="__('إضافة مجانية على الفاتورة :number', ['number' => $invoice->number])" :action="route('invoices.free-items', $invoice)" :submit="__('صرف بلا سعر')"
                 :hint="__('خامة يطلبها العميل زيادة بلا سعر، مثل ظرف سكر أو ثلج زيادة. تُخصم من المخزون وتدخل تكلفتها في تكلفة البيع، ولا يتغير مبلغ الفاتورة.')">
-                <div class="sm:col-span-2"><label class="label" for="fr-product">{{ __('الخامة') }}</label><select required id="fr-product" name="free[0][product_id]" class="input">@foreach ($freeMaterials as $m)<option value="{{ $m->id }}">{{ $m->label() }} ({{ $m->unit }})</option>@endforeach</select></div>
+                <div class="sm:col-span-2"><label class="label" for="fr-product">{{ __('الخامة') }}</label><select required id="fr-product" name="free[0][product_id]" class="input">@foreach ($freeMaterials as $m)<option value="{{ $m->id }}">{{ $m->label() }} ({{ __($m->unit) }})</option>@endforeach</select></div>
                 <div><label class="label" for="fr-qty">{{ __('الكمية') }}</label><input required id="fr-qty" name="free[0][quantity]" type="number" min="0.001" step="any" value="1" class="input tabular-nums" dir="ltr"></div>
                 <div><label class="label" for="fr-item">{{ __('على') }}</label><select id="fr-item" name="free[0][invoice_item_id]" class="input"><option value="">{{ __('الفاتورة كلها') }}</option>@foreach ($invoice->items as $it)<option value="{{ $it->id }}">{{ $it->name }}</option>@endforeach</select></div>
             </x-form-dialog>

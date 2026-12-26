@@ -63,14 +63,14 @@ class FreeIssues extends Report
             'branch' => $this->base($ctx)->groupBy('f.branch_id', 'b.name')->selectRaw('MAX(b.name) AS name, '.$agg)->orderByDesc('cost')->get()
                 ->map(fn ($r) => ['branch' => $r->name, 'invoices' => (int) $r->invoices] + $sum($r)),
             'product' => $this->base($ctx)->groupBy('f.product_id', 'p.name', 'p.unit')->selectRaw('MAX(p.name) AS name, MAX(p.unit) AS unit, SUM(f.quantity) AS qty, '.$agg)->orderByDesc('cost')->get()
-                ->map(fn ($r) => ['product' => $r->name, 'quantity' => round((float) $r->qty, 3), 'unit' => (string) $r->unit] + $sum($r)),
+                ->map(fn ($r) => ['product' => $r->name, 'quantity' => round((float) $r->qty, 3), 'unit' => __((string) $r->unit)] + $sum($r)),
             default => $this->base($ctx)->join('invoices as i', 'i.id', '=', 'f.invoice_id')->leftJoin('invoice_items as it', 'it.id', '=', 'f.invoice_item_id')
                 ->orderByDesc('f.created_at')->orderByDesc('f.id')
                 ->get(['f.created_at', 'i.number', 'b.name as branch', 'u.name as cashier', 'it.name as item', 'p.name as product', 'p.unit', 'f.quantity', 'f.unit_cost', 'f.after_issue'])
                 ->map(fn ($r) => [
                     'date' => $r->created_at, 'invoice' => $r->number.($r->after_issue ? ' · '.__('بعد الإصدار') : ''), 'branch' => $r->branch, 'cashier' => $r->cashier ?? '—',
                     'item' => $r->item ?: __('الفاتورة كلها'), 'product' => $r->product,
-                    'quantity' => (float) $r->quantity, 'unit' => (string) $r->unit, 'cost' => round((float) $r->quantity * (float) $r->unit_cost, 2),
+                    'quantity' => (float) $r->quantity, 'unit' => __((string) $r->unit), 'cost' => round((float) $r->quantity * (float) $r->unit_cost, 2),
                 ]),
         };
     }

@@ -235,7 +235,7 @@ class PosController extends Controller
         // الإضافة المجانية من الخامات (TAS-3965): الخامات من نوع «مكوّن»، والاختيار السريع، والإضافة على فاتورة صادرة بصلاحيتها
         $freeList = $register ? FreeItems::eligible($user->establishment_id)->orderBy('name')->get(['id', 'name', 'name_en', 'unit']) : collect();
         $freeCfg = $freeList->isEmpty() ? null : [
-            'list' => $freeList->map(fn ($p) => ['id' => $p->id, 'name' => $p->label(), 'unit' => (string) $p->unit])->values(),
+            'list' => $freeList->map(fn ($p) => ['id' => $p->id, 'name' => $p->label(), 'unit' => __((string) $p->unit)])->values(),
             'quick' => FreeItems::quick($user->establishment_id, (int) $register->branch_id),
             'after' => $user->can('free-items'),
         ];

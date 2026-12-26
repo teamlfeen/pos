@@ -100,7 +100,7 @@ class FreeItems
         $products = self::eligible($establishmentId)->whereIn('id', array_keys($picks))->get(['id', 'name', 'name_en', 'unit'])->keyBy('id');
 
         return collect($picks)->filter(fn ($q, $id) => $products->has($id))->take($limit)
-            ->map(fn ($q, $id) => ['id' => $id, 'name' => $products[$id]->label(), 'unit' => (string) $products[$id]->unit, 'qty' => $q])->values()->all();
+            ->map(fn ($q, $id) => ['id' => $id, 'name' => $products[$id]->label(), 'unit' => __((string) $products[$id]->unit), 'qty' => $q])->values()->all();
     }
 
     /**
@@ -123,7 +123,7 @@ class FreeItems
     /** سطر التذكرة: «مجانًا: ظرف سكر ×2، ثلج مكعبات 100 جرام» */
     public static function summary(?array $free): ?string
     {
-        return $free ? __('مجانًا:').' '.implode('، ', array_map(fn ($f) => self::text($f['name'], (float) $f['qty'], $f['unit']), $free)) : null;
+        return $free ? __('مجانًا:').' '.implode('، ', array_map(fn ($f) => self::text($f['name'], (float) $f['qty'], __((string) $f['unit'])), $free)) : null;
     }
 
     /** «ظرف سكر ×2» أو «ثلج مكعبات 100 جرام» */
@@ -148,7 +148,7 @@ class FreeItems
 
         return $rows->groupBy(fn ($f) => (string) $f->invoice_item_id)->map(fn ($g) => [
             'for' => $g->first()->item?->name,
-            'items' => $g->map(fn ($f) => self::text($f->product?->label() ?? '', (float) $f->quantity, $f->product?->unit))->all(),
+            'items' => $g->map(fn ($f) => self::text($f->product?->label() ?? '', (float) $f->quantity, __((string) $f->product?->unit)))->all(),
             'after' => $g->every(fn ($f) => $f->after_issue),
         ])->values()->all();
     }
