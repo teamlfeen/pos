@@ -85,7 +85,7 @@ class StoreBranchesPageTest extends TestCase
         PlatformSetting::put('maps', ['key' => Crypt::encryptString('test-key')]);
         $this->get(route('store.branches', $this->store->slug))->assertSee('data-view="both"', false)->assertSee('data-view-switch', false)->assertSee('data-branch-pop', false);
         $this->put(route('online-stores.design.update', $this->store), ['branches_page_form' => 1, 'branches_page' => ['view' => 'map']])->assertSessionHasNoErrors();
-        $this->get(route('store.branches', $this->store->slug))->assertSee('data-view="map"', false)->assertDontSee('data-view-btn="list"', false);
+        $this->get(route('store.branches', $this->store->slug))->assertSee('data-view="map"', false)->assertDontSee('data-view-switch', false);
 
         // حفظ قسم آخر من التصميم لا يمس الإعداد
         $this->put(route('online-stores.design.update', $this->store), ['featured_form' => 1, 'featured' => []])->assertSessionHasNoErrors();

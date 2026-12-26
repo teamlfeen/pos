@@ -28,15 +28,18 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             @if ($view === 'both')
-                {{-- التبديل بين العرضين، ويُحفظ اختيار العميل على جهازه --}}
-                <div class="flex rounded-xl border border-slate-200 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="{{ __('طريقة العرض') }}" data-view-switch>
-                    @foreach (['both' => __('الكل'), 'list' => __('عرض القائمة'), 'map' => __('الخريطة')] as $k => $label)
-                        <button type="button" class="rounded-lg px-3 py-1.5 font-medium text-slate-600 hover:text-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:text-slate-300 dark:hover:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-view-btn="{{ $k }}" aria-pressed="{{ $k === 'both' ? 'true' : 'false' }}">{{ $label }}</button>
-                    @endforeach
-                </div>
+                {{-- التبديل بين العرضين قائمة منسدلة (طلب حسن، TAS-3964)، ويُحفظ اختيار العميل على جهازه --}}
+                <label><span class="sr-only">{{ __('طريقة العرض') }}</span>
+                    <select class="input !w-auto !py-1.5 text-sm" data-view-switch>
+                        @foreach (['both' => __('الخريطة والقائمة'), 'list' => __('عرض القائمة'), 'map' => __('الخريطة')] as $k => $label)
+                            <option value="{{ $k }}" @selected($k === 'both')>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
             @endif
             @if ($qr)
-                <button type="button" class="btn btn-ghost gap-2 text-sm" data-qr-open>
+                {{-- رمز QR للتاجر يطبعه في المحل، فلا يظهر على الجوال (طلب حسن، TAS-3964) --}}
+                <button type="button" class="btn btn-ghost hidden gap-2 text-sm sm:inline-flex" data-qr-open>
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4"/></svg>{{ __('رمز QR') }}
                 </button>
             @endif
@@ -166,14 +169,14 @@
     const switcher = document.querySelector('[data-view-switch]');
     function setView(v) {
         WRAP.dataset.view = v;
-        switcher?.querySelectorAll('[data-view-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.viewBtn === v ? 'true' : 'false'));
+        if (switcher) switcher.value = v;
         if (v === 'list') closePop();
         if (map && v !== 'list') requestAnimationFrame(fit);
     }
     if (switcher) {
         const saved = localStorage.getItem('store.branchView');
         if (['both', 'list', 'map'].includes(saved)) setView(saved);
-        switcher.addEventListener('click', e => { const b = e.target.closest('[data-view-btn]'); if (b) { setView(b.dataset.viewBtn); localStorage.setItem('store.branchView', b.dataset.viewBtn); } });
+        switcher.addEventListener('change', () => { setView(switcher.value); localStorage.setItem('store.branchView', switcher.value); });
     }
 
     // أزرار الفرع نفسها في البطاقة والنافذة: الاتجاهات، والاتصال، وواتساب
@@ -298,7 +301,7 @@
         // نمط الخريطة (TAS-2803): خريطة، وقمر صناعي، وتضاريس، ومختلط، ويُحفظ اختيار العميل
         const TYPES = ['roadmap', 'satellite', 'terrain', 'hybrid'];
         let type = TYPES.includes(localStorage.getItem('store.mapType')) ? localStorage.getItem('store.mapType') : (TYPES.includes(MAP_TYPE) ? MAP_TYPE : 'roadmap');
-        map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, mapTypeId: type, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, keyboardShortcuts: false, clickableIcons: false});
+        map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, mapTypeId: type, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, cameraControl: false, keyboardShortcuts: false, clickableIcons: false});
         const types = document.getElementById('mapTypes').content.firstElementChild.cloneNode(true);
         const mark = () => types.querySelectorAll('[data-map-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mapType === type ? 'true' : 'false'));
         types.addEventListener('click', e => {
@@ -307,7 +310,8 @@
         });
         mark(); map.controls[google.maps.ControlPosition.TOP_LEFT].push(types);
         const nearTpl = document.getElementById('mapNearest');
-        if (nearTpl) map.controls[google.maps.ControlPosition.TOP_RIGHT].push(nearTpl.content.firstElementChild.cloneNode(true));
+        // «الأقرب إليّ» في الزاوية السفلية مكان أداة الكاميرا (cameraControl، طلب حسن)، فلا يزاحم أنماط الخريطة في الأعلى على الجوال
+        if (nearTpl) map.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(nearTpl.content.firstElementChild.cloneNode(true));
         const qrTpl = document.getElementById('mapQr');
         if (qrTpl) map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(qrTpl.content.firstElementChild.cloneNode(true));
         // الفرع بلا إحداثيات: يُبحث عن عنوانه (للعرض فقط)
