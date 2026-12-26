@@ -6,6 +6,7 @@ use App\Http\Middleware\StoreGate;
 use App\Models\AppointmentProvider;
 use App\Models\BookableService;
 use App\Models\Branch;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
 use App\Models\GymMembership;
@@ -213,7 +214,7 @@ class StorefrontController extends Controller
         }
 
         return view('store.products', $shared + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail, 'back' => $back, 'sections' => $sections,
-            'listing' => $listing, 'facets' => $facets, 'chosen' => $chosen, 'chosenCount' => $this->chosenCount($chosen), 'promo' => $promo,
+            'listing' => $listing, 'facets' => $facets, 'chosen' => $chosen, 'chosenCount' => $this->chosenCount($chosen), 'promo' => $promo, 'brandIntro' => $this->brandIntro($store, $chosen['brands'], $page->total()),
             // البنرات الإعلانية (TAS-2838): للقسم المفتوح وآبائه، ولا تظهر في نتائج البحث العام
             'promos' => $q !== '' && $cat === '' ? ['category_top' => collect(), 'category_grid' => collect()] : [
                 'category_top' => StoreBanners::live($store, 'category_top', $trail->pluck('cat')->all()),
@@ -1406,6 +1407,15 @@ class StorefrontController extends Controller
     }
 
     /** روابط صفحات المعرض المفعّلة بعناوينها، للتنقل بينها وللتذييل وصفحة السيارة */
+    /** صفحة العلامة (TAS-3952): عند تصفية علامة واحدة يظهر شعارها ونبذتها أعلى منتجاتها، إن كتب التاجر نبذة أو رفع شعارًا */
+    private function brandIntro(OnlineStore $store, array $brands, int $count): ?array
+    {
+        $brand = count($brands) === 1 ? Brand::where('establishment_id', $store->establishment_id)->where('name', $brands[0])->first() : null;
+        $text = $brand ? (app()->isLocale('en') && $brand->description_en ? $brand->description_en : $brand->description) : null;
+
+        return $brand && ($text || $brand->logo) ? ['name' => $brand->label(), 'logo' => StoreMarks::url($store, $brand->logo), 'text' => $text, 'count' => $count, 'cars' => Vehicles::on($store->establishment)] : null;
+    }
+
     public static function vehicleLinks(OnlineStore $store): array
     {
         $est = $store->establishment;

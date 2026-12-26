@@ -729,6 +729,20 @@ class DemoAccounts
      * صفحات المعرض (TAS-3952): ملاحظة السعر، والدفعة الأخيرة، وحجز موعد الصيانة مفعّلة في المعاينة،
      * وطلبات شراء (فرد نقدًا، وشركة بعدة سيارات بالتمويل) وموعد صيانة. يُطبّق على الحساب الموجود أيضًا.
      */
+    /** ماركات المعرض التجريبي: الاسم الإنجليزي، والنبذة بلغتين */
+    private const SHOWROOM_BRANDS = [
+        'تويوتا' => ['Toyota', 'الأكثر انتشارًا في المملكة بموثوقيتها وقيمتها عند إعادة البيع، من السيدان إلى الدفع الرباعي والنقل.', 'The most popular make in Saudi Arabia for its reliability and resale value, from sedans to 4x4s and commercial vehicles.'],
+        'لكزس' => ['Lexus', 'الفخامة اليابانية من تويوتا: مقصورة هادئة، وجودة تصنيع عالية، ومحركات هجينة.', 'Japanese luxury from Toyota: a quiet cabin, high build quality and hybrid engines.'],
+        'هيونداي' => ['Hyundai', 'سيارات عملية بتجهيزات غنية وضمان طويل وسعر مناسب للعائلة.', 'Practical cars with rich equipment, a long warranty and a family-friendly price.'],
+        'كيا' => ['Kia', 'تصميم عصري وتجهيزات كاملة، وخيارات عائلية من السيدان إلى الفان.', 'Modern design and full equipment, with family choices from sedans to vans.'],
+        'نيسان' => ['Nissan', 'قوة على الطرق الصحراوية، من الباترول إلى السيدان الاقتصادية.', 'Strength on desert roads, from the Patrol to economical sedans.'],
+        'فورد' => ['Ford', 'أداء أمريكي، من موستنج الرياضية إلى سيارات العمل.', 'American performance, from the sporty Mustang to work vehicles.'],
+        'مرسيدس-بنز' => ['Mercedes-Benz', 'الفخامة الألمانية بتقنيات الأمان والراحة الأحدث.', 'German luxury with the latest safety and comfort technology.'],
+        'تسلا' => ['Tesla', 'سيارات كهربائية بالكامل بتحديثات عبر الإنترنت وشحن سريع.', 'Fully electric cars with over-the-air updates and fast charging.'],
+        'لوسيد' => ['Lucid', 'سيارات كهربائية فاخرة بمدى قيادة طويل، ولها مصنع في المملكة.', 'Luxury electric cars with a long driving range, with a factory in Saudi Arabia.'],
+        'إيسوزو' => ['Isuzu', 'شاحنات خفيفة ومتوسطة للتوزيع والنقل، معروفة بقلة الأعطال وتوفير الوقود.', 'Light and medium trucks for distribution and transport, known for few breakdowns and fuel economy.'],
+    ];
+
     public function showroomPages(Establishment $est): bool
     {
         $changed = false;
@@ -740,6 +754,10 @@ class DemoAccounts
             $s['vehicles']['finance']['dbr'] ??= 33;
             $est->update(['settings' => $s]);
             $changed = true;
+        }
+        // نبذة كل ماركة تظهر أعلى سياراتها في المتجر (TAS-3952)
+        foreach (self::SHOWROOM_BRANDS as $name => [$nameEn, $ar, $en]) {
+            $changed = Brand::where(['establishment_id' => $est->id, 'name' => $name])->whereNull('description')->update(['name_en' => $nameEn, 'description' => $ar, 'description_en' => $en]) > 0 || $changed;
         }
         if (! VehicleLead::where('establishment_id', $est->id)->whereIn('kind', ['purchase', 'service'])->exists()) {
             $store = OnlineStore::where('establishment_id', $est->id)->first();

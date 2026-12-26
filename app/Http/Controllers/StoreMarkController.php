@@ -87,10 +87,12 @@ class StoreMarkController extends Controller
         $data = $request->validate([
             'name' => [$brand ? 'nullable' : 'required', 'string', 'max:100'],
             'name_en' => ['nullable', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:600'],
+            'description_en' => ['nullable', 'string', 'max:600'],
             'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'remove_logo' => ['boolean'],
             'in_store' => ['boolean'],
-        ], [], ['name' => __('اسم العلامة'), 'logo' => __('الشعار')]);
+        ], [], ['name' => __('اسم العلامة'), 'logo' => __('الشعار'), 'description' => __('نبذة عن العلامة'), 'description_en' => __('النبذة بالإنجليزية')]);
         if (! $brand) {
             $known = Brand::where('establishment_id', $store->establishment_id)->pluck('id');
             $brand = Brand::findOrFail(Brand::resolve($store->establishment_id, $data['name']));
@@ -101,7 +103,7 @@ class StoreMarkController extends Controller
             StoreMarks::delete($logo);
             $logo = $request->hasFile('logo') ? StoreMarks::store($store->establishment_id, $request->file('logo')) : null;
         }
-        $brand->fill(['name_en' => $this->str($data['name_en'] ?? null), 'logo' => $logo, 'in_store' => $request->boolean('in_store', true)])->save();
+        $brand->fill(['name_en' => $this->str($data['name_en'] ?? null), 'description' => $this->str($data['description'] ?? null), 'description_en' => $this->str($data['description_en'] ?? null), 'logo' => $logo, 'in_store' => $request->boolean('in_store', true)])->save();
 
         return $this->back($store, __('حُفظت علامة «:name».', ['name' => $brand->name]));
     }

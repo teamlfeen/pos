@@ -24380,5 +24380,10 @@
     "وصل طلب الشراء، وسيتواصل معك فريق المبيعات قريبًا.": "Your purchase request has arrived, and the sales team will contact you soon.",
     "وصل طلب موعد الصيانة، وسيتواصل معك المعرض لتأكيد الموعد.": "Your service appointment request has arrived, and the showroom will contact you to confirm the time.",
     "الالتزامات": "Obligations",
-    "طلبات العملاء من المتجر: الشراء، وتجربة القيادة، والتمويل، والنقل إلى فرعهم، وعروض الأسعار، ومواعيد الصيانة.": "Customer requests from the store: purchases, test drives, finance, transfers to their branch, quotes and service appointments."
+    "طلبات العملاء من المتجر: الشراء، وتجربة القيادة، والتمويل، والنقل إلى فرعهم، وعروض الأسعار، ومواعيد الصيانة.": "Customer requests from the store: purchases, test drives, finance, transfers to their branch, quotes and service appointments.",
+    "{0} لا منتجات|{1} منتج واحد|{2} منتجان|[3,10] :count منتجات|[11,*] :count منتجًا": "{0} No products|{1} 1 product|[2,*] :count products",
+    "نبذة عن العلامة": "About the brand",
+    "النبذة بالإنجليزية": "About in English",
+    "تظهر مع الشعار أعلى منتجات العلامة في المتجر.": "Shown with the logo above the brand's products in the store.",
+    "{0} لا سيارات|{1} سيارة واحدة|{2} سيارتان|[3,10] :count سيارات|[11,*] :count سيارة": "{0} No cars|{1} 1 car|[2,*] :count cars"
 }

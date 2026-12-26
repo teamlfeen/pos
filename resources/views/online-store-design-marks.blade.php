@@ -60,7 +60,7 @@
                 <span class="flex shrink-0 items-center gap-0.5">
                     <button type="button" class="{{ $mkBtn }}" data-mark-post="{{ route('online-stores.brands.move', [$store, $br->id]) }}" data-action="up" @disabled($i === 0) aria-label="{{ __('أعلى') }}">↑</button>
                     <button type="button" class="{{ $mkBtn }}" data-mark-post="{{ route('online-stores.brands.move', [$store, $br->id]) }}" data-action="down" @disabled($i === $mkBrands->count() - 1) aria-label="{{ __('أسفل') }}">↓</button>
-                    <button type="button" class="{{ $mkBtn }}" onclick='openForm("dlg-store-brand", {{ json_encode(['name' => $br->name, 'name_en' => $br->name_en, 'in_store' => $br->in_store], JSON_HEX_APOS) }}, "{{ route('online-stores.brands.update', [$store, $br->id]) }}")'>{{ __('تعديل') }}</button>
+                    <button type="button" class="{{ $mkBtn }}" onclick='openForm("dlg-store-brand", {{ json_encode(['name' => $br->name, 'name_en' => $br->name_en, 'description' => $br->description, 'description_en' => $br->description_en, 'in_store' => $br->in_store], JSON_HEX_APOS) }}, "{{ route('online-stores.brands.update', [$store, $br->id]) }}")'>{{ __('تعديل') }}</button>
                     @unless ($br->products_count)<button type="button" class="{{ $mkBtn }} text-rose-600" data-mark-post="{{ route('online-stores.brands.move', [$store, $br->id]) }}" data-action="delete" data-confirm="{{ __('حذف علامة «:name»؟', ['name' => $br->name]) }}" aria-label="{{ __('حذف') }}">✕</button>@endunless
                 </span>
             </li>

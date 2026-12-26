@@ -142,6 +142,31 @@ class StoreMarksTest extends TestCase
         $this->assertLessThan(strpos($html, 'data-brand-link="'.$anker->id.'"'), strpos($html, 'data-brand-link="'.$baseus->id.'"'));
     }
 
+    public function test_brand_page_shows_logo_and_description_above_its_products(): void
+    {
+        // بلا نبذة ولا شعار لا تظهر بطاقة العلامة (TAS-3952)
+        $this->get('/s/marks-shop/products?brand[]=Anker')->assertOk()->assertDontSee('data-brand-intro', false);
+
+        $anker = $this->brand('Anker');
+        $this->actingAs($this->owner)->put(route('online-stores.brands.update', [$this->store, $anker->id]), [
+            'name_en' => 'Anker', 'description' => "شواحن وملحقات بجودة عالية.\nضمان سنتين.", 'description_en' => 'Quality chargers and accessories.', 'in_store' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame("شواحن وملحقات بجودة عالية.\nضمان سنتين.", $anker->fresh()->description);
+        $this->actingAs($this->owner)->put(route('online-stores.brands.update', [$this->store, $anker->id]), ['description' => str_repeat('أ', 601)])->assertSessionHasErrors('description');
+
+        // نافذة التعديل تحمل النبذة
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'footer']))->assertOk()->assertSee('Quality chargers and accessories.', false);
+
+        $this->get('/s/marks-shop/products?brand[]=Anker')->assertOk()->assertSee('data-brand-intro', false)->assertSee('شواحن وملحقات بجودة عالية.')->assertSee('منتج');
+        $this->get('/s/marks-shop?lang=en');
+        $this->get('/s/marks-shop/products?brand[]=Anker')->assertOk()->assertSee('Quality chargers and accessories.')->assertDontSee('شواحن وملحقات');
+        $this->get('/s/marks-shop?lang=ar');
+
+        // أكثر من علامة أو بلا علامة: لا بطاقة
+        $this->get('/s/marks-shop/products?brand[]=Anker&brand[]=Baseus')->assertOk()->assertDontSee('data-brand-intro', false);
+        $this->get('/s/marks-shop/products')->assertOk()->assertDontSee('data-brand-intro', false);
+    }
+
     public function test_edit_dialogs_save_with_put_and_unused_brand_can_be_deleted(): void
     {
         // نافذة «تعديل» ترسل _method=PUT، فمسارا التحديث يقبلان PUT (كان POST فقط فيرد 405)

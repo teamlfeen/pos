@@ -161,6 +161,17 @@
         </div>
     @endif
 
+    @if ($brandIntro)
+        {{-- صفحة العلامة (TAS-3952): شعارها ونبذتها وعدد منتجاتها --}}
+        <section class="store-brand-intro mb-6 flex items-start gap-4 rounded-2xl border border-slate-200 p-4 sm:p-5 dark:border-slate-800" data-brand-intro>
+            @if ($brandIntro['logo'])<img src="{{ $brandIntro['logo'] }}" alt="{{ $brandIntro['name'] }}" class="size-16 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-2 sm:size-20 dark:border-slate-700">@endif
+            <div class="min-w-0">
+                <h2 class="text-lg font-bold">{{ $brandIntro['name'] }} <span class="text-sm font-normal text-slate-500 tabular-nums">· {{ $brandIntro['cars'] ? trans_choice('{0} لا سيارات|{1} سيارة واحدة|{2} سيارتان|[3,10] :count سيارات|[11,*] :count سيارة', $brandIntro['count'], ['count' => $brandIntro['count']]) : trans_choice('{0} لا منتجات|{1} منتج واحد|{2} منتجان|[3,10] :count منتجات|[11,*] :count منتجًا', $brandIntro['count'], ['count' => $brandIntro['count']]) }}</span></h2>
+                @if ($brandIntro['text'])<p class="mt-1 whitespace-pre-line text-sm leading-6 text-slate-600 dark:text-slate-300">{{ $brandIntro['text'] }}</p>@endif
+            </div>
+        </section>
+    @endif
+
     @include('store.promo-banners', ['promos' => $promos['category_top'], 'place' => 'category_top', 'class' => 'mb-6'])
 
     @php $subs = $q || ! $listing['subcats'] || $scroll ? collect() : collect($cats)->where('parent', (string) $cat)->values(); @endphp

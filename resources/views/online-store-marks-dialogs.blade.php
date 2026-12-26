@@ -30,6 +30,8 @@
 <x-form-dialog id="dlg-store-brand" :label="__('علامة تجارية')" :action="route('online-stores.brands.store', $store)" multipart :hint="__('الاسم نفسه في حقل «العلامة التجارية» بالأصناف، فتفتح العلامة منتجاتها في المتجر.')">
     <div><label class="label" for="br-name">{{ __('اسم العلامة') }}</label><input id="br-name" name="name" class="input" required maxlength="100" placeholder="{{ __('مثل: سامسونج') }}"></div>
     <div><label class="label" for="br-name-en">{{ __('الاسم بالإنجليزية') }}</label><input id="br-name-en" name="name_en" class="input" dir="ltr" maxlength="100" placeholder="Samsung"></div>
+    <div class="sm:col-span-2"><label class="label" for="br-desc">{{ __('نبذة عن العلامة') }}</label><textarea id="br-desc" name="description" class="input" rows="3" maxlength="600" placeholder="{{ __('تظهر مع الشعار أعلى منتجات العلامة في المتجر.') }}"></textarea></div>
+    <div class="sm:col-span-2"><label class="label" for="br-desc-en">{{ __('النبذة بالإنجليزية') }}</label><textarea id="br-desc-en" name="description_en" class="input" rows="3" dir="ltr" maxlength="600"></textarea></div>
     <div class="sm:col-span-2"><label class="label" for="br-logo">{{ __('الشعار') }}</label><input id="br-logo" type="file" name="logo" class="input" accept=".png,.jpg,.jpeg,.webp">
         <p class="mt-1 text-xs text-slate-500">{{ __('PNG شفاف أو JPG أو WebP حتى 2 ميجابايت. بلا شعار يظهر اسم العلامة.') }}</p>
         <label class="mt-2 inline-flex items-center gap-2 text-xs"><input type="hidden" name="remove_logo" value="0"><input type="checkbox" name="remove_logo" value="1"> {{ __('إزالة الشعار الحالي') }}</label></div>
