@@ -2029,5 +2029,17 @@
     "توصيل مباشر من المتجر": "Direct delivery from the store",
     "لا تصل إلى «:city»": "Does not deliver to “:city”",
     "تغيير عنوان التوصيل": "Change the delivery address",
-    "اختر من عناوين العميل أو حدّد الموقع على الخريطة": "Pick one of the customer's addresses or set the spot on the map"
+    "اختر من عناوين العميل أو حدّد الموقع على الخريطة": "Pick one of the customer's addresses or set the spot on the map",
+    "قطعة واحدة": "1 piece",
+    "قطعتان": "2 pieces",
+    ":n قطعة": ":n pieces",
+    ":n قطع": ":n pieces",
+    "وفّر أكثر بالكمية": "Save more when you buy more",
+    "أضف :n واحصل على العرض": "Add :n to get the offer",
+    "الأكثر توفيرًا": "Best value",
+    "وفّر :n": "Save :n",
+    ":price للقطعة": ":price each",
+    "السعر العادي": "Regular price",
+    "الإجمالي :total :cur بدل :was، وفّرت :saving": "Total :total :cur instead of :was, you save :saving",
+    "أضف :n واحصل على العرض: :qty بـ :total": "Add :n to get the offer: :qty for :total"
 }

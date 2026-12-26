@@ -80,6 +80,7 @@ class PromotionController extends Controller
             'tiers' => ['nullable', 'required_if:type,qty_tiers', 'array', 'max:10'],
             'tiers.*.min' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'tiers.*.percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'tiers.*.price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'min_total' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'max_discount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'scope' => ['required', Rule::in(array_keys(Promotion::SCOPES))],
@@ -103,11 +104,11 @@ class PromotionController extends Controller
             'code.required_if' => __('اكتب كود الخصم أو اضغط «توليد».'),
             'code.regex' => __('الكود حروف إنجليزية وأرقام و - و _ فقط.'),
             'code.unique' => __('هذا الكود مستخدم في عرض آخر.'),
-            'tiers.required_if' => __('أضف شريحة واحدة على الأقل: العدد ونسبة الخصم.'),
+            'tiers.required_if' => __('أضف شريحة واحدة على الأقل: العدد ونسبة الخصم أو السعر الإجمالي.'),
         ]);
         $tiers = $d['type'] === 'qty_tiers' ? Promotion::cleanTiers($d['tiers'] ?? []) : null;
         if ($tiers === []) {
-            throw ValidationException::withMessages(['tiers' => __('أضف شريحة واحدة على الأقل: العدد ونسبة الخصم.')]);
+            throw ValidationException::withMessages(['tiers' => __('أضف شريحة واحدة على الأقل: العدد ونسبة الخصم أو السعر الإجمالي.')]);
         }
         $order = in_array($d['type'], Promotion::ORDER_TYPES, true);
         if ($order && empty($d['code'])) { // خصم الفاتورة بكود فقط (TAS-3702)

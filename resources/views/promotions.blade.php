@@ -39,7 +39,8 @@
                 foreach (range(0, 3) as $i) {
                     $t = Promotion::cleanTiers($p->tiers)[$i] ?? null;
                     $values["tiers[$i][min]"] = $t ? $t['min'] + 0 : null;
-                    $values["tiers[$i][percent]"] = $t ? $t['percent'] + 0 : null;
+                    $values["tiers[$i][percent]"] = $t && $t['percent'] > 0 ? $t['percent'] + 0 : null;
+                    $values["tiers[$i][price]"] = $t['price'] ?? null;
                 }
             @endphp
             <div class="card flex flex-col">
@@ -91,10 +92,10 @@
         {{-- خصم الكمية بشرائح (TAS-3953): كلما زاد العدد في السطر زادت النسبة --}}
         <div data-t="qty_tiers" class="hidden sm:col-span-2">
             <label class="label">{{ __('شرائح الخصم') }}</label>
-            <div class="grid gap-2 sm:grid-cols-2">@foreach (range(0, 3) as $i)
-                <div class="flex items-center gap-2 text-sm"><span class="shrink-0 text-slate-500">{{ __('من') }}</span><input name="tiers[{{ $i }}][min]" type="number" step="any" min="0" class="input" dir="ltr" placeholder="{{ [3, 5, 10, 20][$i] }}"><span class="shrink-0 text-slate-500">{{ __('وحدات، خصم') }}</span><input name="tiers[{{ $i }}][percent]" type="number" step="0.01" min="0" max="100" class="input" dir="ltr" placeholder="{{ [10, 15, 20, 25][$i] }}"><span class="text-slate-500">%</span></div>
+            <div class="grid gap-2">@foreach (range(0, 3) as $i)
+                <div class="flex flex-wrap items-center gap-2 text-sm"><span class="shrink-0 text-slate-500">{{ __('من') }}</span><input name="tiers[{{ $i }}][min]" type="number" step="any" min="0" class="input w-20" dir="ltr" placeholder="{{ [2, 3, 5, 10][$i] }}"><span class="shrink-0 text-slate-500">{{ __('وحدات، خصم') }}</span><input name="tiers[{{ $i }}][percent]" type="number" step="0.01" min="0" max="100" class="input w-20" dir="ltr" placeholder="{{ [10, 15, 20, 25][$i] }}"><span class="text-slate-500">%</span><span class="shrink-0 text-slate-500">{{ __('أو بسعر إجمالي') }}</span><input name="tiers[{{ $i }}][price]" type="number" step="0.01" min="0" class="input w-28" dir="ltr" placeholder="{{ __('مثال: 159') }}"></div>
             @endforeach</div>
-            <p class="mt-1 text-xs text-slate-500">{{ __('مثال: من 3 وحدات خصم 10%، ومن 5 وحدات 15%. تُحسب الكمية في السطر نفسه بالوحدة الأساسية، وتُطبَّق أعلى شريحة بلغها العميل. اترك الصف فارغًا إن لم تحتجه.') }}</p>
+            <p class="mt-1 text-xs text-slate-500">{{ __('مثال: من 3 وحدات خصم 10%، ومن 5 وحدات 15%. أو بسعر إجمالي: حبتان بـ 159 بدل 89 للحبة، فتُحسب 3 حبات 159 + 89. تُحسب الكمية في السطر نفسه بالوحدة الأساسية، وتُطبَّق أعلى شريحة بلغها العميل. اترك الصف فارغًا إن لم تحتجه.') }}</p>
         </div>
         <div data-t="percent amount fixed_price"><label class="label">{{ __('أقل كمية (اختياري)') }}</label><input name="min_qty" type="number" step="any" min="0" class="input" dir="ltr" placeholder="{{ __('بالوحدة الأساسية') }}"></div>
         {{-- خصم الفاتورة بكود (TAS-3702): حد أدنى للفاتورة، وسقف لخصم النسبة --}}

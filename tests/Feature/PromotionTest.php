@@ -153,7 +153,7 @@ class PromotionTest extends TestCase
             'tiers' => [['min' => 5, 'percent' => 15], ['min' => 3, 'percent' => 10], ['min' => '', 'percent' => '']], 'is_active' => 1,
         ])->assertRedirect()->assertSessionHasNoErrors();
         $promo = Promotion::first();
-        $this->assertEquals([['min' => 3.0, 'percent' => 10.0], ['min' => 5.0, 'percent' => 15.0]], $promo->tiers);
+        $this->assertEquals([['min' => 3.0, 'percent' => 10.0, 'price' => null], ['min' => 5.0, 'percent' => 15.0, 'price' => null]], $promo->tiers);
         $this->assertNull($promo->min_qty);
         $this->get(route('promotions.index'))->assertSee('خصم 10% من 3 وحدات، 15% من 5 وحدات');
         $this->assertSame('qty_tiers', collect($this->get(route('pos', ['register' => $this->register->id]))->viewData('promotions'))->first()['type']);

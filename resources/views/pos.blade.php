@@ -1275,8 +1275,11 @@
             for (const p of [...promos, ...(codePromo ? [codePromo] : []), ...(tier ? [tier] : [])]) {
                 if (!(p.scope === 'all' || (p.scope === 'categories' ? inCats(prod, p.categories) : p.products.includes(l.id))) || !promoRuns(p)) continue;
                 if (p.type !== 'bxgy' && p.min_qty && baseQty + 0.0005 < p.min_qty) continue;
-                const tierPct = (p.tiers || []).reduce((m, t) => baseQty + 0.0005 >= t.min ? t.percent : m, 0);
-                let d = {percent: gross * Math.min(100, p.value) / 100, qty_tiers: gross * tierPct / 100, amount: p.value * baseQty, fixed_price: gross - p.value * baseQty,
+                const tierPct = (p.tiers || []).reduce((m, t) => t.percent > 0 && baseQty + 0.0005 >= t.min ? t.percent : m, 0);
+                // شرائح بسعر إجمالي (TAS-3959): تُجمع من الأكبر والباقي بسعر الوحدة، والأوفر من النسبة أو السعر (Promotion::tierDiscount)
+                let left = baseQty, paid = 0;
+                for (const t of (p.tiers || []).filter(t => t.price && t.price < t.min * basePrice - 0.004).reverse()) { const n = Math.floor((left + 0.0005) / t.min); paid += n * t.price; left -= n * t.min; }
+                let d = {percent: gross * Math.min(100, p.value) / 100, qty_tiers: Math.max(gross * tierPct / 100, gross - paid - Math.max(0, left) * basePrice), amount: p.value * baseQty, fixed_price: gross - p.value * baseQty,
                     bxgy: p.buy && p.get ? Math.floor((baseQty + 0.0005) / (p.buy + p.get)) * p.get * basePrice * Math.min(100, p.get_pct) / 100 : 0}[p.type] || 0;
                 d = Math.round(Math.max(0, Math.min(gross, d)) * 100) / 100;
                 if (d > (best?.d ?? 0) + 0.0001) best = {d, name: p.name, summary: p.summary};

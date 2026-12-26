@@ -24490,9 +24490,11 @@
     "خصم :tiers": ":tiers off",
     ":pct% من :qty وحدات": ":pct% from :qty units",
     "أضف شريحة واحدة على الأقل: العدد ونسبة الخصم.": "Add at least one tier: the quantity and discount percentage.",
+    "أضف شريحة واحدة على الأقل: العدد ونسبة الخصم أو السعر الإجمالي.": "Add at least one tier: the quantity and a discount percentage or a total price.",
     "أسند الأمر إلى فني قبل الخروج إلى العميل.": "Assign a technician before heading out to the customer.",
     "وصل طلب الضمان برقم :number، وسنتواصل معك لتحديد موعد الزيارة.": "Warranty request :number received; we will contact you to set a visit time.",
     "عرض الكمية يحتاج tiers: شريحة واحدة على الأقل {min, percent}.": "A quantity offer needs tiers: at least one {min, percent}.",
+    "عرض الكمية يحتاج tiers: شريحة واحدة على الأقل {min, percent} أو {min, price}.": "A quantity offer needs tiers: at least one {min, percent} or {min, price}.",
     "خصم بالكمية (شرائح)": "Quantity discount (tiers)",
     "صيانة منزلية": "Home maintenance",
     "مؤكد": "Confirmed",
@@ -24532,5 +24534,10 @@
     "الملف مرفق بهذه الرسالة: :name": "The file is attached to this email: :name",
     "تحميل الملف": "Download the file",
     "احتفظ بهذه الرسالة، ولا تشارك الرمز مع أحد.": "Keep this email and do not share the code with anyone.",
-    "الملف مرفق بهذه الرسالة": "The file is attached to this email"
+    "الملف مرفق بهذه الرسالة": "The file is attached to this email",
+    ":qty بـ :price ر.س": ":qty for SAR :price",
+    ":qty بـ :total": ":qty for :total",
+    "أو بسعر إجمالي": "or a total price of",
+    "مثال: 159": "e.g. 159",
+    "مثال: من 3 وحدات خصم 10%، ومن 5 وحدات 15%. أو بسعر إجمالي: حبتان بـ 159 بدل 89 للحبة، فتُحسب 3 حبات 159 + 89. تُحسب الكمية في السطر نفسه بالوحدة الأساسية، وتُطبَّق أعلى شريحة بلغها العميل. اترك الصف فارغًا إن لم تحتجه.": "Example: 10% off from 3 units and 15% from 5 units. Or a total price: 2 for 159 instead of 89 each, so 3 units cost 159 + 89. Quantity is counted in the same line in the base unit, and the highest tier reached applies. Leave a row empty if you don't need it."
 }

@@ -105,6 +105,31 @@ class Promotions
     }
 
     /**
+     * الكميات التي يبدأ عندها عرض كمية على الصنف (TAS-3959): أقل كمية لعرض النسبة أو المبلغ أو السعر الخاص، وشرائح الكمية،
+     * و«اشترِ X واحصل على Y» بخصم جزئي (المجاني له قسم الهدية). الأصغر أولًا وثلاث على الأكثر، لبطاقات «2 بـ 159» في المتجر.
+     *
+     * @return list<int>
+     */
+    public static function qtySteps(Collection $running, Product $product): array
+    {
+        $steps = [];
+        foreach ($running as $p) {
+            if ($p->isOrder() || $p->isFreeGift() || ! $p->appliesTo($product)) {
+                continue;
+            }
+            $steps = [...$steps, ...match ($p->type) {
+                'qty_tiers' => array_column(Promotion::cleanTiers($p->tiers), 'min'),
+                'bxgy' => [$p->buy_qty + $p->get_qty],
+                default => [(float) $p->min_qty],
+            }];
+        }
+        $steps = array_values(array_unique(array_filter(array_map(fn ($n) => (int) ceil($n - 0.0005), $steps), fn ($n) => $n > 1 && $n <= 100)));
+        sort($steps);
+
+        return array_slice($steps, 0, 3);
+    }
+
+    /**
      * عرض الهدية التلقائي لكل صنف (TAS-3955): «اشترِ X واحصل على Y مجانًا» بلا كود، الأقل في X أولًا.
      *
      * @param  iterable<Product>  $products

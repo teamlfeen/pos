@@ -107,27 +107,49 @@ class Promotion extends Model
     }
 
     /**
-     * شرائح خصم الكمية (TAS-3953) مرتبة تصاعديًا بلا تكرار: [{min, percent}]، مثل 3 وحدات 10% و5 وحدات 15%.
+     * شرائح خصم الكمية (TAS-3953) مرتبة تصاعديًا بلا تكرار: [{min, percent, price}]، مثل 3 وحدات 10% و5 وحدات 15%.
+     * والشريحة بسعر إجمالي (TAS-3959) price بدل النسبة: «حبتان بـ 159» = {min: 2, price: 159}.
      *
-     * @return list<array{min: float, percent: float}>
+     * @return list<array{min: float, percent: float, price: ?float}>
      */
     public static function cleanTiers(?array $tiers): array
     {
-        return collect($tiers ?? [])->map(fn ($t) => ['min' => round((float) ($t['min'] ?? 0), 3), 'percent' => round(min(100, (float) ($t['percent'] ?? 0)), 2)])
-            ->filter(fn ($t) => $t['min'] > 0 && $t['percent'] > 0)->sortBy('min')->unique('min')->values()->all();
+        return collect($tiers ?? [])->map(function ($t) {
+            $price = round((float) ($t['price'] ?? 0), 2);
+
+            return ['min' => round((float) ($t['min'] ?? 0), 3), 'percent' => $price > 0 ? 0.0 : round(min(100, (float) ($t['percent'] ?? 0)), 2), 'price' => $price > 0 ? $price : null];
+        })->filter(fn ($t) => $t['min'] > 0 && ($t['percent'] > 0 || $t['price']))->sortBy('min')->unique('min')->values()->all();
     }
 
-    /** نسبة الشريحة التي بلغتها الكمية (0 = لم تبلغ أي شريحة) */
+    /** نسبة شريحة النسبة التي بلغتها الكمية (0 = لم تبلغ أي شريحة) */
     public function tierPercent(float $baseQty): float
     {
         $pct = 0.0;
         foreach (self::cleanTiers($this->tiers) as $t) {
-            if ($baseQty + 0.0005 >= $t['min']) {
+            if ($t['percent'] > 0 && $baseQty + 0.0005 >= $t['min']) {
                 $pct = $t['percent'];
             }
         }
 
         return $pct;
+    }
+
+    /**
+     * خصم شرائح الكمية: نسبة الشريحة من قيمة السطر، أو الشرائح بسعر إجمالي تُجمع من الأكبر:
+     * 3 حبات مع «حبتان بـ 159» = 159 + سعر حبة. والأوفر للعميل من الطريقتين. نفس الحساب في نقطة البيع (JS).
+     */
+    public function tierDiscount(float $baseQty, float $basePrice, float $gross): float
+    {
+        $best = $gross * $this->tierPercent($baseQty) / 100;
+        $left = $baseQty;
+        $paid = 0.0;
+        foreach (array_reverse(array_filter(self::cleanTiers($this->tiers), fn ($t) => $t['price'] && $t['price'] < $t['min'] * $basePrice - 0.004)) as $t) {
+            $n = floor(($left + 0.0005) / $t['min']);
+            $paid += $n * $t['price'];
+            $left -= $n * $t['min'];
+        }
+
+        return max($best, $gross - $paid - max(0, $left) * $basePrice);
     }
 
     public function isOrder(): bool
@@ -174,7 +196,7 @@ class Promotion extends Model
         }
         $d = match ($this->type) {
             'percent' => $gross * min(100, $this->value) / 100,
-            'qty_tiers' => $gross * $this->tierPercent($baseQty) / 100,
+            'qty_tiers' => $this->tierDiscount($baseQty, $basePrice, $gross),
             'amount' => $this->value * $baseQty,
             'fixed_price' => $gross - $this->value * $baseQty,
             'bxgy' => ($this->buy_qty && $this->get_qty)
@@ -197,7 +219,10 @@ class Promotion extends Model
             'fixed_price' => __('السعر :value ر.س للوحدة', ['value' => $n($this->value)]),
             'order_percent' => __('خصم :value% على الفاتورة', ['value' => $n($this->value)]).($this->max_discount ? ' '.__('(حتى :max ر.س)', ['max' => $n($this->max_discount)]) : ''),
             'order_amount' => __('خصم :value ر.س على الفاتورة', ['value' => $n($this->value)]),
-            'qty_tiers' => __('خصم :tiers', ['tiers' => collect(self::cleanTiers($this->tiers))->map(fn ($t) => __(':pct% من :qty وحدات', ['pct' => $n($t['percent']), 'qty' => $n($t['min'])]))->join('، ')]),
+            'qty_tiers' => collect([
+                ($pct = collect(self::cleanTiers($this->tiers))->where('price', null)->map(fn ($t) => __(':pct% من :qty وحدات', ['pct' => $n($t['percent']), 'qty' => $n($t['min'])]))->join('، ')) ? __('خصم :tiers', ['tiers' => $pct]) : null,
+                collect(self::cleanTiers($this->tiers))->whereNotNull('price')->map(fn ($t) => __(':qty بـ :price ر.س', ['qty' => $n($t['min']), 'price' => $n($t['price'])]))->join('، '),
+            ])->filter()->join('، '),
             'bxgy' => $this->get_percent >= 100 ? __('اشترِ :buy واحصل على :get مجانًا', ['buy' => $this->buy_qty, 'get' => $this->get_qty]) : __('اشترِ :buy واحصل على :get بخصم :pct%', ['buy' => $this->buy_qty, 'get' => $this->get_qty, 'pct' => $n($this->get_percent)]),
             default => '',
         }.($this->min_qty && $this->type !== 'bxgy' && ! $this->isOrder() ? ' '.__('(من :qty وحدة)', ['qty' => $n($this->min_qty)]) : '')

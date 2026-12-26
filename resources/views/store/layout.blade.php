@@ -742,7 +742,12 @@
         addEventListener('storage', e => { if (e.key === KEY) badge(); });
         // أول صفحة بعد الدخول: ما في الجهاز يُحفظ في الحساب
         if (SYNC && count() && !sessionStorage.getItem(KEY + '.synced')) { sessionStorage.setItem(KEY + '.synced', '1'); sync(); }
-        return {read, write, add, set, count, badge, lines, items, gift, pid, ofProduct, clear: () => { localStorage.removeItem(KEY); localStorage.removeItem(XKEY); localStorage.removeItem(GKEY); badge(); }, toast};
+        // عرض الكمية التالي لسطر السلة (TAS-3959): «أضف 1 واحصل على العرض: 2 بـ 159»، والعرض نفسه لا ينكسر بين سطرين
+        const dealText = d => {
+            const t = __('أضف :n واحصل على العرض: :qty بـ :total').replace(':n', d.add), i = t.indexOf(':qty'), e = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+            return e(t.slice(0, i)) + `<bdi class="whitespace-nowrap">${e(t.slice(i).replace(':qty', d.qty).replace(':total', (+d.total).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ' + window.CUR))}</bdi>`;
+        };
+        return {read, write, add, set, count, badge, lines, items, gift, pid, ofProduct, dealText, clear: () => { localStorage.removeItem(KEY); localStorage.removeItem(XKEY); localStorage.removeItem(GKEY); badge(); }, toast};
     })();
 
     // الخيارات على البطاقة (TAS-2841): اختيار لون أو مقاس يغيّر الصورة والسعر، ومع خيار واحد يصير الزر «أضف للسلة» لذلك المتغير

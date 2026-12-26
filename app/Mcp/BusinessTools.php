@@ -68,10 +68,10 @@ trait BusinessTools
             // العروض والكوبونات
             'list_promotions' => ['promotions.read', true, 'العروض الترويجية وأكواد الخصم: النوع والقيمة والنطاق والفروع والأيام والساعات والمدة، والحالة (active|scheduled|expired|exhausted|paused)، والكود وعدد الاستخدامات.',
                 ['state' => ['type' => 'string', 'enum' => ['active', 'scheduled', 'expired', 'exhausted', 'paused']], 'coupons' => ['type' => 'boolean', 'description' => 'true = أكواد الخصم فقط']], []],
-            'save_promotion' => ['promotions.write', false, 'ينشئ عرضًا أو كود خصم أو يعدّله (promotion للتعديل، والمرسل فقط يتغير). type: '.implode('|', array_keys(Promotion::TYPES)).' (percent نسبة، amount مبلغ من السطر، fixed_price سعر ثابت، bxgy اشترِ buy_qty واحصل على get_qty بخصم get_percent، qty_tiers خصم بالكمية بشرائح tiers [{min, percent}]). scope: '.implode('|', array_keys(Promotion::SCOPES)).' مع products أو categories. code يجعله كود خصم (حروف إنجليزية كبيرة وأرقام و_-)، وnull يجعله تلقائيًا. branches وweekdays (0 = الأحد) فارغة = الكل. starts_at وends_at بصيغة YYYY-MM-DD HH:MM. is_active=false يوقفه. dry_run متاح.',
+            'save_promotion' => ['promotions.write', false, 'ينشئ عرضًا أو كود خصم أو يعدّله (promotion للتعديل، والمرسل فقط يتغير). type: '.implode('|', array_keys(Promotion::TYPES)).' (percent نسبة، amount مبلغ من السطر، fixed_price سعر ثابت، bxgy اشترِ buy_qty واحصل على get_qty بخصم get_percent، qty_tiers خصم بالكمية بشرائح tiers [{min, percent}] أو بسعر إجمالي [{min, price}]). scope: '.implode('|', array_keys(Promotion::SCOPES)).' مع products أو categories. code يجعله كود خصم (حروف إنجليزية كبيرة وأرقام و_-)، وnull يجعله تلقائيًا. branches وweekdays (0 = الأحد) فارغة = الكل. starts_at وends_at بصيغة YYYY-MM-DD HH:MM. is_active=false يوقفه. dry_run متاح.',
                 ['promotion' => $id('معرّف العرض للتعديل'), 'name' => ['type' => 'string'], 'type' => ['type' => 'string', 'enum' => array_keys(Promotion::TYPES)], 'value' => ['type' => 'number', 'minimum' => 0],
                     'buy_qty' => ['type' => 'integer'], 'get_qty' => ['type' => 'integer'], 'get_percent' => ['type' => 'number'], 'min_qty' => ['type' => 'number'],
-                    'tiers' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['min' => ['type' => 'number'], 'percent' => ['type' => 'number']]]],
+                    'tiers' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['min' => ['type' => 'number'], 'percent' => ['type' => 'number'], 'price' => ['type' => 'number', 'description' => 'سعر إجمالي للشريحة بدل النسبة: {min: 2, price: 159} = حبتان بـ 159']]]],
                     'scope' => ['type' => 'string', 'enum' => array_keys(Promotion::SCOPES)], 'products' => ['type' => 'array', 'items' => ['type' => 'string']], 'categories' => ['type' => 'array', 'items' => ['type' => 'string']],
                     'branches' => ['type' => 'array', 'items' => ['type' => 'string']], 'weekdays' => ['type' => 'array', 'items' => ['type' => 'integer']], 'time_from' => ['type' => ['string', 'null']], 'time_to' => ['type' => ['string', 'null']],
                     'code' => ['type' => ['string', 'null']], 'max_uses' => ['type' => ['integer', 'null']], 'starts_at' => ['type' => ['string', 'null']], 'ends_at' => ['type' => ['string', 'null']], 'is_active' => ['type' => 'boolean'],
@@ -375,7 +375,7 @@ trait BusinessTools
         $merged = array_merge($promo ? $promo->only(['type', 'value', 'scope', 'product_ids', 'category_ids', 'buy_qty', 'get_qty', 'tiers', 'time_from', 'time_to', 'starts_at', 'ends_at']) : ['scope' => 'all'], $after);
         $type = $merged['type'] ?? null;
         if ($type === 'qty_tiers') {
-            empty($merged['tiers']) && throw new RuntimeException(__('عرض الكمية يحتاج tiers: شريحة واحدة على الأقل {min, percent}.'));
+            empty($merged['tiers']) && throw new RuntimeException(__('عرض الكمية يحتاج tiers: شريحة واحدة على الأقل {min, percent} أو {min, price}.'));
             $after['value'] ??= 0;
             $merged['value'] = 0;
         }
