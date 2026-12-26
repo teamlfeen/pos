@@ -269,7 +269,7 @@ class DigitalGoodsTest extends TestCase
         // TAS-3561: البريد من بريد المتجر المربوط، والرمز لا يُحفظ في نصه (BUG-5113: يُقرأ وقت الإرسال، بلا رابط)
         $m = MailMessage::where('kind', 'digital')->sole();
         $this->assertSame(['noura@example.com'], $m->recipients);
-        $this->assertSame([['type' => 'digital', 'id' => $d->id, 'name' => $p->label()]], $m->attachments);
+        $this->assertEquals([['type' => 'digital', 'id' => $d->id, 'name' => $p->label()]], $m->attachments); // MySQL JSON يعيد ترتيب المفاتيح
         $this->assertStringNotContainsString('http', $m->body);
         $this->assertStringNotContainsString((string) $d->secret(), $m->body);
         $this->assertNotNull($d->fresh()->emailed_at);
