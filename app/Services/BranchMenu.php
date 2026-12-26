@@ -244,7 +244,10 @@ class BranchMenu
     {
         return Branch::query()->with('activity:id,mode')->where(['establishment_id' => $branch->establishment_id, 'is_active' => true])->orderBy('name')->get()
             ->filter(fn ($b) => $b->activity?->mode === 'restaurant')
-            ->map(fn ($b) => ['id' => $b->id, 'name' => __($b->name), 'url' => $b->menuUrl(), 'current' => $b->id === $branch->id])->values()->all();
+            // نافذة اختيار الفرع (TAS-3958): العنوان، والحالة الآن، والاتجاهات، والموقع لترتيبها بالأقرب إلى العميل (السحابي بلا موقع ظاهر)
+            ->map(fn ($b) => ['id' => $b->id, 'name' => __($b->name), 'url' => $b->menuUrl(), 'current' => $b->id === $branch->id,
+                'address' => Branch::addressLine($b->sellerAddress()) ?: null, 'map' => $b->directionsUrl(), 'open' => self::for($b)['hours']['on'] ? self::openNow($b) : null,
+                'lat' => $b->isCloud() || $b->lat === null ? null : (float) $b->lat, 'lng' => $b->isCloud() || $b->lng === null ? null : (float) $b->lng])->values()->all();
     }
 
     /** أقسام المنشأة ومنتجات كل قسم لمحرر المنيو، بسعر الفرع (أو السعر العام في الافتراضي) */

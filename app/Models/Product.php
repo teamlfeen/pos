@@ -686,6 +686,54 @@ class Product extends Model
             ->map(fn ($n, $k) => ['code' => $k, 'name' => __($n[0]), 'value' => (float) $this->nutrition[$k], 'unit' => self::nutrientUnit($n[1])])->values()->all();
     }
 
+    /** علامة الملح في قوائم المطاعم (هيئة الغذاء والدواء، من 1 يوليو 2025): ما فيه أكثر من 5 غ ملح، أي 2000 ملغ صوديوم في الحصة (TAS-3958) */
+    public const HIGH_SODIUM_MG = 2000;
+
+    /** حرق السعرات (TAS-3958): سعرات الدقيقة لشخص بالغ وزنه 70 كغ، مشيًا بسرعة 5 كم/س (3.5 MET) وجريًا بسرعة 8 كم/س (8.3 MET) */
+    public const BURN_KCAL_MIN = ['walk' => 4.3, 'run' => 10.2];
+
+    /** الكافيين في الحصة بالملغ، أو null إن لم يُكتب */
+    public function caffeineMg(): ?int
+    {
+        $v = ((array) $this->nutrition)['caffeine'] ?? null;
+
+        return is_numeric($v) && $v > 0 ? (int) round((float) $v) : null;
+    }
+
+    /** الصوديوم في الحصة فوق الحد، أو الملح فوق 5 غ (الملح = الصوديوم × 2.5) */
+    public function highSalt(): bool
+    {
+        $n = (array) $this->nutrition;
+
+        return (float) ($n['sodium'] ?? 0) > self::HIGH_SODIUM_MG || (float) ($n['salt'] ?? 0) * 400 > self::HIGH_SODIUM_MG;
+    }
+
+    /** دقائق حرق السعرات مشيًا وجريًا، أو null بلا سعرات */
+    public static function burnMinutes(?int $kcal): ?array
+    {
+        return $kcal > 0 ? array_map(fn ($rate) => max(1, (int) round($kcal / $rate)), self::BURN_KCAL_MIN) : null;
+    }
+
+    /** سطر حرق السعرات بلغة القائمة: «لحرقها: مشي ساعة و7 دقائق، أو جري 26 دقيقة» */
+    public static function burnText(?int $kcal): ?string
+    {
+        $m = self::burnMinutes($kcal);
+
+        return $m ? __('لحرقها: مشي :walk، أو جري :run', ['walk' => self::minutesText($m['walk']), 'run' => self::minutesText($m['run'])]) : null;
+    }
+
+    /** مدة بوحدتها المناسبة منصوبةً بعد «مشي» و«جري»: 45 دقيقة، ساعة و5 دقائق، ساعتين (بالإنجليزية 1 hr 5 min) */
+    public static function minutesText(int $min): string
+    {
+        [$h, $m] = [intdiv($min, 60), $min % 60];
+        if (app()->getLocale() === 'en') {
+            return trim(($h ? $h.' hr ' : '').($m ? $m.' min' : ''));
+        }
+        $count = fn (int $n, array $f) => match (true) { $n === 1 => $f[0], $n === 2 => $f[1], $n % 100 >= 3 && $n % 100 <= 10 => $n.' '.$f[2], default => $n.' '.$f[3] };
+
+        return collect([$h ? $count($h, ['ساعة', 'ساعتين', 'ساعات', 'ساعة']) : null, $m ? $count($m, [$h ? 'دقيقة' : 'دقيقة واحدة', 'دقيقتين', 'دقائق', 'دقيقة']) : null])->filter()->join(' و');
+    }
+
     /**
      * قواعد كمية الطلب في المنيو: الخطوة والحدان. الصنف الموزون يُطلب بالكيلو بخطوة 0.25 افتراضيًا،
      * وغيره بالحبة بخطوة 1 وحد أدنى 1.

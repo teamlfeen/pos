@@ -33,6 +33,14 @@
     // زر الإضافة (TAS-3166): بجانب السعر، أو على زاوية الصورة، أو زر عريض أسفل البطاقة، أو بلا زر. ويظهر في المعاينة ليرى التاجر موضعه
     $addPos = $d['art']['add_pos']; $showAdd = fn ($p) => $addPos !== 'none' && ! $p['out'] && ($ordering || ($preview ?? false));
     // «غير متاح حاليًا» (TAS-3409) بدل «نفد اليوم»، وبطاقته تفتح النافذة لزر «نبّهني عند الإتاحة»
+    // ملصقات هيئة الغذاء بجانب الصنف (TAS-3958): السعرات (حسب التصميم)، والكافيين، وعلامة الملح المرتفع
+    $saltIco = '<svg class="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 9.5 9.4 5a1 1 0 0 1 1-.8h3.2a1 1 0 0 1 1 .8l.9 4.5"/><path d="M7 10.5c0-.6.4-1 1-1h8c.6 0 1 .4 1 1V19a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-8.5Z"/><path d="M11 6.6h.01M13 6.6h.01M12 2.8v.01" stroke-linecap="round" stroke-width="2.2"/></svg>';
+    $hasFacts = fn ($p) => ($show['cal'] && $p['cal']) || ! empty($p['caf']) || ! empty($p['salt']);
+    $facts = fn ($p) => new \Illuminate\Support\HtmlString(collect([
+        $show['cal'] && $p['cal'] ? '<span class="text-xs text-slate-500">'.e(__($p['cal'] % 100 >= 3 && $p['cal'] % 100 <= 10 ? ':n سعرات' : ':n سعرة', ['n' => $p['cal']])).'</span>' : null,
+        ! empty($p['caf']) ? '<span class="text-xs text-slate-500" data-caf>'.e(__(':n ملغ كافيين', ['n' => $p['caf']])).'</span>' : null,
+        ! empty($p['salt']) ? '<span class="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-slate-400 px-1.5 text-[11px] font-bold leading-4 text-slate-700 dark:border-slate-500 dark:text-slate-200" data-salt title="'.e(__('يحتوي على أكثر من 5 غ ملح')).'">'.$saltIco.e(__('ملح مرتفع')).'</span>' : null,
+    ])->filter()->join(' ')); $nutriNote = ! ($retail ?? false) && collect($menu)->flatMap(fn ($c) => $c['items'])->contains(fn ($p) => $p['cal'] || ! empty($p['caf']) || ! empty($p['salt']));
     $outLabel = fn ($p) => ! empty($p['na']) ? __('غير متاح حاليًا') : __('نفد اليوم'); $locked = fn ($p) => $p['out'] && empty($p['na']) && $ordering;
     $plus = fn ($p, $cls = '') => $showAdd($p) ? new \Illuminate\Support\HtmlString('<span class="grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand shadow '.$cls.'" data-add="'.$p['id'].'" aria-hidden="true">+</span>') : '';
     $wideAdd = fn ($p) => $showAdd($p) ? new \Illuminate\Support\HtmlString('<span class="mt-2 flex w-full items-center justify-center gap-1 rounded-full bg-brand-600 py-2 text-sm font-bold text-on-brand" data-add="'.$p['id'].'" aria-hidden="true">+ '.e(__('أضف')).'</span>') : '';
@@ -440,10 +448,10 @@
                                     @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="mt-1 {{ $style === 'large' ? 'line-clamp-3' : 'line-clamp-2' }} text-xs text-slate-500 sm:text-sm">{{ $p['desc'] }}</p>@endif
                                     @php $rowAdd = $showAdd($p) && ($addPos === 'row' || ($addPos === 'corner' && ! $cornerAdd)); @endphp
-                                    @if ($priceAt === 'row' || ($show['cal'] && $p['cal']) || $p['out'] || $rowAdd)
-                                    <div class="mt-auto flex items-center gap-2 pt-2 text-sm">
+                                    @if ($priceAt === 'row' || $hasFacts($p) || $p['out'] || $rowAdd)
+                                    <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 text-sm">
                                         @if ($priceAt === 'row'){{ $priceEl($p, $style === 'large' && $art['price_size'] === 'md' ? 'text-base' : '') }}@endif
-                                        @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
+                                        {{ $facts($p) }}
                                         @if ($p['out'])<span class="badge">{{ $outLabel($p) }}</span>@endif
                                         @if ($rowAdd){{ $plus($p, 'ms-auto') }}@endif
                                     </div>
@@ -465,9 +473,9 @@
                                     @if ($art['name2'] && ! empty($p['name2']))<div class="md-name2 text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</div>@endif
                                     @if ($bs)<div class="flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="line-clamp-4 text-sm leading-relaxed text-slate-500">{{ $p['desc'] }}</p>@endif
-                                    <div class="mt-1 flex items-center gap-2">
+                                    <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <b class="md-accent text-lg tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
-                                        @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
+                                        {{ $facts($p) }}
                                         @if ($p['out'])<span class="badge">{{ $outLabel($p) }}</span>@endif
                                         @if ($addPos === 'row' || ($addPos === 'corner' && ! $cornerAdd)){{ $plus($p, 'ms-auto') }}@endif
                                     </div>
@@ -484,7 +492,7 @@
                                 </span>
                                 @if ($art['name2'] && ! empty($p['name2']))<span class="md-name2 block text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</span>@endif
                                 @if ($show['desc'] && $p['desc'])<span class="mt-0.5 block text-sm italic text-slate-500">{{ $p['desc'] }}</span>@endif
-                                @if (($show['cal'] && $p['cal']) || $p['out'])<span class="mt-0.5 block text-xs text-slate-500">@if ($show['cal'] && $p['cal']){{ __(':n سعرة', ['n' => $p['cal']]) }}@endif @if ($p['out'])· {{ $outLabel($p) }}@endif</span>@endif
+                                @if ($hasFacts($p) || $p['out'])<span class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">{{ $facts($p) }} @if ($p['out'])<span>· {{ $outLabel($p) }}</span>@endif</span>@endif
                             </button>
                         @else
                             {{-- صف بصورة صغيرة، والقائمة المدمجة (TAS-3166) أقرب وأصغر --}}
@@ -498,11 +506,11 @@
                                     @if ($bs && ! $tight)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="{{ $tight ? 'line-clamp-1 text-xs' : 'mt-0.5 line-clamp-2 text-sm' }} text-slate-500">{{ $p['desc'] }}</p>@endif
                                     @if (! $tight)
-                                    <div class="mt-1.5 flex items-center gap-2 text-sm">
+                                    <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                                         @if ($art['price_pos'] !== 'name'){{ $plainPrice($p) }}@endif
                                         @if (! empty($p['size']))<span class="text-xs text-slate-500">{{ $p['size'] }}</span>@endif
                                         @if (! empty($p['video']))<span class="text-xs text-slate-500" aria-label="{{ __('فيديو') }}">▶</span>@endif
-                                        @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
+                                        {{ $facts($p) }}
                                         @if ($p['out'])<span class="badge">{{ $outLabel($p) }}</span>@elseif (! empty($p['opts']))<span class="text-xs text-slate-500">{{ __(':n خيارات', ['n' => count($p['opts'])]) }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
                                     </div>
                                     @endif
@@ -522,6 +530,20 @@
         @endforeach
         @if ($contactPos === 'footer' && $links)
             @include('restaurant.partials.contact-links', ['class' => 'mb-4 mt-2', 'brand' => $brandIcons])
+        @endif
+        @if ($nutriNote)
+            {{-- المعلومات الغذائية (TAS-3958): عبارات هيئة الغذاء والدواء وشرح الملصقات الظاهرة في القائمة --}}
+            @php $all = collect($menu)->flatMap(fn ($c) => $c['items']); @endphp
+            <section class="md-card mb-4 bg-white p-4 text-xs leading-relaxed text-slate-600 dark:bg-slate-900 dark:text-slate-300" data-nutri-note>
+                <h2 class="mb-2 text-sm font-bold text-slate-900 dark:text-white">{{ __('معلومات غذائية') }}</h2>
+                <ul class="space-y-1.5">
+                    <li>{{ __('يحتاج البالغون في المتوسط إلى 2000 سعرة حرارية في اليوم، ويحتاج الأطفال من 4 إلى 13 عامًا إلى 1200–1500 سعرة، وتختلف الاحتياجات من شخص لآخر.') }}</li>
+                    @if ($all->contains(fn ($p) => ! empty($p['caf'])))<li>{{ __('الكافيين مكتوب بالملغ لكل كوب، ولا يُنصح البالغون بتجاوز 400 ملغ في اليوم.') }}</li>@endif
+                    @if ($all->contains(fn ($p) => ! empty($p['salt'])))<li class="flex items-start gap-1.5"><span class="mt-0.5 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-slate-400 px-1.5 font-bold dark:border-slate-500">{!! $saltIco !!}{{ __('ملح مرتفع') }}</span><span>{{ __('تعني أن الصنف يحتوي على أكثر من 5 غ ملح (2000 ملغ صوديوم)، وهو الحد اليومي الموصى به.') }}</span></li>@endif
+                    @if ($show['cal'] && $all->contains(fn ($p) => $p['cal']))<li>{{ __('مدة حرق السعرات في نافذة الصنف تقديرية لشخص بالغ وزنه 70 كغ، مشيًا بسرعة 5 كم/س أو جريًا بسرعة 8 كم/س.') }}</li>@endif
+                    <li>{{ __('قد تحتوي الأصناف على مسببات الحساسية أو آثار منها، فاسأل فريقنا قبل الطلب.') }}</li>
+                </ul>
+            </section>
         @endif
         @if ($d['show']['price_note'])<p class="text-center text-xs text-slate-500" data-price-note>{{ \App\Support\MenuDesign::priceNote($d, $est, $en) }}</p>@endif
         @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">@if ($switch){{ $branch->name }} — @endif{{ $contact['address'] }}</p>@endif
@@ -1005,10 +1027,12 @@
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'), 'place' => __('اكتب مكانك ليصل إليك النادل (اسمك، أو «قرب النافذة»)'),
                 'opt_title' => __('اختر الخيار'), 'reset' => __('إعادة تعيين'), 'done' => __('مكتمل'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'picked_of' => __('اخترت :n من :max'), 'picked_n' => __('اخترت :n'), 'pick_n' => __('«:g»: اختر :min (اخترت :n).'), 'inc' => __('زيادة'), 'dec' => __('إنقاص'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
-                'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'na' => __('غير متاح حاليًا'), 'na_back' => __('غير متاح حاليًا · يعود :d'), 'na_phone' => __('اكتب رقم جوالك لنرسل لك التنبيه.'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
+                'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'cal3' => __(':n سعرات'), 'out' => __('نفد اليوم'), 'na' => __('غير متاح حاليًا'), 'na_back' => __('غير متاح حاليًا · يعود :d'), 'na_phone' => __('اكتب رقم جوالك لنرسل لك التنبيه.'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
+            const SALT = @js($saltIco);
             const LOGO = @js($logo), BRAND = @js($brand), TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens), ADD_DIRECT = @js($d['add_button'] === 'add' && $ordering);
             const F = @js(['alerts' => __('الحساسية'), 'facts' => __('الحقائق الغذائية'), 'contains' => __('يحتوي على مسببات الحساسية التالية'), 'per' => $retail ? __('لكل 100 غ أو مل') : __('لكل حصة'),
+                'caf' => __(':n ملغ كافيين'), 'salt' => __('ملح مرتفع'), 'salt_tip' => __('يحتوي على أكثر من 5 غ ملح'),
                 'energy' => __('الطاقة'), 'kcal' => __('سعرة'), 'copied' => __('نُسخ رابط الصنف'), 'one' => __('اختيار واحد'), 'upto' => __('حتى :n اختيارات'), 'exact' => __('اختر :n'),
                 'range' => __('من :min إلى :max'), 'many' => __('اختيار متعدد'), 'need' => __('مطلوب'), 'opt' => __('اختياري')]);
             const G = @js(['allergens' => __('مسببات الحساسية'), 'nutrition' => __('القيمة الغذائية لكل 100 غ أو مل'), 'specs' => __('المواصفات'), 'kg' => __('كغ'), 'per_kg' => __('السعر للكيلو'),
@@ -1527,10 +1551,14 @@
             function paintFacts() {
                 const cal = cur.cal && SHOW.cal, nut = [...(cal && !(cur.nutrition || []).some(n => n.code === 'energy') ? [{name: F.energy, value: cur.cal, unit: F.kcal}] : []), ...(cur.nutrition || [])];
                 const btn = (k, label) => `<button type="button" data-fact="${k}" aria-expanded="false" aria-controls="mFact_${k}" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg font-semibold underline-offset-4 hover:underline aria-expanded:underline">${ICO_I}${esc(label)}</button>`;
-                const line = [cal ? `<span class="inline-flex min-h-9 items-center gap-1.5 font-semibold"><svg class="size-[1.15rem] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-3.9 0-7-2.8-7-6.6 0-2.7 1.6-4.6 3.2-6.2.3 1.6 1.1 2.7 2.3 3.2C10.3 7.6 12 4.6 14.6 3c-.3 2.7.7 4.4 2.1 6 1.3 1.4 2.3 3 2.3 5.4C19 18.2 15.9 21 12 21Z"/></svg><span class="tabular-nums">${esc(T.cal.replace(':n', cur.cal))}</span></span>` : '',
+                const line = [cal ? `<span class="inline-flex min-h-9 items-center gap-1.5 font-semibold"><svg class="size-[1.15rem] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-3.9 0-7-2.8-7-6.6 0-2.7 1.6-4.6 3.2-6.2.3 1.6 1.1 2.7 2.3 3.2C10.3 7.6 12 4.6 14.6 3c-.3 2.7.7 4.4 2.1 6 1.3 1.4 2.3 3 2.3 5.4C19 18.2 15.9 21 12 21Z"/></svg><span class="tabular-nums">${esc((cur.cal % 100 >= 3 && cur.cal % 100 <= 10 ? T.cal3 : T.cal).replace(':n', cur.cal))}</span></span>` : '',
+                    // ملصقات هيئة الغذاء (TAS-3958): الكافيين، وعلامة الملح المرتفع، وسطر حرق السعرات تحتها
+                    cur.caf ? `<span class="inline-flex min-h-9 items-center gap-1.5 font-semibold" data-caf><svg class="size-[1.15rem] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9Z"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5c-.6.8-.6 1.7 0 2.5M11.5 3.5c-.6.8-.6 1.7 0 2.5"/></svg><span class="tabular-nums">${esc(F.caf.replace(':n', cur.caf))}</span></span>` : '',
+                    cur.salt ? `<span class="inline-flex min-h-7 items-center gap-1 rounded-full border border-slate-400 px-2 text-xs font-bold dark:border-slate-500" title="${esc(F.salt_tip)}" data-salt>${SALT}${esc(F.salt)}</span>` : '',
                     cur.allergens ? btn('alg', F.alerts) : '', cur.nutrition ? btn('nut', F.facts) : ''].filter(Boolean);
                 const box = 'mt-2 rounded-2xl bg-slate-100 p-4 text-sm dark:bg-slate-800';
                 $('mFacts').innerHTML = line.length ? `<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700 dark:text-slate-200">${line.join('')}</div>`
+                    + (cal && cur.burn ? `<p class="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400" data-burn><svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="1.6"/><path d="m8 21 3-6 2.5 2V21M6.5 11.5 9 8l4 1 2.5 3.5H18M11 9l-1.5 6"/></svg>${esc(cur.burn)}</p>` : '')
                     + (cur.allergens ? `<div id="mFact_alg" class="${box}" hidden><p class="mb-2 font-bold">${esc(F.contains)}</p><div class="flex flex-wrap gap-1.5">${cur.allergens.map(a => `<span class="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-semibold dark:bg-slate-900"><span aria-hidden="true">${ALG[a]?.[1] || ''}</span>${esc(ALG[a]?.[0] || a)}</span>`).join('')}</div></div>` : '')
                     + (cur.nutrition ? `<div id="mFact_nut" class="${box}" hidden><p class="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 font-bold"><span>${esc(F.facts)}</span><span class="text-xs font-normal text-slate-500 dark:text-slate-400">${esc(F.per)}</span></p>
                         <dl class="grid gap-x-6 min-[340px]:grid-cols-2">${nut.map(n => `<div class="flex items-baseline justify-between gap-2 border-b border-slate-200 py-1.5 dark:border-slate-700"><dt class="text-slate-600 dark:text-slate-300">${esc(n.name)} <span class="text-xs text-slate-500 dark:text-slate-400">(${esc(n.unit)})</span></dt><dd class="font-bold tabular-nums" dir="ltr">${esc(+(+n.value).toFixed(2))}</dd></div>`).join('')}</dl></div>` : '') : '';

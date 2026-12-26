@@ -54,14 +54,12 @@
                 <div @class(['min-w-0 flex-1', 'min-w-[4.5rem] max-[399px]:min-w-[2.5rem]' => $wayTop])>
                     <h1 class="md-h line-clamp-2 break-words text-lg font-bold leading-6" title="{{ $brand }}">{{ $brand }}</h1>{{-- الاسم الطويل يلتف إلى سطرين ولا يُقتطع --}}
                     @if ($tagHere)<p class="truncate text-xs leading-5 opacity-80" data-menu-tagline="header">{{ $coverLine }}</p>@endif
-                    @if ($switch && ! $app)
-                        {{-- تبديل الفرع (TAS-2947): لكل فرع منيوه ورابطه --}}
-                        <label class="sr-only" for="mBranch">{{ __('الفرع') }}</label>
-                        <select id="mBranch" class="-ms-1 max-w-full truncate rounded-md border-0 bg-transparent py-0 ps-1 pe-6 text-xs opacity-70 focus:ring-1" onchange="location.href = this.value" data-branch-switch>
-                            @foreach ($switch as $b)<option value="{{ $b['url'] }}" @selected($b['current'])>{{ $b['name'] }}</option>@endforeach
-                        </select>
-                    @elseif ($switch)
-                        <div class="truncate text-xs opacity-70">{{ __($branch->name) }}</div>
+                    @if ($switch)
+                        {{-- تبديل الفرع (TAS-2947): لكل فرع منيوه ورابطه، ويفتح نافذة الفروع بعناوينها وحالتها والأقرب (TAS-3958) --}}
+                        <button type="button" onclick="document.getElementById('mBranches').showModal()" class="-ms-0.5 flex max-w-full items-center gap-0.5 rounded-md text-xs opacity-70 hover:opacity-100" aria-haspopup="dialog" data-branch-switch>
+                            <span class="truncate">{{ __($branch->name) }}</span>
+                            <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                        </button>
                     @elseif ($table)
                         <div class="truncate text-xs opacity-70">{{ $tableName }}@if ($place = $table->place()) · {{ $place }}@endif</div>
                     @endif
@@ -136,8 +134,21 @@
     @if ($tagHere && ! $nameShown)
         <p class="mx-auto {{ $wrap }} -mt-1 truncate px-4 pb-2 text-xs font-semibold opacity-80" data-menu-tagline="header">{{ $coverLine }}</p>
     @endif
+    @if ($switch && ! $nameShown)
+        {{-- نمط التطبيق بلا سطر الاسم: الفرع في سطر صغير تحت الرأس يفتح نافذة الفروع (TAS-3958) --}}
+        <div class="mx-auto {{ $wrap }} -mt-1 px-4 pb-2">
+            <button type="button" onclick="document.getElementById('mBranches').showModal()" class="flex max-w-full items-center gap-1 text-xs font-semibold opacity-80 hover:opacity-100" aria-haspopup="dialog" data-branch-switch>
+                <svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>
+                <span class="truncate">{{ __($branch->name) }}</span>
+                <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+        </div>
+    @endif
     @if ($part === 'all')@include('restaurant.partials.menu-header-sub')@endif
 </header>
+@if ($switch)
+    @include('restaurant.partials.menu-branches')
+@endif
 @if ($hdrStyle === 'transparent')
     {{-- الشريط الشفاف يعلو الغلاف، ويصير ثابتًا بلون الصفحة بعد تجاوزه. الغلاف يأتي بعد الشريط، فيُنتظر تحميل الصفحة (TAS-3410) --}}
     <script>

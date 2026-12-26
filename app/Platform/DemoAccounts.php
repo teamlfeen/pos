@@ -23,6 +23,7 @@ use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Plan;
 use App\Models\Product;
+use App\Models\ProductRelation;
 use App\Models\Promotion;
 use App\Models\Quotation;
 use App\Models\RentalItem;
@@ -31,6 +32,7 @@ use App\Models\User;
 use App\Models\VehicleLead;
 use App\Services\GymMemberships;
 use App\Services\HomeServices;
+use App\Services\MenuOrdering;
 use App\Services\Medical;
 use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
@@ -43,6 +45,7 @@ use App\Support\ActivityCatalog;
 use App\Support\Addons;
 use App\Support\DocumentNumber;
 use App\Support\Gifting;
+use App\Support\MenuDesign;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
 use App\Support\Vehicles;
@@ -101,6 +104,8 @@ class DemoAccounts
         if ($owner && ($withStore ? OnlineStore::where('establishment_id', $owner->establishment_id)->exists() : Invoice::where('establishment_id', $owner->establishment_id)->exists())) {
             // المعرض المكتمل يُستكمل بأسطوله وطلباته (TAS-3174) دون مساس بما أنشأه الزائر
             $added = $p['kind'] === 'car_dealer' && $this->showroom($owner);
+            // منيو المطعم والمقهى (TAS-3958) يُستكمل في الحساب القائم أيضًا
+            $added = $this->restaurantMenu($owner->establishment, $key) || $added;
 
             return ['status' => $added ? 'completed' : 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($owner->establishment_id)];
         }
@@ -157,6 +162,7 @@ class DemoAccounts
         if ($p['kind'] === 'home_maintenance') {
             $this->homeServices($est);
         }
+        $this->restaurantMenu($est, $key);
         // حساب تجربة (TAS-3182): الدفع بوضع التجربة، ولا رسائل حقيقية، والرموز 111111
         DemoStores::make($est->refresh(), null, $withStore);
 
@@ -229,6 +235,54 @@ class DemoAccounts
         ]);
         Promotion::firstOrCreate(['establishment_id' => $est->id, 'name' => 'خصم العدد على المكيفات'], ['type' => 'qty_tiers', 'value' => 0, 'scope' => 'categories', 'is_active' => true,
             'category_ids' => $cats->filter(fn ($c) => str_starts_with($c->name, 'مكيفات'))->pluck('id')->values()->all(), 'tiers' => [['min' => 3, 'percent' => 10], ['min' => 5, 'percent' => 15]]]);
+    }
+
+    /**
+     * منيو المطعم والمقهى (TAS-3958): يطلب منه العميل مباشرة (محلي، واستلام من المحل أو من السيارة، وتوصيل في دائرة 10 كم)،
+     * بنمط تطبيقات الطلب، وأصنافه بالوصف والسعرات والقيم الغذائية (الكافيين والملح) ومسببات الحساسية والإضافات وما يُطلب معها.
+     * يعمل مرة واحدة: الفرع الذي ضُبطت طرق طلبه لا يُمس.
+     */
+    private function restaurantMenu(Establishment $est, string $key): bool
+    {
+        $data = (require database_path('data/demo-menu.php'))[$key] ?? null;
+        $branch = $est->branches()->orderBy('id')->first();
+        if (! $data || ! $branch || ! empty($branch->menu_ordering)) {
+            return false;
+        }
+        $products = Product::where('establishment_id', $est->id)->whereIn('name_en', array_keys($data['items']))->get()->keyBy('name_en');
+        foreach ($data['cats'] as $ar => $en) {
+            Category::where(['establishment_id' => $est->id, 'name' => $ar])->whereNull('name_en')->update(['name_en' => $en]);
+        }
+        foreach ($data['items'] as $en => [$desc, $descEn, $cal, $nutrition, $allergens, $tags]) {
+            $products->get($en)?->update(['description' => $desc, 'description_en' => $descEn, 'calories' => $cal, 'nutrition' => ['energy' => $cal] + $nutrition,
+                'allergens' => $allergens ?: null, 'menu_tags' => $tags ?: null, 'menu_note' => true]);
+        }
+        foreach ($data['groups'] as $i => [$name, $nameEn, $min, $max, $options, $items]) {
+            $group = ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $i, 'is_active' => true]);
+            foreach ($options as $j => $o) {
+                $group->options()->create(['name' => $o[0], 'name_en' => $o[1], 'price' => $o[2], 'is_default' => $o[3] ?? false, 'sort' => $j, 'is_active' => true]);
+            }
+            foreach ($items as $en) {
+                $products->get($en)?->modifierGroups()->syncWithoutDetaching([$group->id]);
+            }
+        }
+        foreach ($data['with'] as $en => $related) {
+            foreach ($related as $sort => $r) {
+                if (($a = $products->get($en)) && ($b = $products->get($r))) {
+                    ProductRelation::firstOrCreate(['establishment_id' => $est->id, 'product_id' => $a->id, 'related_id' => $b->id, 'kind' => 'complement'], ['sort' => $sort]);
+                }
+            }
+        }
+        $branch->update(['lat' => $branch->lat ?? 24.7136, 'lng' => $branch->lng ?? 46.6753]);
+        MenuOrdering::save($branch->refresh(), [
+            'dine_in' => ['on' => true, 'minutes' => 15, 'seating' => array_keys(MenuOrdering::SEATING), 'guests' => true],
+            'pickup' => ['on' => true, 'minutes' => 20, 'timing' => 'both'], 'curbside' => ['on' => true, 'minutes' => 20],
+            'delivery' => ['on' => true, 'minutes' => 45, 'fee' => 10, 'min' => 30, 'zones' => [['name' => 'حتى 10 كم', 'shape' => 'circle', 'radius' => 10, 'fee' => 10, 'min' => 30]]],
+            'accept' => 'auto',
+        ]);
+        MenuDesign::save($est, null, MenuDesign::applyTemplate(MenuDesign::defaults($est), 'app'));
+
+        return true;
     }
 
     private function file(string $path): UploadedFile

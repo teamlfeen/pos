@@ -266,12 +266,12 @@ class MenuLayoutsTest extends TestCase
         $this->save(['items' => 'card']);
         $this->assertSame(['md', 'auto'], [$this->design()['art']['price_size'], $this->design()['art']['price_cur']]);
         $c = $card($this->menu('?lang=ar')->getContent());
-        $this->assertMatchesRegularExpression('/mt-auto flex items-center gap-2 pt-2 text-sm">\s*<b class="md-accent[^"]*" data-price>30\.00 ⃁<\/b>/u', $c, 'النص في زاوية الصورة يبقى في سطر زر الإضافة كما كان');
+        $this->assertMatchesRegularExpression('/mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 text-sm">\s*<b class="md-accent[^"]*" data-price>30\.00 ⃁<\/b>/u', $c, 'النص في زاوية الصورة يبقى في سطر زر الإضافة كما كان');
 
         $this->save(['items' => 'card', 'art' => ['price' => 'plain', 'price_pos' => 'under', 'price_size' => 'lg', 'price_cur' => 'text']]);
         $c = $card($this->menu('?lang=ar')->getContent());
         $this->assertMatchesRegularExpression('/<div class="mt-1"><b class="md-accent tabular-nums text-lg[^"]*" data-price>30\.00 ريال<\/b><\/div>/u', $c);
-        $this->assertStringNotContainsString('mt-auto flex items-center gap-2 pt-2', $c);
+        $this->assertStringNotContainsString('mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2', $c);
         $this->assertStringContainsString('30.00 SAR', $card($this->menu('?lang=en')->getContent()));
 
         $this->save(['items' => 'card', 'art' => ['price' => 'flower', 'price_pos' => 'row', 'price_size' => 'sm', 'price_cur' => 'symbol']]);

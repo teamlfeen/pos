@@ -83,6 +83,7 @@ class TableRequests
             ->reject(fn ($id) => $id === $p->id || $id === $firstVariant->get($p->parent_id))->unique()->take(6)->values()->all() ?: null;
 
         $extras = Product::extraCategoryMap($products); // التصنيفات الإضافية (TAS-3751): الصنف في كل أقسامه
+        $food = RestaurantOrders::branchOn($branch); // ملصقات هيئة الغذاء للحصة في المطعم فقط، لا لقيم البقالة لكل 100 غ
         $groups = [];
         foreach ($products as $p) {
             $vat = (float) Tax::forSale($p, $est)['vat_rate'];
@@ -106,6 +107,8 @@ class TableRequests
                     'gallery' => count($g = $p->galleryUrls()) > 1 ? $g : null, 'video' => $p->videoInfo(), 'size' => $p->sizeLabel(),
                     'allergens' => array_column($p->allergenList(), 'code') ?: null, 'nutrition' => $p->nutritionRows() ?: null,
                     'specs' => Product::localizedSpecs($p->specs) ?: null, 'brand' => $p->brand?->name, 'rel' => $rel($p),
+                    // ملصقات هيئة الغذاء (TAS-3958): الكافيين بالملغ، وعلامة الملح المرتفع، ودقائق حرق السعرات
+                    'caf' => $food ? $p->caffeineMg() : null, 'salt' => $food && $p->highSalt() ?: null, 'burn' => $food ? Product::burnText($p->calories) : null,
                 ]),
                 'q' => $p->orderRules(),
                 // خيارات الشراء (TAS-3046): المتغير يُجمع تحت أصله في بطاقة واحدة
