@@ -131,7 +131,8 @@
                         </div>
                     </div>
                     <h3 class="mt-4 text-sm font-semibold">{{ __('جهات التمويل') }}</h3>
-                    <div class="mt-2 space-y-2" id="providers">
+                    <p class="mt-0.5 text-xs text-slate-500">{{ __('كل جهة عرض تمويل يظهر للعميل في صفحة حاسبة التمويل بنسبتها ومزاياها.') }}</p>
+                    <div class="mt-2 space-y-4" id="providers">
                         @foreach ([...$fin['providers'], ['name' => '', 'rate' => '', 'min_down' => '', 'max_term' => 60]] as $i => $p)
                             <div class="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_8rem_8rem_8rem_auto]" data-pv-row>
                                 <input name="providers[{{ $i }}][name]" class="input col-span-2 sm:col-span-1" maxlength="60" value="{{ $p['name'] }}" placeholder="{{ __('اسم الجهة') }}" aria-label="{{ __('اسم الجهة') }}">
@@ -139,6 +140,11 @@
                                 <label class="relative"><span class="sr-only">{{ __('أقل دفعة أولى') }}</span><input name="providers[{{ $i }}][min_down]" type="number" min="0" max="90" step="1" class="input pe-14" value="{{ $p['min_down'] }}"><span class="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-xs text-slate-500">{{ __('% دفعة') }}</span></label>
                                 <label class="relative"><span class="sr-only">{{ __('أطول مدة') }}</span><input name="providers[{{ $i }}][max_term]" type="number" min="6" max="120" step="1" class="input pe-12" value="{{ $p['max_term'] }}"><span class="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-xs text-slate-500">{{ __('شهرًا') }}</span></label>
                                 <button type="button" class="btn btn-ghost !px-2 text-rose-600" onclick="this.closest('[data-pv-row]').remove()" aria-label="{{ __('حذف') }}">✕</button>
+                                <div class="col-span-2 grid gap-2 sm:col-span-5 sm:grid-cols-[14rem_1fr_1fr]">
+                                    <input name="providers[{{ $i }}][name_en]" class="input self-start" dir="ltr" maxlength="60" value="{{ $p['name_en'] ?? '' }}" placeholder="{{ __('الاسم بالإنجليزية') }}" aria-label="{{ __('الاسم بالإنجليزية') }}">
+                                    <textarea name="providers[{{ $i }}][perks]" rows="3" class="input text-sm" maxlength="500" placeholder="{{ __('مزايا العرض، سطر لكل ميزة (حتى 5): بلا دفعة أولى، أول قسط بعد 3 أشهر…') }}" aria-label="{{ __('مزايا العرض') }}">{{ implode("\n", $p['perks'] ?? []) }}</textarea>
+                                    <textarea name="providers[{{ $i }}][perks_en]" rows="3" class="input text-sm" dir="ltr" maxlength="500" placeholder="{{ __('المزايا بالإنجليزية') }}" aria-label="{{ __('المزايا بالإنجليزية') }}">{{ implode("\n", $p['perks_en'] ?? []) }}</textarea>
+                                </div>
                             </div>
                         @endforeach
                     </div>

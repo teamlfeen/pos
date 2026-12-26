@@ -176,6 +176,30 @@ class VehicleShowroomPagesTest extends TestCase
         $this->actingAs($this->owner)->get(route('vehicles.leads'))->assertSee('الدفعة الأخيرة 30,000')->assertSee('الالتزامات 1,000 شهريًا');
     }
 
+    public function test_finance_offers_show_each_provider_with_its_perks(): void
+    {
+        $base = ['down' => 20, 'deposit_type' => 'amount', 'deposit_value' => 2000, 'hold_days' => 3, 'refund' => 'full', 'deposit_on' => 1, 'finance_on' => 1, 'test_drive' => 1, 'dbr' => 33, 'balloon' => 0];
+        $this->actingAs($this->owner)->put(route('vehicles.settings.sales'), $base + ['providers' => [
+            ['name' => 'مصرف الراجحي', 'rate' => 3.75, 'min_down' => 0, 'max_term' => 60, 'perks' => "موافقة خلال 24 ساعة\n\n  تأمين مجاني للسنة الأولى  \nأ\nب\nج\nد", 'perks_en' => "Approval in 24 hours\nFree first-year insurance"],
+            ['name' => 'تمويل تأجيري', 'rate' => 3.95, 'min_down' => 10, 'max_term' => 48],
+        ]])->assertSessionHasNoErrors();
+        $p = Vehicles::settings($this->est->fresh())['finance']['providers'];
+        $this->assertSame(['موافقة خلال 24 ساعة', 'تأمين مجاني للسنة الأولى', 'أ', 'ب', 'ج'], $p[0]['perks']); // الأسطر الفارغة تسقط، وحتى 5
+        $this->assertSame([], $p[1]['perks']);
+        $this->actingAs($this->owner)->get(route('vehicles.settings'))->assertOk()->assertSee("موافقة خلال 24 ساعة\nتأمين مجاني للسنة الأولى", false);
+
+        $page = $this->get(route('store.vehicle-page', [$this->store->slug, 'finance']))->assertOk();
+        $page->assertSee('data-vp-offers', false)->assertSee('عروض التمويل')->assertSee('موافقة خلال 24 ساعة')->assertSee('بلا دفعة أولى')->assertSee('دفعة أولى من 10%')->assertSee('حتى 48 شهرًا');
+        $this->assertSame(2, substr_count($page->getContent(), 'data-offer="'));
+        $this->get('/s/cars?lang=en');
+        $this->get(route('store.vehicle-page', [$this->store->slug, 'finance']))->assertSee('Free first-year insurance')->assertSee('Finance offers');
+        $this->get('/s/cars?lang=ar');
+
+        // جهة واحدة بلا مزايا: لا قسم عروض
+        $this->actingAs($this->owner)->put(route('vehicles.settings.sales'), $base + ['providers' => [['name' => 'مصرف الراجحي', 'rate' => 3.75, 'min_down' => 0, 'max_term' => 60]]]);
+        $this->get(route('store.vehicle-page', [$this->store->slug, 'finance']))->assertOk()->assertDontSee('data-vp-offers', false);
+    }
+
     public function test_settings_save_the_sale_mode_note_and_finance_limits(): void
     {
         $base = ['down' => 20, 'deposit_type' => 'amount', 'deposit_value' => 2000, 'hold_days' => 3, 'refund' => 'full', 'deposit_on' => 1, 'finance_on' => 1, 'test_drive' => 1,

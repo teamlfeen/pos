@@ -110,7 +110,7 @@
             <div class="mt-3 grid gap-3 sm:grid-cols-3">
                 <div>
                     <label class="label" for="vfP">{{ __('جهة التمويل') }}</label>
-                    <select id="vfP" class="input">@foreach ($fin['providers'] as $i => $p)<option value="{{ $i }}">&#x2068;{{ $p['name'] }}&#x2069; — {{ rtrim(rtrim(number_format($p['rate'], 2), '0'), '.') }}%</option>@endforeach</select>
+                    <select id="vfP" class="input">@foreach ($fin['providers'] as $i => $p)<option value="{{ $i }}">&#x2068;{{ \App\Support\Vehicles::providerName($p) }}&#x2069; — {{ rtrim(rtrim(number_format($p['rate'], 2), '0'), '.') }}%</option>@endforeach</select>
                 </div>
                 <div>
                     <label class="label" for="vfD">{{ __('الدفعة الأولى') }} <span class="tabular-nums" id="vfDp"></span></label>

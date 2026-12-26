@@ -24385,5 +24385,14 @@
     "نبذة عن العلامة": "About the brand",
     "النبذة بالإنجليزية": "About in English",
     "تظهر مع الشعار أعلى منتجات العلامة في المتجر.": "Shown with the logo above the brand's products in the store.",
-    "{0} لا سيارات|{1} سيارة واحدة|{2} سيارتان|[3,10] :count سيارات|[11,*] :count سيارة": "{0} No cars|{1} 1 car|[2,*] :count cars"
+    "{0} لا سيارات|{1} سيارة واحدة|{2} سيارتان|[3,10] :count سيارات|[11,*] :count سيارة": "{0} No cars|{1} 1 car|[2,*] :count cars",
+    "عروض التمويل": "Finance offers",
+    "نسبة سنوية ثابتة": "fixed annual rate",
+    "دفعة أولى من :n%": "Down payment from :n%",
+    "بلا دفعة أولى": "No down payment",
+    "حتى :n شهرًا": "Up to :n months",
+    "احسب بهذا العرض": "Calculate with this offer",
+    "مزايا العرض، سطر لكل ميزة (حتى 5): بلا دفعة أولى، أول قسط بعد 3 أشهر…": "Offer perks, one per line (up to 5): no down payment, first installment after 3 months…",
+    "مزايا العرض": "Offer perks",
+    "كل جهة عرض تمويل يظهر للعميل في صفحة حاسبة التمويل بنسبتها ومزاياها.": "Each provider is a finance offer shown to customers on the finance calculator page with its rate and perks."
 }

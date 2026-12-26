@@ -27,6 +27,26 @@
         @endif
     </header>
 
+    @if ($page === 'finance' && (count($fin['providers']) > 1 || collect($fin['providers'])->contains(fn ($p) => ! empty($p['perks']))))
+        {{-- عروض التمويل (TAS-3952): بطاقة لكل جهة بنسبتها وشروطها ومزاياها، و«احسب بهذا العرض» يختارها في الحاسبة --}}
+        <section class="mb-6" aria-labelledby="vp-offers-h" data-vp-offers>
+            <h2 id="vp-offers-h" class="mb-3 text-lg font-bold">{{ __('عروض التمويل') }}</h2>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach ($fin['providers'] as $i => $p)
+                    <article class="flex flex-col rounded-2xl border border-slate-200 p-4 transition has-[[aria-pressed=true]]:border-slate-900 dark:border-slate-800 dark:has-[[aria-pressed=true]]:border-white" data-vp-offer>
+                        <h3 class="font-bold" dir="auto">{{ \App\Support\Vehicles::providerName($p) }}</h3>
+                        <p class="mt-1"><span class="text-2xl font-extrabold tabular-nums">{{ rtrim(rtrim(number_format($p['rate'], 2), '0'), '.') }}%</span> <span class="text-sm text-slate-500">{{ __('نسبة سنوية ثابتة') }}</span></p>
+                        <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ (float) $p['min_down'] > 0 ? __('دفعة أولى من :n%', ['n' => +$p['min_down']]) : __('بلا دفعة أولى') }} · {{ __('حتى :n شهرًا', ['n' => (int) $p['max_term']]) }}</p>
+                        @if ($perks = \App\Support\Vehicles::perks($p))
+                            <ul class="mt-3 space-y-1.5 text-sm">@foreach ($perks as $perk)<li class="flex gap-2"><svg class="mt-1 size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span dir="auto">{{ $perk }}</span></li>@endforeach</ul>
+                        @endif
+                        <div class="mt-auto pt-4"><button type="button" class="btn btn-ghost w-full border border-slate-300 aria-[pressed=true]:border-slate-900 aria-[pressed=true]:bg-slate-900 aria-[pressed=true]:!text-white dark:border-slate-700 dark:aria-[pressed=true]:border-white dark:aria-[pressed=true]:bg-white dark:aria-[pressed=true]:!text-slate-900" data-offer="{{ $i }}" aria-pressed="{{ $i === 0 ? 'true' : 'false' }}">{{ __('احسب بهذا العرض') }}</button></div>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <form id="vpForm" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]" novalidate data-page="{{ $page }}">
         <div class="space-y-5">
             @if ($page === 'finance')
@@ -38,7 +58,7 @@
                             <select id="vp-car" class="input"><option value="" data-price="">{{ __('سعر آخر (اكتبه)') }}</option>@foreach ($cars as $c){!! $opt($c) !!}@endforeach</select></div>
                         <div><label class="label" for="vp-price">{{ __('سعر السيارة') }}</label><input id="vp-price" type="number" min="0" step="500" inputmode="numeric" class="input" placeholder="{{ __('شامل الضريبة') }}"></div>
                         <div><label class="label" for="vp-prov">{{ __('جهة التمويل') }}</label>
-                            <select id="vp-prov" class="input">@foreach ($fin['providers'] as $i => $p)<option value="{{ $i }}">&#x2068;{{ $p['name'] }}&#x2069; — {{ rtrim(rtrim(number_format($p['rate'], 2), '0'), '.') }}%</option>@endforeach</select></div>
+                            <select id="vp-prov" class="input">@foreach ($fin['providers'] as $i => $p)<option value="{{ $i }}">&#x2068;{{ \App\Support\Vehicles::providerName($p) }}&#x2069; — {{ rtrim(rtrim(number_format($p['rate'], 2), '0'), '.') }}%</option>@endforeach</select></div>
                         <div><label class="label" for="vp-down">{{ __('الدفعة الأولى') }} <span class="tabular-nums" id="vp-downP"></span></label><input id="vp-down" type="range" min="0" max="50" step="5" value="{{ (int) $fin['down'] }}" class="w-full accent-current"></div>
                         @if ($fin['balloon'] > 0)
                             <div><label class="label" for="vp-bal">{{ __('الدفعة الأخيرة') }} <span class="tabular-nums" id="vp-balP"></span></label><input id="vp-bal" type="range" min="0" max="{{ (int) $fin['balloon'] }}" step="5" value="0" class="w-full accent-current"></div>
@@ -204,6 +224,10 @@
             ['vp-salary', 'vp-obl', 'vp-down', 'vp-bal'].forEach(id => $(id)?.addEventListener('input', calc)); $('vp-prov').addEventListener('change', calc);
             $('vp-terms').addEventListener('click', e => { const b = e.target.closest('[data-term]'); if (b && !b.disabled) { term = +b.dataset.term; calc(); } });
             $('vp-showMax').addEventListener('click', showMax);
+            // بطاقات العروض: تختار الجهة في الحاسبة وتنقل إليها، والبطاقة المختارة تتبع القائمة
+            const offers = document.querySelectorAll('[data-offer]'), mark = () => offers.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.offer === $('vp-prov').value)));
+            offers.forEach(b => b.addEventListener('click', () => { $('vp-prov').value = b.dataset.offer; mark(); calc(); document.querySelector('[data-vp-calc]').scrollIntoView({behavior: 'smooth', block: 'start'}); }));
+            $('vp-prov').addEventListener('change', mark);
             if ($('vp-car').value) $('vp-price').value = Math.round(+$('vp-car').selectedOptions[0].dataset.price);
             calc();
         }

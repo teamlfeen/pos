@@ -798,6 +798,30 @@ class Vehicles
             'dbr' => (float) $f['dbr'], 'balloon' => (float) $f['balloon']] : null;
     }
 
+    /**
+     * جهة تمويل نظيفة للحفظ من الإعدادات أو المساعد: الاسم بلغتين والنسبة وأقل دفعة وأطول مدة،
+     * ومزايا العرض بلغتين (TAS-3952) سطر لكل ميزة، حتى 5 مزايا.
+     */
+    public static function provider(array $p): array
+    {
+        $perks = fn ($v) => collect(is_array($v) ? $v : preg_split('/\R/u', (string) $v))->map(fn ($l) => mb_substr(trim((string) $l), 0, 80))->filter()->take(5)->values()->all();
+
+        return ['name' => trim((string) $p['name']), 'name_en' => mb_substr(trim((string) ($p['name_en'] ?? '')), 0, 60), 'rate' => round((float) ($p['rate'] ?? 0), 2), 'min_down' => round((float) ($p['min_down'] ?? 0), 2), 'max_term' => (int) ($p['max_term'] ?? 60) ?: 60,
+            'perks' => $perks($p['perks'] ?? []), 'perks_en' => $perks($p['perks_en'] ?? [])];
+    }
+
+    /** اسم جهة التمويل بلغة الصفحة */
+    public static function providerName(array $p): string
+    {
+        return app()->getLocale() === 'en' && filled($p['name_en'] ?? null) ? $p['name_en'] : (string) $p['name'];
+    }
+
+    /** مزايا عرض التمويل بلغة الصفحة، وتسقط إلى العربية */
+    public static function perks(array $p): array
+    {
+        return app()->getLocale() === 'en' && ! empty($p['perks_en']) ? $p['perks_en'] : (array) ($p['perks'] ?? []);
+    }
+
     /** وضع بيع السيارات في المتجر: «طلب شراء» (الافتراضي) أو السلة */
     public static function requestMode(?Establishment $est): bool
     {

@@ -755,6 +755,21 @@ class DemoAccounts
             $est->update(['settings' => $s]);
             $changed = true;
         }
+        // مزايا عروض التمويل تظهر في بطاقاتها بصفحة الحاسبة (TAS-3952)
+        $perks = ['تمويل بنكي' => ['Bank finance', ['موافقة مبدئية خلال 24 ساعة', 'تأمين شامل للسنة الأولى', 'لموظفي القطاعين الحكومي والخاص'], ['Initial approval within 24 hours', 'Comprehensive insurance for the first year', 'For public and private sector employees']],
+            'تمويل تأجيري' => ['Lease finance', ['دفعة أخيرة حتى 30% لأقساط أقل', 'صيانة دورية في المعرض لسنتين', 'تملّك السيارة في نهاية العقد'], ['Balloon payment up to 30% for lower installments', 'Scheduled service at the showroom for two years', 'Own the car at the end of the contract']]];
+        $s = $est->settings ?? [];
+        $providers = (array) ($s['vehicles']['finance']['providers'] ?? []);
+        foreach ($providers as $i => $p) {
+            if (empty($p['perks']) && isset($perks[$p['name'] ?? ''])) {
+                [$providers[$i]['name_en'], $providers[$i]['perks'], $providers[$i]['perks_en']] = $perks[$p['name']];
+            }
+        }
+        if ($providers !== (array) ($s['vehicles']['finance']['providers'] ?? [])) {
+            $s['vehicles']['finance']['providers'] = $providers;
+            $est->update(['settings' => $s]);
+            $changed = true;
+        }
         // نبذة كل ماركة تظهر أعلى سياراتها في المتجر (TAS-3952)
         foreach (self::SHOWROOM_BRANDS as $name => [$nameEn, $ar, $en]) {
             $changed = Brand::where(['establishment_id' => $est->id, 'name' => $name])->whereNull('description')->update(['name_en' => $nameEn, 'description' => $ar, 'description_en' => $en]) > 0 || $changed;

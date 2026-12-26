@@ -505,6 +505,9 @@ class VehicleController extends Controller
             'providers.*.rate' => ['nullable', 'numeric', 'min:0', 'max:30'],
             'providers.*.min_down' => ['nullable', 'numeric', 'min:0', 'max:90'],
             'providers.*.max_term' => ['nullable', 'integer', 'min:6', 'max:120'],
+            'providers.*.name_en' => ['nullable', 'string', 'max:60'],
+            'providers.*.perks' => ['nullable', 'string', 'max:500'],
+            'providers.*.perks_en' => ['nullable', 'string', 'max:500'],
             'deposit_on' => ['nullable', 'boolean'],
             'deposit_type' => ['required', Rule::in(['amount', 'percent'])],
             'deposit_value' => ['required', 'numeric', 'min:0', 'max:1000000'],
@@ -526,9 +529,7 @@ class VehicleController extends Controller
         if ($data['deposit_type'] === 'percent' && $data['deposit_value'] > 100) {
             return back()->withErrors(['deposit_value' => __('نسبة العربون لا تزيد على 100%.')])->withInput();
         }
-        $providers = collect($data['providers'] ?? [])->filter(fn ($p) => trim((string) ($p['name'] ?? '')) !== '')->map(fn ($p) => [
-            'name' => trim($p['name']), 'rate' => round((float) ($p['rate'] ?? 0), 2), 'min_down' => round((float) ($p['min_down'] ?? 0), 2), 'max_term' => (int) ($p['max_term'] ?? 60) ?: 60,
-        ])->values()->all();
+        $providers = collect($data['providers'] ?? [])->filter(fn ($p) => trim((string) ($p['name'] ?? '')) !== '')->map(fn ($p) => Vehicles::provider($p))->values()->all();
         $terms = array_values(array_unique(array_map('intval', $data['terms'] ?? [])));
         sort($terms);
         $est->update(['settings' => array_merge($est->settings ?? [], ['vehicles' => array_merge((array) ($est->settings['vehicles'] ?? []), [

@@ -112,12 +112,18 @@ class McpVehicleToolsTest extends TestCase
         $groups = $tpl['groups'];
         $groups[0]['fields'][] = ['label' => 'رقم الإعلان', 'type' => 'text', 'icon' => 'hash'];
         $r = $this->tool($token, 'update_vehicle_template', ['groups' => $groups, 'features' => [['group' => 'tech', 'label' => 'شاشة خلفية', 'label_en' => 'Rear screen']],
-            'finance' => ['down' => 10, 'providers' => [['name' => 'بنك التجربة', 'rate' => 3.5]]], 'deposit' => ['type' => 'percent', 'value' => 5], 'test_drive' => false]);
+            'finance' => ['down' => 10, 'dbr' => 40, 'balloon' => 20, 'providers' => [['name' => 'بنك التجربة', 'rate' => 3.5, 'perks' => ['موافقة خلال يوم'], 'perks_en' => ['Approval in a day']]]], 'deposit' => ['type' => 'percent', 'value' => 5], 'test_drive' => false]);
         $this->assertFalse($r['error'], json_encode($r['data'], JSON_UNESCAPED_UNICODE));
         $s = Vehicles::settings($this->owner->establishment->fresh());
         $this->assertSame('رقم الإعلان', collect($s['groups'][0]['fields'])->last()['label']);
         $this->assertSame('بنك التجربة', $s['finance']['providers'][0]['name']);
         $this->assertSame([12, 24, 36, 48, 60], $s['finance']['terms']); // المدد تبقى بعد الدمج
+        $this->assertSame(['موافقة خلال يوم'], $s['finance']['providers'][0]['perks']); // مزايا العرض (TAS-3952)
+        $this->assertEquals([40, 20], [$s['finance']['dbr'], $s['finance']['balloon']]);
+        // تعديل جزء آخر من التمويل لا يمسح نسبة الاستقطاع والدفعة الأخيرة
+        $r2 = $this->tool($token, 'update_vehicle_template', ['finance' => ['down' => 15]]);
+        $this->assertFalse($r2['error']);
+        $this->assertEquals([40, 20], [Vehicles::settings($this->owner->establishment->fresh())['finance']['dbr'], Vehicles::settings($this->owner->establishment->fresh())['finance']['balloon']]);
         $this->assertSame('percent', $s['deposit']['type']);
         $this->assertFalse($s['test_drive']);
         $this->assertCount(1, $s['features']);
@@ -125,6 +131,7 @@ class McpVehicleToolsTest extends TestCase
         $this->assertTrue($this->tool($token, 'update_vehicle_template', ['deposit' => ['type' => 'percent', 'value' => 150]])['error']);
         $this->assertTrue($this->tool($token, 'update_vehicle_template', ['groups' => [['label' => '']]])['error']);
 
+        $this->assertFalse($this->tool($token, 'undo_change', ['change' => $r2['data']['change_id']])['error']);
         $this->assertFalse($this->tool($token, 'undo_change', ['change' => $r['data']['change_id']])['error']);
         $this->assertArrayNotHasKey('vehicles', $this->owner->establishment->fresh()->settings ?? []);
 
