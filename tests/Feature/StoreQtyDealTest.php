@@ -60,6 +60,17 @@ class StoreQtyDealTest extends TestCase
         $this->get(route('store.products', $this->store->slug))->assertOk()->assertSee('data-badge="deal"', false)->assertSee('2 بـ 159');
     }
 
+    public function test_buy_bar_prices_the_chosen_quantity_from_the_server(): void
+    {
+        // شريط الشراء (طلب حسن 26/12): الإجمالي للكمية بعد الخصم وقبله مشطوبًا، والكمية التي ليست شريحة تُسعَّر من store.quote
+        $this->promo(['type' => 'amount', 'value' => 9.5, 'min_qty' => 2]);
+        $this->get(route('store.product', [$this->store->slug, $this->product->public_id]))->assertOk()
+            ->assertSee('data-bb-sum', false)->assertSee('const QUOTE = ', false);
+        $line = $this->quote(3)->json('lines.0');
+        $this->assertEqualsWithDelta(238.5, $line['total'], 0.001);
+        $this->assertEqualsWithDelta(28.5, $line['saving'], 0.001); // قبل الخصم 267 = الإجمالي + الخصم
+    }
+
     public function test_no_deal_without_a_quantity_offer(): void
     {
         $this->promo(['type' => 'percent', 'value' => 10]);

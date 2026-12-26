@@ -433,6 +433,7 @@
     chip.querySelector('[data-stars-clear]').addEventListener('click', () => setStars(stars));
 })();
 (() => {
+    const QUOTE = {{ Illuminate\Support\Js::from(route('store.quote', $store->slug, false)) }};
     const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'was' => $v['was'] ?? null, 'stock' => $v['stock'], 'pre' => $v['pre'] ?? null, 'gift' => $v['gift'] ?? null, 'deals' => $v['deals'] ?? [], 'vals' => (object) $v['vals'], 'label' => $v['variant'] ?: $v['name']])) }};
     const IMG = {{ Illuminate\Support\Js::from($images) }}, BR = {{ Illuminate\Support\Js::from($branches) }};
     const PAY = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.checkout', $store->slug)) }}, GROUPS = {{ Illuminate\Support\Js::from($groups) }}, SLUG = @json($store->slug);
@@ -665,8 +666,7 @@
                 <div class="text-sm font-semibold">${esc(pieces(o.qty))}</div>
                 <div class="mt-0.5 whitespace-nowrap"><span class="text-lg font-bold tabular-nums">${money(o.total)}</span> <span class="text-xs text-slate-500">${esc(CUR)}</span></div>
                 ${o.saving > 0 ? `<div class="flex flex-wrap items-baseline gap-x-1.5 text-xs"><span class="text-slate-400 line-through tabular-nums">${money(o.was)}</span><span class="font-semibold text-emerald-700 dark:text-emerald-400">${esc(__('وفّر :n').replace(':n', money(o.saving)))}</span></div>
-                ${o.qty > 1 ? `<div class="text-[11px] text-slate-500 tabular-nums">${esc(__(':price للقطعة').replace(':price', money(o.total / o.qty)))}</div>` : ''}` : `<div class="text-xs text-slate-500">${esc(__('السعر العادي'))}</div>`}</button>`).join('')}</div>
-            ${on.saving > 0 && on.qty > 1 && on.qty === q ? `<div class="mt-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400" data-deal-total>${esc(__('الإجمالي :total :cur بدل :was، وفّرت :saving').replace(':total', money(on.total)).replace(':cur', CUR).replace(':was', money(on.was)).replace(':saving', money(on.saving)))}</div>` : ''}`;
+                ${o.qty > 1 ? `<div class="text-[11px] text-slate-500 tabular-nums">${esc(__(':price للقطعة').replace(':price', money(o.total / o.qty)))}</div>` : ''}` : `<div class="text-xs text-slate-500">${esc(__('السعر العادي'))}</div>`}</button>`).join('')}</div>`;
     }
     $('dealBox').addEventListener('click', e => {
         const b = e.target.closest('[data-deal-qty]');
@@ -675,13 +675,40 @@
         branches(); render();
     });
     const unitPrice = () => cur.offer ? (cur.price + plus()) * cur.offer.price / cur.price : cur.price + plus();
+    // شريط الشراء (طلب حسن 26/12): السعر للكمية المختارة، الإجمالي بعد الخصم وقبله مشطوبًا ثم الخصم وسعر القطعة.
+    // الكمية التي ليست شريحة عرض تُسعَّر من الخادم (store.quote) لأن الشرائح تُجمع كما في السلة
+    let bbSeq = 0, bbTimer = null;
+    function bbPrice() {
+        const q = qty(), one = unitPrice(), base = (cur.offer ? cur.price : cur.was || cur.price) + plus(), k = (cur.price + plus()) / cur.price, seq = ++bbSeq;
+        const paint = (total, was, name = cur.offer?.name) => {
+            const off = was - total > 0.004, s = $('bbSum');
+            $('price').textContent = money(total);
+            $('was').textContent = money(was); $('was').classList.toggle('hidden', !off);
+            const parts = [...(q > 1 ? [`<bdi dir="ltr">${q} × ${money(total / q)}</bdi>`] : []), ...(off ? [esc(__('الخصم :n').replace(':n', money(was - total)))] : [])];
+            s.innerHTML = parts.join(' · '); s.classList.toggle('hidden', !parts.length);
+            s.classList.toggle('text-emerald-700', off); s.classList.toggle('dark:text-emerald-400', off); s.classList.toggle('text-slate-500', !off);
+            $('offerName').textContent = off ? name || '' : ''; $('offerName').classList.toggle('hidden', !off || !name);
+        };
+        const d = (cur.deals || []).find(x => x.qty === q);
+        if (d) return paint(d.total * k, d.was * k, d.name);
+        paint(one * q, base * q);
+        clearTimeout(bbTimer);
+        if (q < 2 || !(cur.deals || []).length || OF) return;
+        bbTimer = setTimeout(async () => {
+            try {
+                const res = await fetch(QUOTE, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content},
+                    body: JSON.stringify({items: [{product_id: cur.id, quantity: q, modifiers: picked().map(p => p.o.id)}]})});
+                const l = res.ok ? (await res.json()).lines.find(x => x.product_id === cur.id && !x.gift) : null;
+                if (l && seq === bbSeq) paint(l.total, l.saving > 0 ? l.total + l.saving : base * q, l.promo);
+            } catch (e) {}
+        }, 250);
+    }
     function render() {
         // العرض الترويجي يشمل زيادة الخيارات بنسبته (كما يحسبها الخادم)
         const out = cur.stock !== null && cur.stock <= 0, price = unitPrice();
-        $('price').textContent = money(price); window.VEH_VAT?.(price);
+        window.VEH_VAT?.(price); bbPrice();
         // السعر قبل الخصم من التاجر (TAS-3771) يُشطب حين لا يوجد عرض تلقائي
-        $('was').textContent = money((cur.offer ? cur.price : cur.was || cur.price) + plus()); $('was').classList.toggle('hidden', !cur.offer && !cur.was); $('offerBadge').classList.toggle('hidden', !cur.offer && !cur.was);
-        $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);
+        $('offerBadge').classList.toggle('hidden', !cur.offer && !cur.was);
         const pre = cur.pre;
         if ($('stockMsg')) $('stockMsg').textContent = pre ? (out ? __('اكتملت الطلبات المسبقة') : cur.stock !== null && cur.stock <= 10 ? __('بقي :n للطلب المسبق').replace(':n', cur.stock) : '') : out ? __('نفدت الكمية') : !STOCK ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         $('preBox').classList.toggle('hidden', !pre);
@@ -725,7 +752,7 @@
     const qty = () => Math.max(1, parseInt($('qty').value, 10) || 1);
     if ($('qMinus')) $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); render(); };
     if ($('qPlus')) $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); render(); };
-    $('qty').addEventListener('input', () => { deals(); branches(); Proof.update($('proofBox'), unitPrice(), qty()); if ($('ofTotal')) $('ofTotal').textContent = money(unitPrice() * qty()); });
+    $('qty').addEventListener('input', () => { deals(); bbPrice(); branches(); Proof.update($('proofBox'), unitPrice(), qty()); if ($('ofTotal')) $('ofTotal').textContent = money(unitPrice() * qty()); });
     // المعرض بملء الشاشة من الصورة الرئيسية أو زر التكبير (TAS-2842)
     if (@json($pdp['lightbox'])) {
         const lb = () => (IMG[cur.id] || []).length && Lightbox.open(IMG[cur.id], imgAt, document.querySelector('h1').textContent.trim());

@@ -2042,5 +2042,6 @@
     "السعر العادي": "Regular price",
     "الإجمالي :total :cur بدل :was، وفّرت :saving": "Total :total :cur instead of :was, you save :saving",
     "أضف :n واحصل على العرض: :qty بـ :total": "Add :n to get the offer: :qty for :total",
-    "الاسترجاع": "Refunds"
+    "الاسترجاع": "Refunds",
+    "الخصم :n": "Discount :n"
 }
