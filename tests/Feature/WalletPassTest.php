@@ -484,6 +484,38 @@ class WalletPassTest extends TestCase
         $this->assertArrayNotHasKey('primaryLogo.png', $this->unzip(ApplePass::build($pass->fresh())));
     }
 
+    public function test_merchant_stamp_images_spread_over_the_whole_strip_without_their_transparent_margin(): void
+    {
+        // كوب ضيق طويل (80×160) وسط صورة 400×400 هامشها شفاف، كصورة كيان كافيه (IMG_6734)
+        Storage::fake('local');
+        $cup = imagecreatetruecolor(400, 400);
+        imagesavealpha($cup, true);
+        imagealphablending($cup, false);
+        imagefill($cup, 0, 0, imagecolorallocatealpha($cup, 0, 0, 0, 127));
+        imagefilledrectangle($cup, 160, 120, 239, 279, imagecolorallocate($cup, 255, 255, 255));
+        ob_start();
+        imagepng($cup);
+        Storage::disk('local')->put('stamps/cup.png', (string) ob_get_clean());
+
+        // بنسبة مساحة الأختام في الشريط (90%×80% من 375×144)
+        $img = imagecreatetruecolor(1350, 460);
+        Stamps::draw($img, 0, 0, 1350, 460, ['have' => 6, 'of' => 6], '#ffffff', '#000000', 'img:stamps/cup.png');
+        $white = fn (int $x, int $y) => (imagecolorat($img, $x, $y) & 0xFFFFFF) === 0xFFFFFF;
+        // صفان من ثلاثة أعمدة على العرض كله: مراكزها 225 و675 و1125، لا مجتمعة في الوسط
+        foreach ([225, 675, 1125] as $x) {
+            foreach ([115, 345] as $y) {
+                $this->assertTrue($white($x, $y), "ختم عند {$x}، {$y}");
+            }
+        }
+        $this->assertFalse($white(450, 115), 'فراغ بين العمودين');
+        // الهامش الشفاف مقصوص: الكوب يأخذ معظم ارتفاع الصف (230)، لا 40% منه
+        $h = 0;
+        for ($y = 0; $y < 230; $y++) {
+            $h += $white(225, $y) ? 1 : 0;
+        }
+        $this->assertGreaterThan(150, $h);
+    }
+
     public function test_default_stamp_is_the_activity_drawing_with_the_logo_on_earned_stamps(): void
     {
         // طلب حسن 25/12 (كوفي رشا V60): علامة الصح الافتراضية غير احترافية؛ الكوب الأبيض للمقهى، والسيارة للمغسلة، وعليه الشعار، وغير المكتسب محجوب
@@ -515,7 +547,7 @@ class WalletPassTest extends TestCase
         $img = imagecreatetruecolor(600, 200);
         imagefill($img, 0, 0, imagecolorallocate($img, 0, 0, 0));
         Stamps::draw($img, 0, 0, 600, 200, ['have' => 1, 'of' => 2], '#ffffff', '#000000', 'art:cup', $logo);
-        // خانتان من اليمين: المكتسب، ثم غير المكتسب
+        // خانتان من اليمين موزعتان على العرض كله (IMG_6734): المكتسب في منتصف النصف الأيمن، ثم غير المكتسب
         $bright = function (int $x0) use ($img) {
             [$max, $dark] = [0, 0];
             for ($x = $x0 - 50; $x < $x0 + 50; $x++) {
@@ -529,8 +561,8 @@ class WalletPassTest extends TestCase
 
             return [$max, $dark];
         };
-        [$on, $logoPixels] = $bright(400);
-        [$off, $offDark] = $bright(200);
+        [$on, $logoPixels] = $bright(450);
+        [$off, $offDark] = $bright(150);
         $this->assertGreaterThan(240, $on);
         $this->assertGreaterThan(0, $logoPixels, 'الشعار مطبوع على الكوب المكتسب');
         $this->assertLessThan(160, $off, 'الختم غير المكتسب باهت');

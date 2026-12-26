@@ -57,18 +57,20 @@ class Stamps
         // ختم التاجر (TAS-3946): صورة المكتمل، وصورة غير المكتمل أو المكتمل باهتًا
         $own = str_starts_with($shape, 'img:') ? self::ownImages(substr($shape, 4)) : null;
         $art = $artKey ? StampArt::png($artKey) : null;
-        $top = $y + (int) round(($h - $rows * $cell) / 2);
+        // الأختام موزعة على المساحة كلها لا مجتمعة في وسطها (مرجع حسن IMG_6734): خانة كل عمود عرض المساحة على عدد الأعمدة
+        [$cw, $ch] = [$w / $perRow, $h / $rows];
         for ($i = 0; $i < $slots; $i++) {
             $row = intdiv($i, $perRow);
             $inRow = $row === $rows - 1 ? $slots - $row * $perRow : $perRow;
-            $left = $x + (int) round(($w - $inRow * $cell) / 2);
+            $left = $x + ($w - $inRow * $cw) / 2;
             // من اليمين إلى اليسار
             $col = $inRow - 1 - ($i - $row * $perRow);
-            $cx = (int) round($left + ($col + 0.5) * $cell);
-            $cy = (int) round($top + ($row + 0.5) * $cell);
+            $cx = (int) round($left + ($col + 0.5) * $cw);
+            $cy = (int) round($y + ($row + 0.5) * $ch);
             $filled = $i < $have;
             if ($own) {
-                self::paste($img, $filled ? $own[0] : $own[1], $cx, $cy, (int) round($cell * 0.9));
+                // صورة التاجر بنسبة أبعادها في الخانة كلها، فالكوب الطويل يأخذ ارتفاع الصف
+                self::paste($img, $filled ? $own[0] : $own[1], $cx, $cy, (int) round($cw * 0.86), (int) round($ch * 0.82));
 
                 continue;
             }
@@ -102,7 +104,7 @@ class Stamps
             imagepalettetotruecolor($img);
             imagesavealpha($img, true);
 
-            return $img;
+            return self::trimmed($img);
         };
         if (! ($a = $load($on))) {
             return null;
@@ -125,11 +127,38 @@ class Stamps
         return [$a, $b];
     }
 
-    /** يضع الصورة في وسط خانة مربعة بنسبة أبعادها */
-    private static function paste(\GdImage $img, \GdImage $src, int $cx, int $cy, int $box): void
+    /** يقص الهامش الشفاف حول الصورة، فيملأ الرسم نفسه الخانة لا فراغه */
+    private static function trimmed(\GdImage $img): \GdImage
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        [$x0, $y0, $x1, $y1] = [$w, $h, -1, -1];
+        // خطوة تقارب 1/200 من الصورة تكفي لحدود الرسم، ولا تفحص كل بكسل في صورة كبيرة
+        $step = max(1, intdiv(max($w, $h), 200));
+        for ($y = 0; $y < $h; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                if (((imagecolorat($img, $x, $y) >> 24) & 0x7F) < 120) {
+                    [$x0, $y0, $x1, $y1] = [min($x0, $x), min($y0, $y), max($x1, $x), max($y1, $y)];
+                }
+            }
+        }
+        [$x0, $y0, $x1, $y1] = [max(0, $x0 - $step), max(0, $y0 - $step), min($w - 1, $x1 + $step), min($h - 1, $y1 + $step)];
+        if ($x1 < $x0 || ($x0 === 0 && $y0 === 0 && $x1 === $w - 1 && $y1 === $h - 1)) {
+            return $img;
+        }
+
+        if (! ($out = imagecrop($img, ['x' => $x0, 'y' => $y0, 'width' => $x1 - $x0 + 1, 'height' => $y1 - $y0 + 1]))) {
+            return $img;
+        }
+        imagesavealpha($out, true);
+
+        return $out;
+    }
+
+    /** يضع الصورة في وسط خانة $bw×$bh بنسبة أبعادها */
+    private static function paste(\GdImage $img, \GdImage $src, int $cx, int $cy, int $bw, int $bh): void
     {
         [$sw, $sh] = [imagesx($src), imagesy($src)];
-        $k = $box / max($sw, $sh);
+        $k = min($bw / $sw, $bh / $sh);
         [$dw, $dh] = [max(1, (int) round($sw * $k)), max(1, (int) round($sh * $k))];
         imagealphablending($img, true);
         imagecopyresampled($img, $src, $cx - intdiv($dw, 2), $cy - intdiv($dh, 2), 0, 0, $dw, $dh, $sw, $sh);
