@@ -245,7 +245,7 @@ class ShippingSetupTest extends TestCase
     public function test_platform_admin_connects_oto_as_a_second_provider(): void
     {
         $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
-        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('حساب OTO للمنصة')->assertSee('data-oto-account', false);
+        $this->actingAs($admin, 'platform')->get(route('admin.shipping.provider.oto'))->assertOk()->assertSee('حساب المنصة لدى OTO')->assertSee('data-oto-account', false);
         $this->put(route('admin.shipping.oto'), ['refresh_token' => ''])->assertSessionHasErrors('refresh_token');
         $this->put(route('admin.shipping.oto'), ['refresh_token' => 'oto-refresh', 'test_mode' => 1, 'active' => 1])->assertSessionHasNoErrors();
         $this->assertStringNotContainsString('oto-refresh', (string) DB::table('platform_settings')->where('key', 'oto')->value('value'));

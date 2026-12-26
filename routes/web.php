@@ -564,6 +564,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
         // شحن لفين عبر حساب طرود للمنصة (TAS-2858)
         Route::get('/shipping', [Admin\ShippingSettingsController::class, 'edit'])->name('shipping.edit');
+        // صفحة كل مزود وسيط (TAS-3962): بند مستقل في القائمة الجانبية لكلٍّ منها
+        foreach (array_keys(\App\Shipping\Carriers::PROVIDERS) as $p) {
+            Route::get('/shipping/providers/'.$p, [Admin\ShippingProvidersController::class, 'show'])->defaults('provider', $p)->name('shipping.provider.'.$p);
+        }
         Route::put('/shipping', [Admin\ShippingSettingsController::class, 'update'])->name('shipping.update');
         Route::post('/shipping/check', [Admin\ShippingSettingsController::class, 'check'])->middleware('throttle:10,1')->name('shipping.check');
         Route::put('/shipping/own', [Admin\ShippingSettingsController::class, 'own'])->name('shipping.own');

@@ -116,6 +116,7 @@ class PlatformCompany extends Carrier
             $res['cost'] = $best && $best['id'] === $p.':'.$id ? $best['cost'] : null;
         }
 
+        $res['provider_cost'] = $res['cost']; // تكلفة المزود نفسها لحساب ربح المنصة (TAS-3962)
         // شركة من قائمة المنصة (TAS-3723): التاجر يدفع سعر المنصة المعلن لا تكلفة المزود
         if ($this->carrier->fromCatalog() && ($pc = PlatformCarrier::for($this->carrier->code))) {
             $res['cost'] = $pc->costFor($this->weight($order));

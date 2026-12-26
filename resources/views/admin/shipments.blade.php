@@ -17,7 +17,7 @@
         <div class="sm:col-span-2"><label class="label" for="s-q">{{ __('بحث') }}</label><input id="s-q" name="q" value="{{ $filters['q'] }}" class="input" placeholder="{{ __('رقم الطلب أو البوليصة أو المتجر') }}"></div>
         <div><label class="label" for="s-stage">{{ __('الحالة') }}</label><select id="s-stage" name="stage" class="input"><option value="">{{ __('الكل') }}</option>@foreach ($stages as $k => $l)<option value="{{ $k }}" @selected($filters['stage'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="s-carrier">{{ __('الشركة') }}</label><select id="s-carrier" name="carrier" class="input"><option value="">{{ __('الكل') }}</option>@foreach ($carriers as $k => $l)<option value="{{ $k }}" @selected($filters['code'] === $k)>{{ $l }}</option>@endforeach</select></div>
-        <div><label class="label" for="s-via">{{ __('الحساب') }}</label><select id="s-via" name="via" class="input"><option value="">{{ __('الكل') }}</option><option value="platform" @selected($filters['via'] === 'platform')>{{ __('عبر حساب المنصة') }}</option><option value="own" @selected($filters['via'] === 'own')>{{ __('بحساب المتجر') }}</option></select></div>
+        <div><label class="label" for="s-via">{{ __('الحساب') }}</label><select id="s-via" name="via" class="input"><option value="">{{ __('الكل') }}</option><option value="platform" @selected($filters['via'] === 'platform')>{{ __('عبر حساب المنصة') }}</option>@foreach (array_keys(\App\Shipping\Carriers::PROVIDERS) as $p)<option value="{{ $p }}" @selected($filters['via'] === $p)>{{ __('عبر :provider بحساب المنصة', ['provider' => __(\App\Shipping\ShipmentSource::providerName($p))]) }}</option>@endforeach<option value="own" @selected($filters['via'] === 'own')>{{ __('بحساب المتجر') }}</option></select></div>
         <div><label class="label" for="s-from">{{ __('من تاريخ') }}</label><input id="s-from" type="date" name="from" value="{{ $filters['from'] }}" class="input" dir="ltr"></div>
         <div><label class="label" for="s-to">{{ __('إلى تاريخ') }}</label><input id="s-to" type="date" name="to" value="{{ $filters['to'] }}" class="input" dir="ltr"></div>
         <div class="flex gap-2"><button class="btn btn-primary flex-1">{{ __('عرض') }}</button>@if (array_filter($filters))<a href="{{ route('admin.shipments.index') }}" class="btn btn-ghost">{{ __('مسح') }}</a>@endif</div>
@@ -30,9 +30,8 @@
             @forelse ($list as $o)
                 @php
                     $stage = \App\Http\Controllers\Admin\ShipmentsController::stageOf($o);
-                    $code = $o->carrier?->code;
-                    $logo = $logos[$code] ?? null;
-                    $name = $o->carrier?->displayName() ?? ($o->carrier_name ?: '—');
+                    $logo = $o->shipping_company ? ($logos[$o->shipping_company] ?? null) : null;
+                    $name = \App\Shipping\ShipmentSource::name($o);
                     $paid = isset($charged[$o->id]) ? -(float) $charged[$o->id] : null;
                     $viaPlatform = isset($platformIds[$o->shipping_carrier_id]);
                 @endphp
@@ -43,13 +42,13 @@
                     <td>
                         <div class="flex items-center gap-2.5">
                             <span class="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><span class="text-[10px] font-bold uppercase text-slate-500" aria-hidden="true">{{ mb_substr($name, 0, 2) }}</span>@if ($logo)<img src="{{ $logo }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-0.5" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
-                            <span><span class="block">{{ $name }}</span><span class="block text-xs text-slate-500">{{ $viaPlatform ? __('عبر حساب المنصة') : __('بحساب المتجر') }}</span></span>
+                            <span><span class="block">{{ $name }}</span><span class="block text-xs text-slate-500">{{ $viaPlatform ? ($o->shipping_provider ? __('عبر :provider بحساب المنصة', ['provider' => __(\App\Shipping\ShipmentSource::providerName($o->shipping_provider))]) : __('عبر حساب المنصة')) : __('بحساب المتجر') }}</span></span>
                         </div>
                     </td>
                     <td><bdi dir="ltr" class="font-mono text-xs">{{ $o->awb }}</bdi></td>
                     <td><span class="badge {{ $tones[$stage] }}">{{ $stage === 'problem' ? __(\App\Shipping\Carrier::STATUSES[$o->shipment_status] ?? $stages[$stage]) : __($stages[$stage]) }}</span></td>
                     <td class="text-end font-semibold tabular-nums">@if ($paid !== null)<bdi dir="ltr">{{ $f($paid) }}</bdi>@else<span class="text-slate-400">—</span>@endif</td>
-                    <td class="text-end tabular-nums">@if ($viaPlatform && $o->shipping_cost !== null)<bdi dir="ltr">{{ $f($o->shipping_cost) }}</bdi>@else<span class="text-slate-400">—</span>@endif</td>
+                    <td class="text-end tabular-nums">@if ($viaPlatform && $o->provider_cost !== null)<bdi dir="ltr">{{ $f($o->provider_cost) }}</bdi>@else<span class="text-slate-400">—</span>@endif</td>
                 </tr>
             @empty
                 <x-empty-row cols="8">{{ array_filter($filters) ? __('لا توجد شحنات تطابق البحث.') : __('لا توجد شحنات بعد.') }}</x-empty-row>

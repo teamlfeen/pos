@@ -28,6 +28,7 @@ use App\Shipping\Carrier;
 use App\Shipping\Carriers;
 use App\Shipping\Load;
 use App\Shipping\PlatformTorod;
+use App\Shipping\ShipmentSource;
 use App\Shipping\ShippingException;
 use App\Support\Alerts;
 use App\Support\Countries;
@@ -583,9 +584,10 @@ class OnlineOrderService
             $label = $res['label_url'];
         }
 
-        return $this->move($order, ['accepted', 'ready'], 'out_for_delivery', $user, function (OnlineOrder $o) use ($res, $label) {
+        return $this->move($order, ['accepted', 'ready'], 'out_for_delivery', $user, function (OnlineOrder $o) use ($res, $label, $carrier) {
             $o->awb = $res['awb'];
             $o->carrier_service = isset($res['service']) ? mb_substr($res['service'], 0, 80) : null;
+            ShipmentSource::fill($o, $carrier, $res);
             $o->shipping_cost = $res['cost'] ?? null;
             $o->label_path = $label;
             $o->shipment_status = 'created';
@@ -709,7 +711,7 @@ class OnlineOrderService
             Storage::disk('local')->delete($order->label_path);
         }
         $order->forceFill([
-            'awb' => null, 'carrier_ref' => null, 'carrier_service' => null, 'shipping_cost' => null, 'label_path' => null, 'shipment_status' => null, 'shipped_at' => null, 'picked_at' => null,
+            'awb' => null, 'carrier_ref' => null, 'carrier_service' => null, 'shipping_company' => null, 'shipping_provider' => null, 'shipping_cost' => null, 'provider_cost' => null, 'label_path' => null, 'shipment_status' => null, 'shipped_at' => null, 'picked_at' => null,
             'shipment_events' => [...($order->shipment_events ?? []), ['at' => now()->toIso8601String(), 'text' => $note]],
         ])->save();
     }

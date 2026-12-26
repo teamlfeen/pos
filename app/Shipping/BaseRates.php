@@ -116,7 +116,7 @@ final class BaseRates
      */
     public static function refresh(string $from, string $to): array
     {
-        $rows = $errors = [];
+        $rows = $errors = $by = [];
         foreach (Carriers::providers() as $name => $cls) {
             $routes = [[$from, $to], ...array_values(array_filter(self::FALLBACK_ROUTES, fn ($r) => $r !== [$from, $to]))];
             foreach ($routes as $i => [$a, $b]) {
@@ -148,11 +148,16 @@ final class BaseRates
                 $missing = array_diff(array_keys(Carriers::MATCH), array_keys($rows));
                 foreach ($one as $r) {
                     $code = self::codeFor(($r['key'] ?? '').' '.$r['name']);
-                    if (! $code || ($i && ! in_array($code, $missing, true))) {
-                        continue; // المسار الاحتياطي يملأ الشركات الغائبة فقط
+                    if (! $code) {
+                        continue;
                     }
                     $cost = round($r['rate'] + $r['cod_fee'], 2);
                     $next = $two[$r['id']] ?? null;
+                    // سعر الشركة لدى كل مزود على حدة لصفحة المزود (TAS-3962)، من أول مسار وصل إليه
+                    $by[$name][$code] ??= ['cost' => $cost, 'per_kg' => $next ? max(0, round($next['rate'] - $r['rate'], 2)) : 0.0, 'eta' => $r['eta'] ?? null, 'route' => $i ? [$a, $b] : null];
+                    if ($i && ! in_array($code, $missing, true)) {
+                        continue; // المسار الاحتياطي يملأ الشركات الغائبة فقط
+                    }
                     // الأرخص بين المزودين على المسار نفسه، وسعر المسار المختار يتقدم على سعر احتياطي من مزود آخر
                     if (! isset($rows[$code]) || $cost < $rows[$code]['cost'] || (! $i && ($rows[$code]['route'] ?? null))) {
                         $rows[$code] = ['cost' => $cost, 'per_kg' => $next ? max(0, round($next['rate'] - $r['rate'], 2)) : 0.0,
@@ -162,7 +167,7 @@ final class BaseRates
             }
         }
         if ($rows || ! $errors) {
-            PlatformSetting::put(self::KEY, ['from' => $from, 'to' => $to, 'checked_at' => now()->toIso8601String(), 'rows' => $rows]);
+            PlatformSetting::put(self::KEY, ['from' => $from, 'to' => $to, 'checked_at' => now()->toIso8601String(), 'rows' => $rows, 'providers' => $by]);
         }
 
         return ['rows' => $rows, 'errors' => $errors];

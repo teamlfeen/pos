@@ -65,6 +65,9 @@ class AdminNav
             ],
             'الشحن' => [
                 ['admin.shipments.index', 'سجل الشحنات', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', null],
+                // المزودون الوسطاء (TAS-3962): صفحة لكلٍّ منهم بحسابه وأسعاره وشحناته
+                ['admin.shipping.provider.torod', 'منصة طرود', 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8', null],
+                ['admin.shipping.provider.oto', 'OTO', 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8', null],
             ],
             'الدعم' => [
                 ['admin.support.index', 'تذاكر الدعم', 'M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM9.5 9.5a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2M12 16.5h.01', 'support'],

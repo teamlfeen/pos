@@ -109,7 +109,9 @@ class PlatformShippingTest extends TestCase
     public function test_platform_admin_saves_encrypted_torod_keys_and_checks_connection(): void
     {
         $admin = PlatformAdmin::where('email', 'platform@lfeen.test')->firstOrFail();
-        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('حساب طرود للمنصة')->assertSee('بلا مفاتيح');
+        // لكل مزود صفحته في القائمة الجانبية بإعداد حسابه (TAS-3962)، وصفحة الإعداد العامة ترتبط بها
+        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('data-provider-link="torod"', false)->assertSee(route('admin.shipping.provider.torod'))->assertDontSee('data-torod-account', false);
+        $this->get(route('admin.shipping.provider.torod'))->assertOk()->assertSee('حساب المنصة لدى طرود')->assertSee('data-torod-account', false)->assertSee('بلا مفاتيح');
         $this->put(route('admin.shipping.update'), ['client_id' => '', 'client_secret' => ''])->assertSessionHasErrors(['client_id', 'client_secret']);
         $this->put(route('admin.shipping.update'), ['client_id' => 'plat-id', 'client_secret' => 'plat-sec', 'test_mode' => 1, 'active' => 1])->assertSessionHasNoErrors();
         $raw = (string) DB::table('platform_settings')->where('key', 'torod')->value('value');
@@ -127,7 +129,8 @@ class PlatformShippingTest extends TestCase
         $this->fakeTorod();
         $this->post(route('admin.shipping.check'));
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), 'demo.stage.torod.co/en/api/token') && $r['client_id'] === 'plat-id' && $r['client_secret'] === 'plat-sec');
-        $this->get(route('admin.shipping.edit'))->assertSee('متاح للمتاجر')->assertSee('ناجز إكسبرس')->assertSee(route('shipping.torod-platform-webhook'));
+        $this->get(route('admin.shipping.edit'))->assertSee('متاح للمتاجر')->assertSee('ناجز إكسبرس');
+        $this->get(route('admin.shipping.provider.torod'))->assertSee('متاح للمتاجر')->assertSee(route('shipping.torod-platform-webhook'))->assertSee('data-own-torod', false);
 
         // حفظ دون مفاتيح يُبقيها، والإيقاف يخفيه عن المتاجر
         $this->put(route('admin.shipping.update'), ['test_mode' => 1])->assertSessionHasNoErrors();
@@ -362,6 +365,19 @@ class PlatformShippingTest extends TestCase
         $this->get(route('admin.shipments.index', ['stage' => 'delivered']))->assertOk()->assertDontSee('data-shipment="'.$order->public_id.'"', false);
         $this->get(route('admin.shipments.index', ['q' => 'TR-5501', 'via' => 'platform']))->assertSee('data-shipment="'.$order->public_id.'"', false);
         $this->get(route('admin.shipments.index', ['via' => 'own']))->assertDontSee('data-shipment="'.$order->public_id.'"', false);
+        // الشركة الفعلية لا «كل شركات الشحن المتاحة» (TAS-3962): من اسم الخيار الذي أرجعه طرود، والمزود وتكلفته لديه
+        $this->assertSame(['naqel', 'torod'], [$order->shipping_company, $order->shipping_provider]);
+        $this->assertEquals($order->shipping_cost, $order->provider_cost);
+        $log = $this->get(route('admin.shipments.index'))->assertSee(__(\App\Shipping\Carriers::name('naqel')))->assertSee('عبر طرود بحساب المنصة');
+        $this->assertStringNotContainsString('كل شركات الشحن المتاحة', $log->getContent());
+        $this->get(route('admin.shipments.index', ['carrier' => 'naqel']))->assertSee('data-shipment="'.$order->public_id.'"', false);
+        $this->get(route('admin.shipments.index', ['carrier' => 'barq']))->assertDontSee('data-shipment="'.$order->public_id.'"', false);
+        $this->get(route('admin.shipments.index', ['via' => 'torod']))->assertSee('data-shipment="'.$order->public_id.'"', false);
+        $this->get(route('admin.shipments.index', ['via' => 'oto']))->assertDontSee('data-shipment="'.$order->public_id.'"', false);
+        // صفحة طرود: الشحنة في آخر شحناته، وشحنات الشهر وتكلفتها وما خُصم من المتجر، وناقل في شركاته بشحنة هذا الشهر
+        $page = $this->get(route('admin.shipping.provider.torod'))->assertOk()->assertSee('data-shipment="'.$order->public_id.'"', false)->assertSee('data-provider-company="naqel"', false);
+        $this->assertMatchesRegularExpression('/data-provider-company="naqel".*?shipments\?via=torod&amp;carrier=naqel">1</su', $page->getContent());
+        $this->get(route('admin.shipping.provider.oto'))->assertOk()->assertDontSee('data-shipment="'.$order->public_id.'"', false)->assertSee('حساب المنصة لدى OTO');
         $this->actingAs($this->owner);
 
         // إلغاء الشحنة قبل الاستلام يرد التكلفة مرة واحدة، والشحن من جديد بالشركة نفسها يخصمها مرة أخرى

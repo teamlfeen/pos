@@ -45,7 +45,8 @@ class ShipmentsController extends Controller
             ->when(isset(self::STAGES[$stage]), fn ($w) => self::stage($w, $stage))
             ->when($via === 'platform', fn ($w) => $w->whereIn('shipping_carrier_id', $platformIds))
             ->when($via === 'own', fn ($w) => $w->whereNotIn('shipping_carrier_id', $platformIds))
-            ->when(isset(Carriers::LIST[$code]), fn ($w) => $w->whereHas('carrier', fn ($c) => $c->where('code', $code)))
+            ->when(isset(Carriers::LIST[$code]), fn ($w) => $w->where('shipping_company', $code))
+            ->when(isset(Carriers::PROVIDERS[$via]), fn ($w) => $w->where('shipping_provider', $via)->whereIn('shipping_carrier_id', $platformIds))
             ->when($from, fn ($w) => $w->where('shipped_at', '>=', $from->startOfDay()))
             ->when($to, fn ($w) => $w->where('shipped_at', '<=', $to->endOfDay()))
             ->with('store:id,name', 'carrier:id,code,label,settings')
@@ -77,7 +78,7 @@ class ShipmentsController extends Controller
     }
 
     /** مرحلة الشحنة: الاستلام من picked_at، والتوصيل من delivered_at أو حالة الشركة (BUG-4592) */
-    private static function stage(Builder $w, string $stage): Builder
+    public static function stage(Builder $w, string $stage): Builder
     {
         return match ($stage) {
             'problem' => $w->whereIn('shipment_status', ['returned', 'failed']),
