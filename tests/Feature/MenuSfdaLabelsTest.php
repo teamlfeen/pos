@@ -147,4 +147,20 @@ class MenuSfdaLabelsTest extends TestCase
         $this->assertSame($groups, ModifierGroup::where('establishment_id', $est->id)->count());
         $this->assertSame(['pickup'], MenuOrdering::enabled($branch->refresh()));
     }
+
+    public function test_an_existing_preview_with_saved_ordering_is_completed_once(): void
+    {
+        // حساب معاينة قائم قبل TAS-3958: طرق طلبه محفوظة (استلام فقط) ولا علامة له، فيُستكمل مرة واحدة بلا تكرار للإضافات
+        $this->artisan('demo:accounts', ['keys' => ['restaurant']])->assertSuccessful();
+        $est = User::where('email', DemoAccounts::email('restaurant'))->firstOrFail()->establishment;
+        $branch = $est->branches()->orderBy('id')->first();
+        $groups = ModifierGroup::where('establishment_id', $est->id)->count();
+        $est->forceFill(['settings' => array_diff_key((array) $est->settings, ['demo_menu' => 1])])->save();
+        MenuOrdering::save($branch->refresh(), ['pickup' => ['on' => true]]);
+
+        $this->artisan('demo:accounts', ['keys' => ['restaurant']])->assertSuccessful();
+        $this->assertSame(['dine_in', 'pickup', 'curbside', 'delivery'], MenuOrdering::enabled($branch->refresh()));
+        $this->assertSame($groups, ModifierGroup::where('establishment_id', $est->id)->count());
+        $this->assertTrue((bool) $est->refresh()->settings['demo_menu']);
+    }
 }

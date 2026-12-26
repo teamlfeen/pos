@@ -240,13 +240,14 @@ class DemoAccounts
     /**
      * منيو المطعم والمقهى (TAS-3958): يطلب منه العميل مباشرة (محلي، واستلام من المحل أو من السيارة، وتوصيل في دائرة 10 كم)،
      * بنمط تطبيقات الطلب، وأصنافه بالوصف والسعرات والقيم الغذائية (الكافيين والملح) ومسببات الحساسية والإضافات وما يُطلب معها.
-     * يعمل مرة واحدة: الفرع الذي ضُبطت طرق طلبه لا يُمس.
+     * يعمل مرة واحدة لكل حساب (العلامة settings.demo_menu)، فيُستكمل به حساب المعاينة القائم ولو حُفظت طرق طلبه من قبل،
+     * وما يضبطه التاجر بعده لا يُمس.
      */
     private function restaurantMenu(Establishment $est, string $key): bool
     {
         $data = (require database_path('data/demo-menu.php'))[$key] ?? null;
         $branch = $est->branches()->orderBy('id')->first();
-        if (! $data || ! $branch || ! empty($branch->menu_ordering)) {
+        if (! $data || ! $branch || ! empty(((array) $est->settings)['demo_menu'])) {
             return false;
         }
         $products = Product::where('establishment_id', $est->id)->whereIn('name_en', array_keys($data['items']))->get()->keyBy('name_en');
@@ -258,9 +259,9 @@ class DemoAccounts
                 'allergens' => $allergens ?: null, 'menu_tags' => $tags ?: null, 'menu_note' => true]);
         }
         foreach ($data['groups'] as $i => [$name, $nameEn, $min, $max, $options, $items]) {
-            $group = ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $i, 'is_active' => true]);
+            $group = ModifierGroup::firstOrCreate(['establishment_id' => $est->id, 'name' => $name], ['name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $i, 'is_active' => true]);
             foreach ($options as $j => $o) {
-                $group->options()->create(['name' => $o[0], 'name_en' => $o[1], 'price' => $o[2], 'is_default' => $o[3] ?? false, 'sort' => $j, 'is_active' => true]);
+                $group->options()->firstOrCreate(['name' => $o[0]], ['name_en' => $o[1], 'price' => $o[2], 'is_default' => $o[3] ?? false, 'sort' => $j, 'is_active' => true]);
             }
             foreach ($items as $en) {
                 $products->get($en)?->modifierGroups()->syncWithoutDetaching([$group->id]);
@@ -281,6 +282,7 @@ class DemoAccounts
             'accept' => 'auto',
         ]);
         MenuDesign::save($est, null, MenuDesign::applyTemplate(MenuDesign::defaults($est), 'app'));
+        $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['demo_menu' => true])])->save();
 
         return true;
     }
