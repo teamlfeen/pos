@@ -152,6 +152,14 @@ class ManualStoreOrderTest extends TestCase
             ->assertSee('moScan', false)->assertSee(__('الطلب فارغ'))->assertSee(__('طريقة الاستلام'))->assertSee(__('طريقة التوصيل'))->assertSee(__('إنشاء الطلب'));
     }
 
+    public function test_customer_is_one_search_field_without_separate_name_and_phone_inputs(): void
+    {
+        // العميل الجديد يُضاف من البحث نفسه (/parties/quick)، فلا حقلا اسم وجوال تحت الحقل
+        $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()
+            ->assertSee('id="moParty"', false)->assertSee('data-picker="customer"', false)->assertSee(__('اختر العميل…'))
+            ->assertDontSee('id="moName"', false)->assertDontSee('id="moPhone"', false)->assertDontSee(__('عميل جديد (اكتب الاسم والجوال)'));
+    }
+
     public function test_address_dialog_lists_saved_addresses_and_adds_one_with_map_search_centred_on_the_store_branch(): void
     {
         \App\Models\Branch::whereKey($this->store->branch_id)->update(['lat' => 21.5433, 'lng' => 39.1728]);

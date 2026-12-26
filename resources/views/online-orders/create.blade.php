@@ -47,14 +47,10 @@
                         <div><label class="label" for="moStore">{{ __('المتجر') }}</label><select id="moStore" name="online_store_id" class="input" required>@foreach ($m['stores'] as $s)<option value="{{ $s['id'] }}" @selected(old('online_store_id') == $s['id'])>{{ $s['name'] }}</option>@endforeach</select></div>
                     @endif
 
-                    {{-- العميل: مسجل (F3) أو جديد بالاسم والجوال، ويُنشأ تلقائيًا مع الطلب --}}
+                    {{-- العميل: حقل واحد بالبحث (F3)، والعميل الجديد يُضاف من البحث نفسه بالاسم والجوال كما في نقطة البيع --}}
                     <div>
                         <label class="label" for="moParty">{{ __('العميل') }} <kbd class="kbd max-lg:hidden">F3</kbd></label>
-                        <select id="moParty" name="party_id" class="input" data-picker="customer"><option value="">— {{ __('عميل جديد (اكتب الاسم والجوال)') }} —</option>@foreach ($m['parties'] as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}" @selected(old('party_id', $party) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select>
-                        <div class="mt-2 grid grid-cols-2 gap-2" data-mo-new>
-                            <input id="moName" name="name" maxlength="120" class="input" value="{{ old('name') }}" placeholder="{{ __('اسم العميل') }}" aria-label="{{ __('اسم العميل') }}">
-                            <input id="moPhone" name="phone" maxlength="30" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx" class="input" value="{{ old('phone') }}" aria-label="{{ __('الجوال') }}">
-                        </div>
+                        <select id="moParty" name="party_id" class="input" data-picker="customer"><option value="">{{ __('اختر العميل…') }}</option>@foreach ($m['parties'] as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}" @selected(old('party_id', $party) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select>
                     </div>
 
                     {{-- طريقة الاستلام --}}
@@ -441,9 +437,6 @@
             form.querySelector('[data-mo-linkhint]').hidden = pay() !== 'link';
             if (pay() === 'now' && !$('moPays').children.length) addPay({ amount: total ? total.toFixed(2) : '' });
             $('moPays').querySelectorAll('input,select').forEach((el) => el.disabled = pay() !== 'now');
-            const party = $('moParty').value;
-            form.querySelector('[data-mo-new]').hidden = !!party;
-            $('moName').required = $('moPhone').required = !party;
             favs();
         }
 
@@ -499,6 +492,7 @@
         form.addEventListener('submit', (e) => {
             renumberPays();
             if (!body.children.length) { e.preventDefault(); $('moErr').textContent = __('أضف صنفًا واحدًا على الأقل.'); $('moErr').classList.remove('hidden'); return scan.focus(); }
+            if (!$('moParty').value) { e.preventDefault(); $('moErr').textContent = __('اختر العميل.'); $('moErr').classList.remove('hidden'); return ($('moParty-pk') || $('moParty')).click(); }
             if (ful() === 'delivery' && !addr.sel) { e.preventDefault(); $('moErr').textContent = __('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.'); $('moErr').classList.remove('hidden'); return; }
             form.querySelectorAll('[data-mo-submit]').forEach((b) => b.disabled = true);
         });
