@@ -36,7 +36,9 @@ class LoyaltyCardController extends Controller
             'storeLogo' => CardDesign::dataUri($bb ? \App\Support\BranchBrand::logoPath($bb) : ($est->settings['invoice']['logo'] ?? null)),
             'brandBranches' => \App\Support\BranchBrand::enabled($est) ? $est->branches()->get()->each->setRelation('establishment', $est)->filter(fn ($b) => \App\Support\BranchBrand::active($b))->values() : collect(),
             // رسم النشاط لختم «بحسب النشاط» (TAS-3944)
-            'stampArt' => ['svg' => \App\Wallet\StampArt::svg($art = str_starts_with($design['stamp_shape'], 'art:') ? substr($design['stamp_shape'], 4) : \App\Wallet\StampArt::forEstablishment($est, $design['branch'])), 'box' => \App\Wallet\StampArt::logoBox($art)],
+            'stampArt' => ['svg' => \App\Wallet\StampArt::svg($art = str_starts_with($design['stamp_shape'], 'art:') ? substr($design['stamp_shape'], 4) : \App\Wallet\StampArt::forEstablishment($est, $design['branch'])), 'box' => \App\Wallet\StampArt::logoBox($art),
+                // المقهى: الكوب الواقعي بالشعار المحفوظ كما يرسمه الخادم (TAS-3949)، المكتسب وغير المكتسب
+                'real' => $art === 'cup' ? \App\Wallet\RealCup::preview(\App\Wallet\Images::onDark($est, $design['logo'] ?: ($bb ? \App\Support\BranchBrand::logoPath($bb) : null))[0] ?? null) : null],
             'stripImage' => CardDesign::dataUri($design['strip_image']),
             // التصميم الحر (TAS-3946): صورتا الختم، وبطاقة الموظف، وتبويب Poster فقط إن كان مفعّلًا
             'stampOn' => CardDesign::dataUri($design['stamp_on']),

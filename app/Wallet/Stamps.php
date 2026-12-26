@@ -74,6 +74,13 @@ class Stamps
 
                 continue;
             }
+            if ($artKey === 'cup') {
+                // المقهى: كوب ورقي واقعي عليه الشعار (TAS-3949)، بأكبر ارتفاع تسمح به الخانة
+                $ph = (int) round(min($ch * 0.86, $cw * 0.9 / RealCup::ASPECT));
+                self::paste($img, RealCup::image($ph, $logo, $filled), $cx, $cy, (int) round($cw * 0.9), $ph);
+
+                continue;
+            }
             if ($art) {
                 // رسم النشاط بلا دائرة يملأ الخانة، وعليه الشعار: المكتسب بلون النص كاملًا، وغير المكتسب باهت (مرجع حسن IMG_6727)
                 self::art($img, $art, $artKey, $cx, $cy, (int) round($cell * 0.94), $filled ? $solid : $faint, $logo, $filled ? $ink : $faintInk, $filled);

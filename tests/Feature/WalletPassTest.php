@@ -15,6 +15,7 @@ use App\Services\Loyalty;
 use App\Wallet\ApplePass;
 use App\Wallet\CardDesign;
 use App\Wallet\GoogleWallet;
+use App\Wallet\RealCup;
 use App\Wallet\StampArt;
 use App\Wallet\Stamps;
 use App\Wallet\StoreInfo;
@@ -514,6 +515,59 @@ class WalletPassTest extends TestCase
             $h += $white(225, $y) ? 1 : 0;
         }
         $this->assertGreaterThan(150, $h);
+    }
+
+    public function test_cafe_stamp_is_a_real_paper_cup_with_the_logo_wrapped_on_it(): void
+    {
+        // طلب حسن 26/12 (TAS-3949): «جيب كوب حقيقي وضع عليه الشعار»
+        $png = function (int $w, int $h, callable $paint) {
+            $img = imagecreatetruecolor($w, $h);
+            imagesavealpha($img, true);
+            imagealphablending($img, false);
+            imagefill($img, 0, 0, imagecolorallocatealpha($img, 0, 0, 0, 127));
+            $paint($img);
+
+            return $img;
+        };
+        $rgb = fn (\GdImage $img, int $x, int $y) => imagecolorsforindex($img, imagecolorat($img, $x, $y));
+        // شعار أبيض على شفاف (شعار الخلفيات الداكنة)، وحروف بيضاء داخل مربع أخضر
+        $white = $png(200, 100, fn ($i) => imagefilledrectangle($i, 20, 20, 179, 79, imagecolorallocate($i, 255, 255, 255)));
+        $plate = $png(200, 100, function ($i) {
+            imagefilledrectangle($i, 0, 0, 199, 99, imagecolorallocate($i, 10, 130, 80));
+            imagefilledrectangle($i, 80, 30, 119, 69, imagecolorallocate($i, 255, 255, 255));
+        });
+
+        $cup = RealCup::image(400, $white, true);
+        $this->assertSame([(int) round(400 * RealCup::ASPECT), 400], [imagesx($cup), imagesy($cup)]);
+        [$cx, $w] = [intdiv(imagesx($cup), 2), imagesx($cup)];
+        // ورق أبيض بتظليل أسطواني: اليسار المضاء أفتح من الحافة اليمنى، والزوايا خارج الكوب شفافة
+        $this->assertGreaterThan(225, $rgb($cup, (int) ($cx - $w * 0.2), 330)['red']);
+        $this->assertGreaterThan($rgb($cup, (int) ($cx + $w * 0.3), 330)['red'] + 25, $rgb($cup, (int) ($cx - $w * 0.2), 330)['red']);
+        $this->assertSame(127, $rgb($cup, 2, 390)['alpha']);
+        // الغطاء فوق الجسم
+        $this->assertLessThan(20, $rgb($cup, $cx, 40)['alpha']);
+        // الشعار الأبيض يُطبع داكنًا على الورق الأبيض
+        $this->assertLessThan(90, $rgb($cup, $cx, 212)['red']);
+
+        // الحروف البيضاء داخل المربع الأخضر تبقى بيضاء، والمربع بلونه
+        $cup = RealCup::image(400, $plate, true);
+        $this->assertGreaterThan(200, $rgb($cup, $cx, 212)['red']);
+        $green = $rgb($cup, (int) ($cx - $w * 0.15), 212);
+        $this->assertGreaterThan($green['red'] + 40, $green['green']);
+
+        // غير المكتسب رمادي باهت
+        $off = $rgb(RealCup::image(400, $plate, false), (int) ($cx - $w * 0.15), 212);
+        $this->assertSame($off['red'], $off['green']);
+        $this->assertGreaterThan(70, $off['alpha']);
+
+        // صفحة التصميم: المعاينة بصورتي الكوب الواقعي من الخادم لنشاط المقهى
+        $est = $this->owner->establishment;
+        $primary = Activity::where(['establishment_id' => $est->id, 'is_primary' => true])->first()
+            ?? Activity::create(['establishment_id' => $est->id, 'name' => 'رئيسي', 'is_primary' => true]);
+        $primary->update(['mode' => 'restaurant', 'kind' => 'cafe']);
+        $real = $this->actingAs($this->owner)->get(route('loyalty.card'))->assertOk()->viewData('stampArt')['real'];
+        $this->assertCount(2, $real);
+        $this->assertStringStartsWith('data:image/png;base64,', $real[0]);
     }
 
     public function test_default_stamp_is_the_activity_drawing_with_the_logo_on_earned_stamps(): void

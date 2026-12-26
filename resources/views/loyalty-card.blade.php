@@ -452,6 +452,8 @@
                     let rows = 1, per = slots, cellPx = 0;
                     for (let r = 1; r <= Math.min(4, slots); r++) { const p = Math.ceil(slots / r), size = Math.min(w / p, h / r); if (size > cellPx) [rows, per, cellPx] = [r, p, size]; }
                     const d = Math.floor(cellPx * .8);
+                    // خانة كل عمود عرض المساحة على عدد الأعمدة، وكل صف ارتفاعه على عدد الصفوف (TAS-3947، كالخادم)
+                    const cw = w / per, ch = h / rows;
                     const cell = (i) => {
                         const on = i < st.have;
                         // صورة التاجر (TAS-3946): المكتمل، وغير المكتمل أو المكتمل باهتًا
@@ -460,6 +462,10 @@
                             return `<img src="${src}" alt="" style="width:${s}px;height:${s}px;object-fit:contain;${!on && !stampOff ? 'opacity:.3' : ''}">`;
                         }
                         // رسم النشاط (TAS-3944، BUG-5124): كبير بلا دائرة وعليه الشعار، والمكتسب بلون النص كاملًا وغير المكتسب باهت
+                        if (shape === 'auto' && stampArt.real) {
+                            // المقهى: الكوب الواقعي بالشعار كما يرسمه الخادم (TAS-3949)
+                            return `<img src="${stampArt.real[on ? 0 : 1]}" alt="" style="height:${Math.floor(Math.min(ch * .86, cw * .9 / .74))}px">`;
+                        }
                         if (shape === 'auto') {
                             const b = stampArt.box, mark = logo && b ? `<span style="position:absolute;left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%;background:${on ? c.bg : mix(c.bg, c.fg, .18)};-webkit-mask:url('${logo}') center/contain no-repeat;mask:url('${logo}') center/contain no-repeat"></span>` : '';
                             const s = Math.floor(cellPx * .94);
@@ -471,9 +477,9 @@
                             : `<svg viewBox="0 0 100 100" class="h-full w-full" style="color:${tone}">${svg[svg[shape] ? shape : 'check']}</svg>`;
                         return `<span class="flex items-center justify-center rounded-full" style="width:${d}px;height:${d}px;${on ? `background:${c.fg}` : `border:2px solid ${rgba(c.fg, .35)}`}">${inner}</span>`;
                     };
-                    const cells = Array.from({length: slots}, (_, i) => cell(i));
-                    const lines = Array.from({length: rows}, (_, r) => `<div class="flex justify-center" style="gap:${Math.floor(cellPx * .2)}px">${cells.slice(r * per, (r + 1) * per).join('')}</div>`);
-                    return `<div class="flex flex-col" dir="rtl" style="gap:${Math.floor(cellPx * .2)}px">${lines.join('')}</div>`;
+                    const cells = Array.from({length: slots}, (_, i) => `<div class="flex shrink-0 items-center justify-center" style="width:${cw}px">${cell(i)}</div>`);
+                    const lines = Array.from({length: rows}, (_, r) => `<div class="flex justify-center" style="height:${ch}px">${cells.slice(r * per, (r + 1) * per).join('')}</div>`);
+                    return `<div class="flex flex-col" dir="rtl">${lines.join('')}</div>`;
                 };
 
                 // Apple Wallet (storeCard كما يبنيه ApplePass بعد BUG-5124): الشعار والاسم بخط Cairo Bold في سطر واحد يسار الرأس،
