@@ -88,7 +88,9 @@ class DigitalDeliveryChoiceTest extends TestCase
     {
         $p = $this->file();
         // الطرق المتاحة تصل إلى صفحة الدفع ليختار العميل منها
-        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('\u0022dways\u0022:[\u0022page\u0022,\u0022email\u0022]', false)->assertSee('data-digital-ways', false);
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('\u0022dways\u0022:[\u0022page\u0022,\u0022email\u0022]', false)->assertSee('data-digital-ways', false)
+            // زر «متابعة» في خطوة التسليم يبقى بعد كتابة الطرق في جسمها، وإلا علق العميل عندها (طلب حسن 26/12)
+            ->assertSee('data-step-foot', false)->assertSee("body.append(foot)", false)->assertSee('const DAUTO = DIGITAL && !DPICK && !NEED_MAIL', false);
         // البريد يحتاج عنوانًا صحيحًا
         $this->order($p, ['digital_send' => 'email', 'digital_email' => 'not-an-email'])->assertUnprocessable()->assertJsonValidationErrors('digital_email');
         // واتساب لم يتحه المتجر لهذا المنتج

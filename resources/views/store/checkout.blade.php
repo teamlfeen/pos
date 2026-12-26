@@ -401,9 +401,12 @@ const CO = (() => {
         const mailBox = NEED_MAIL ? `<div class="mt-3" data-digital-mail><label for="c-dmail" class="label">${__('بريدك الإلكتروني')}</label>
                 <input type="email" name="digital_email" id="c-dmail" class="input" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com" required>
                 <span class="mt-1 block text-xs text-slate-500">${__('مطلوب للمنتجات الرقمية: يُحفظ في حسابك لتصلك عليه فواتيرك ومشترياتك.')}</span></div>` : '';
+        // زر «متابعة» داخل جسم الخطوة: يُعاد بعد كتابة محتوى التسليم الرقمي، وإلا علق العميل عند هذه الخطوة
+        const foot = body.querySelector('[data-step-foot]');
         body.innerHTML = SERVICES ? `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('طلبك خدمات تُنفَّذ عن بُعد بلا استلام ولا توصيل: يتابعه المتجر معك بعد تأكيد الدفع، ويسلّمك العمل في صفحة الطلب.')}</p>`
             : DPICK ? `<p class="mb-3 text-sm text-slate-600 dark:text-slate-300" data-digital-note>${DPREP ? __('سلتك منتجات رقمية بلا شحن، يجهّز المتجر بعضها بعد طلبك ثم يسلّمها. كيف تريد أن تصلك؟') : __('سلتك منتجات رقمية بلا شحن: تصلك فور تأكيد الدفع. كيف تريد أن تصلك؟')}</p><div class="grid gap-2" data-digital-ways>${DWAYS.map(radio).join('')}</div>${mailBox}`
             : `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${DPREP ? __('سلتك منتجات رقمية يجهّز المتجر بعضها بعد طلبك، ثم تصلك في صفحة الطلب وفي «مشترياتي الرقمية»') : __('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»')}.</p>${NEED_MAIL ? mailBox + '<input type="hidden" name="digital_send" value="page">' : ''}`;
+        if (foot) { foot.querySelector('[data-step-next]').textContent = __('متابعة'); body.append(foot); }
         const syncWay = () => { const m = $('c-dmail'), on = document.querySelector('[name=digital_send]:checked')?.value === 'email'; if (m && !NEED_MAIL) { m.classList.toggle('hidden', !on); m.required = on; m.disabled = !on; } };
         body.querySelectorAll('[name=digital_send]').forEach(r => r.addEventListener('change', () => { syncWay(); if (r.value === 'email' && r.checked) $('c-dmail')?.focus(); }));
         syncWay();
@@ -613,7 +616,9 @@ const CO = (() => {
     // الخطوات (TAS-2789): «خطوة بعد خطوة» تفتح كل خطوة بعد تأكيد التي قبلها، و«كل الخطوات ظاهرة» تعرضها معًا ويتابع المؤشر اكتمالها
     const ORDER = ['customer', 'fulfilment', 'payment'], sec = k => document.querySelector(`[data-step=${k}]`);
     const confirmed = new Set(LOGGED ? ['customer'] : []);
-    if (DIGITAL && !DPICK) confirmed.add('fulfilment');
+    // التسليم الرقمي بلا اختيار ولا بريد مطلوب يُتجاوز، وإلا يكمله العميل كأي خطوة
+    const DAUTO = DIGITAL && !DPICK && !NEED_MAIL;
+    if (DAUTO) confirmed.add('fulfilment');
     const phoneOk = v => String(v || '').replace(/\D/g, '').length >= 7;
     // سبب تعذّر إكمال الخطوة (فارغ = جاهزة)
     function why(k) {
@@ -674,7 +679,7 @@ const CO = (() => {
         document.querySelectorAll('[data-bar-btn]').forEach(b => { b.disabled = blocked; b.textContent = ready ? sendLabel() : __('متابعة'); });
     }
     function go(k, scroll = true) {
-        ORDER.slice(ORDER.indexOf(k)).forEach(x => (x !== 'customer' || !LOGGED) && !(x === 'fulfilment' && DIGITAL && !DPICK) && confirmed.delete(x));
+        ORDER.slice(ORDER.indexOf(k)).forEach(x => (x !== 'customer' || !LOGGED) && !(x === 'fulfilment' && DAUTO) && confirmed.delete(x));
         steps();
         if (scroll) sec(current()).scrollIntoView({block: 'start', behavior: 'smooth'});
     }
