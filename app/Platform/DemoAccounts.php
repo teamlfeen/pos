@@ -303,9 +303,11 @@ class DemoAccounts
         $data = (require database_path('data/demo-raw.php'))[$key] ?? null;
         $owner = User::where('establishment_id', $est->id)->where('role', 'owner')->orderBy('id')->first();
         $location = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->orderBy('id')->value('location_id');
-        if (! $data || ! $owner || ! $location || ! empty(((array) $est->settings)['demo_raw'])) {
+        if (! $data || ! $owner || ! $location) {
             return false;
         }
+        // الحساب القائم يأخذ الخامات الجديدة فقط، ولا تُعاد وصفاته ولا إعداداته التي ربما عدّلها التاجر
+        $first = empty(((array) $est->settings)['demo_raw']);
         $cat = Category::firstOrCreate(['establishment_id' => $est->id, 'name' => 'الخامات'], ['name_en' => 'Raw materials']);
         $suppliers = array_map(fn ($s) => Party::firstOrCreate(['establishment_id' => $est->id, 'name' => $s[0]], ['kind' => 'company', 'is_supplier' => true, 'phone' => $s[1], 'email' => $s[2]]), $data['suppliers']);
         $raw = [];
@@ -318,6 +320,9 @@ class DemoAccounts
             }
             DB::table('stock_levels')->where(['location_id' => $location, 'product_id' => $p->id])->update(['reorder_level' => $reorder]);
             $raw[$sku] = $p;
+        }
+        if (! $first) {
+            return false;
         }
         $products = Product::where('establishment_id', $est->id)->whereIn('name_en', array_keys($data['recipes']))->get()->keyBy('name_en');
         foreach ($data['recipes'] as $en => $rows) {
@@ -340,6 +345,10 @@ class DemoAccounts
             return;
         }
         $raw = Product::where('establishment_id', $est->id)->whereIn('sku', array_keys($data['raw']))->pluck('id', 'sku');
+        // نوع الخامة (TAS-3963): التغليف للوصفة فقط، ومستهلكات التشغيل تُصرف بالجرد، وتُضبط في الحساب القائم أيضًا
+        foreach ($data['kinds'] ?? [] as $kind => $skus) {
+            Product::where('establishment_id', $est->id)->where('is_sellable', false)->whereIn('sku', $skus)->update(['material_kind' => $kind]);
+        }
         foreach ($data['options'] as [$group, $name, $sku, $qty, $replaces]) {
             if (isset($raw[$sku])) {
                 ModifierOption::whereHas('group', fn ($g) => $g->where(['establishment_id' => $est->id, 'name' => $group]))->where('name', $name)

@@ -196,7 +196,8 @@ class ProductController extends Controller
     public function stockOptions(Request $request): JsonResponse
     {
         // sellable: صنف للبيع (يصلح مكوّن طقم)، وغيره خامة (مكوّن وصفة التصنيع)، والوحدة باسمها لا برمزها (pcs)
-        return response()->json(Product::where('establishment_id', $request->user()->establishment_id)->where('type', 'stock')
+        // ومستهلكات التشغيل لا تدخل الوصفة (TAS-3963)
+        return response()->json(Product::where('establishment_id', $request->user()->establishment_id)->usableIn('recipe')
             ->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost', 'is_sellable'])
             ->map(fn ($p) => ['unit' => __(Product::unitLabel($p->unit)), 'sellable' => (bool) $p->is_sellable] + $p->only(['id', 'name', 'sku', 'cost'])));
     }
@@ -549,9 +550,13 @@ class ProductController extends Controller
         if ($rows->has($product->id)) {
             throw ValidationException::withMessages(['components' => __('الصنف لا يكون مكوّنًا لنفسه.')]);
         }
-        $valid = Product::where('establishment_id', $product->establishment_id)->where('type', 'stock')->whereIn('id', $rows->keys())->pluck('id');
+        $valid = Product::where('establishment_id', $product->establishment_id)->where('type', 'stock')->whereIn('id', $rows->keys())->get(['id', 'name', 'is_sellable', 'material_kind']);
         if ($valid->count() !== $rows->count()) {
             throw ValidationException::withMessages(['components' => __('مكوّن غير صالح (يجب أن يكون صنفًا مخزنيًا).')]);
+        }
+        // مستهلكات التشغيل (TAS-3963) تُصرف بالجرد ولا تدخل وصفة ولا طقمًا
+        if ($supply = $valid->first(fn ($p) => ! Product::MATERIAL_KINDS[$p->materialKind()][2])) {
+            throw ValidationException::withMessages(['components' => __('«:name» من مستهلكات التشغيل، فلا يدخل الوصفة. غيّر نوع الخامة إن كان مكوّنًا أو تغليفًا.', ['name' => $supply->name])]);
         }
         // منع الدوران: مكوّن يستخدم هذا الصنف في وصفته
         $loop = DB::table('product_components')->whereIn('product_id', $rows->keys())->where('component_id', $product->id)->exists();
@@ -704,6 +709,7 @@ class ProductController extends Controller
             'specs.*' => ['array'],
             'specs.*.*' => ['nullable', 'string', 'max:200'],
             'storage' => ['nullable', Rule::in(array_keys(Product::STORAGE))],
+            'material_kind' => ['nullable', Rule::in(array_keys(Product::MATERIAL_KINDS))],
             'storage_public' => ['nullable', 'boolean'],
             'fulfilments' => [Rule::requiredIf(fn () => $request->has('fulfilment_form') && in_array($request->input('type'), ['stock', 'bundle'], true)), 'nullable', 'array'],
             'fulfilments.*' => [Rule::in(array_keys(Product::FULFILMENTS))],
@@ -912,7 +918,7 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['channels', 'extra_category_ids', 'barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'seo_title', 'seo_description', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
+            ...collect($data)->except(['channels', 'extra_category_ids', 'barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'material_kind', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'seo_title', 'seo_description', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
             ...$this->digitalAttributes($data, $product),
             // بيانات الدواء من قسمها في النافذة (نشاط الصيدلية)، وإلا تبقى كما هي
             ...($request->has('drug_section') ? collect(self::DRUG_FIELDS)->mapWithKeys(fn ($k) => [$k => $k === 'rx_required' ? $request->boolean('rx_required') : (trim((string) ($data[$k] ?? '')) ?: null)])->all() : []),
@@ -960,6 +966,8 @@ class ProductController extends Controller
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),
             // ظروف التخزين للصنف المخزني فقط، والإضافة السريعة لا ترسلها فتبقى كما هي
             'storage' => $data['type'] !== 'stock' ? null : ($request->has('storage') ? (($data['storage'] ?? 'ambient') === 'ambient' ? null : $data['storage']) : $product?->storage),
+            // نوع الخامة (TAS-3963) للمخزني غير المعروض للبيع، والمكوّن = null، والإضافة السريعة لا ترسله فيبقى كما هو
+            'material_kind' => $data['type'] !== 'stock' || $request->boolean('is_sellable', (bool) ($product?->is_sellable ?? true)) ? null : ($request->has('material_kind') ? (($data['material_kind'] ?? 'ingredient') === 'ingredient' ? null : $data['material_kind']) : $product?->material_kind),
             'storage_public' => $data['type'] === 'stock' && ($request->has('storage_public') ? $request->boolean('storage_public') : (bool) $product?->storage_public),
             // طرق الاستلام في نقطة البيع (TAS-2903): للمخزني والطقم، والكل = null
             'fulfilments' => ! in_array($data['type'], ['stock', 'bundle'], true) ? null : ($request->has('fulfilment_form') ? Product::cleanFulfilments($data['fulfilments'] ?? []) : $product?->fulfilments),

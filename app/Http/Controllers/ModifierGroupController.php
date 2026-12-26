@@ -28,8 +28,8 @@ class ModifierGroupController extends Controller
             'products' => Product::linkable()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(['id', 'public_id', 'name', 'category_id']),
             // أصناف المتجر التي يمكن أن يكون الخيار أحدها (TAS-3647): باسميها وسعرها وصورتها
             'items' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get(),
-            // المكونات التي يخصمها الخيار من المخزون: الأصناف المخزنية (ومنها الخامات غير المعروضة للبيع)
-            'parts' => Product::query()->where(['establishment_id' => $est, 'is_active' => true, 'type' => 'stock'])->orderBy('name')->get(['id', 'public_id', 'name', 'unit']),
+            // المكونات التي يخصمها الخيار من المخزون: الأصناف المخزنية (ومنها الخامات غير المعروضة للبيع)، بلا مستهلكات التشغيل (TAS-3963)
+            'parts' => Product::query()->where(['establishment_id' => $est, 'is_active' => true])->usableIn('recipe')->orderBy('name')->get(['id', 'public_id', 'name', 'unit', 'is_sellable', 'material_kind']),
             'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->pluck('name', 'id'),
         ]);
     }
@@ -118,7 +118,16 @@ class ModifierGroupController extends Controller
         // مكوّن الخيار: صنف مخزني من المنشأة نفسها، وكميته أكبر من صفر
         // والخامة التي يحل محلها في الوصفة (TAS-3963) صنف مخزني من المنشأة أيضًا، وتلزمها خامة بديلة
         $parts = array_filter([...array_map(fn ($o) => (int) ($o['product_id'] ?? 0), $data['options']), ...array_map(fn ($o) => (int) ($o['replaces_id'] ?? 0), $data['options'])]);
-        $stocked = $parts ? Product::query()->where(['establishment_id' => $request->user()->establishment_id, 'type' => 'stock'])->whereIn('id', $parts)->pluck('id')->all() : [];
+        $stockRows = $parts ? Product::query()->where(['establishment_id' => $request->user()->establishment_id, 'type' => 'stock'])->whereIn('id', $parts)->get(['id', 'name', 'is_sellable', 'material_kind']) : collect();
+        $stocked = $stockRows->pluck('id')->all();
+        // نوع الخامة (TAS-3963): ما يخصمه الخيار مكوّن، أما التغليف فيُختار بديلًا لتغليف في الوصفة فقط (كوب كبير بدل العادي)، ومستهلكات التشغيل لا تُختار أبدًا
+        $kinds = $stockRows->mapWithKeys(fn ($p) => [$p->id => $p->materialKind()]);
+        foreach ($data['options'] as $o) {
+            $kind = $kinds[(int) ($o['product_id'] ?? 0)] ?? null;
+            if ($kind && ! Product::MATERIAL_KINDS[$kind][3] && ! ($kind === 'packaging' && ($kinds[(int) ($o['replaces_id'] ?? 0)] ?? null) === 'packaging')) {
+                throw ValidationException::withMessages(['options' => __('«:name» :kind، فلا يُختار في الإضافات. يدخل الوصفة فقط، أو غيّر نوع الخامة إلى «مكوّن».', ['name' => $stockRows->firstWhere('id', (int) $o['product_id'])->name, 'kind' => __(Product::MATERIAL_KINDS[$kind][0])])]);
+            }
+        }
         foreach ($data['options'] as $o) {
             if (! empty($o['product_id']) && ! in_array((int) $o['product_id'], $stocked, true)) {
                 throw ValidationException::withMessages(['options' => __('مكوّن «:name» يجب أن يكون صنفًا مخزنيًا.', ['name' => trim($o['name'])])]);

@@ -24636,5 +24636,12 @@
     "صُنع بحب عبر": "Made with love by",
     "صُنع بحب عبر لفين": "Made with love by LFEEN",
     "«:name» يحل محل خامة: اختر الخامة البديلة التي يخصمها، وخامة أخرى من الوصفة.": "“:name” replaces an ingredient: choose the substitute it deducts, and a different recipe ingredient.",
-    "بدل": "Instead of"
+    "بدل": "Instead of",
+    "نوع الخامة": "Material type",
+    "يدخل الوصفات ويُختار في الإضافات، مثل البن والحليب والسيروب": "Used in recipes and selectable in add-ons, such as coffee beans, milk and syrups",
+    "يدخل الوصفة فقط، مثل الأكواب والأغطية والأكياس": "Used in recipes only, such as cups, lids and bags",
+    "مستهلكات تشغيل": "Operating supplies",
+    "لا يدخل الوصفات ولا الإضافات، ويُصرف بالجرد، مثل المنظفات": "Not used in recipes or add-ons; issued through stock counts, such as cleaning products",
+    "«:name» من مستهلكات التشغيل، فلا يدخل الوصفة. غيّر نوع الخامة إن كان مكوّنًا أو تغليفًا.": "\":name\" is an operating supply, so it cannot be part of a recipe. Change its material type if it is an ingredient or packaging.",
+    "«:name» :kind، فلا يُختار في الإضافات. يدخل الوصفة فقط، أو غيّر نوع الخامة إلى «مكوّن».": "\":name\" is :kind, so it cannot be chosen in add-ons. Use it in the recipe only, or change its material type to \"Ingredient\"."
 }

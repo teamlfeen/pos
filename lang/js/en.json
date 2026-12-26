@@ -2047,5 +2047,8 @@
     "المبلغ المقبوض": "Amount received",
     "يحل محل خامة في الوصفة": "Replaces a recipe ingredient",
     "— إضافة على الوصفة —": "— Added to the recipe —",
-    "كمية الوصفة": "Recipe quantity"
+    "كمية الوصفة": "Recipe quantity",
+    "مكوّنات": "Ingredients",
+    "تغليف (بديل لتغليف في الوصفة فقط)": "Packaging (only to replace packaging in the recipe)",
+    "التغليف لا يُضاف على الوصفة: اختره بديلًا لتغليف فيها من «بدل».": "Packaging is not added on top of the recipe: choose it to replace packaging in the recipe under \"Instead of\"."
 }

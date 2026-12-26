@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Services\PriceLists;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -304,6 +305,30 @@ class Product extends Model
         'digital' => ['منتج رقمي', 'رموز أو ملف أو ترخيص'],
     ];
 
+    /**
+     * نوع الخامة (TAS-3963) للصنف المخزني غير المعروض للبيع: أين يجوز استخدامها. وغير المحدد والصنف المعروض للبيع = مكوّن
+     * [الاسم، الوصف، تدخل الوصفة ومكونات الطقم، تدخل خيارات الإضافات]
+     */
+    public const MATERIAL_KINDS = [
+        'ingredient' => ['مكوّن', 'يدخل الوصفات ويُختار في الإضافات، مثل البن والحليب والسيروب', true, true],
+        'packaging' => ['تغليف', 'يدخل الوصفة فقط، مثل الأكواب والأغطية والأكياس', true, false],
+        'supplies' => ['مستهلكات تشغيل', 'لا يدخل الوصفات ولا الإضافات، ويُصرف بالجرد، مثل المنظفات', false, false],
+    ];
+
+    /** نوع الخامة الفعلي: المعروض للبيع وغير المحدد مكوّن */
+    public function materialKind(): string
+    {
+        return ! $this->is_sellable && isset(self::MATERIAL_KINDS[$this->material_kind]) ? $this->material_kind : 'ingredient';
+    }
+
+    /** قيد الاستعلام: الأصناف المخزنية التي يجوز استخدامها في الوصفة (recipe) أو في خيارات الإضافات (addon) */
+    public function scopeUsableIn(Builder $query, string $use): Builder
+    {
+        $kinds = array_keys(array_filter(self::MATERIAL_KINDS, fn ($k) => $k[$use === 'addon' ? 3 : 2]));
+
+        return $query->where('type', 'stock')->where(fn ($q) => $q->where('is_sellable', true)->orWhereNull('material_kind')->orWhereIn('material_kind', $kinds));
+    }
+
     /** ظروف تخزين الصنف المخزني (TAS-2887): الاسم والوصف المختصر، وغير المحدد = عادي */
     public const STORAGE = [
         'ambient' => ['عادي', 'درجة حرارة الغرفة'],
@@ -452,7 +477,7 @@ class Product extends Model
             'size_option' => (array) $this->variant_options ? ($this->variant_options[0]['name'] ?? null) : null,
             'multi_variants' => count((array) $this->variant_options) > 1,
             'variants_url' => $this->id && $this->has_variants ? route('products.variants', $this) : null,
-            'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public,
+            'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public, 'material_kind' => $this->material_kind ?: 'ingredient',
             'fulfilments' => $this->fulfilments ?: array_keys(self::FULFILMENTS),
             'spec_rows' => array_values((array) ($this->specs ?? [])),
             'gallery' => $this->galleryItems(),

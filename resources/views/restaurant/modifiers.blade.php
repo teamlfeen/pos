@@ -99,7 +99,10 @@
         // الخامات المخزنية التي يمكن أن يخصمها الخيار
         // أصناف المتجر التي يمكن أن يكون الخيار أحدها (TAS-3647): يأخذ اسميها وصورتها، والسعر الإضافي يحدده التاجر
         const mItems = {{ \Illuminate\Support\Js::from($items->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'name_en' => $p->name_en, 'price' => (float) $p->price, 'img' => $p->imageUrl()])->values()) }};
-        const mParts = {{ \Illuminate\Support\Js::from($parts->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'unit' => \App\Models\Product::unitLabel($p->unit)])->values()) }};
+        // pack: خامة تغليف (TAS-3963) تُختار بديلًا لتغليف في الوصفة فقط (كوب كبير بدل العادي)، ولا تُضاف على الوصفة
+        const mParts = {{ \Illuminate\Support\Js::from($parts->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'unit' => \App\Models\Product::unitLabel($p->unit), 'pack' => $p->materialKind() === 'packaging'])->values()) }};
+        const mPartOpts = list => list.map(p => `<option value="${p.id}" data-unit="${mEsc(p.unit)}"${p.pack ? ' data-pack="1"' : ''}>${mEsc(p.name)}</option>`).join('');
+        const mPartGroups = () => mParts.some(p => p.pack) ? `<optgroup label="${__('مكوّنات')}">${mPartOpts(mParts.filter(p => !p.pack))}</optgroup><optgroup label="${__('تغليف (بديل لتغليف في الوصفة فقط)')}">${mPartOpts(mParts.filter(p => p.pack))}</optgroup>` : mPartOpts(mParts);
         const mEsc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
         let mRow = 0;
         function mAddRow(o = {}) {
@@ -131,14 +134,14 @@
                     <span class="w-full shrink-0 text-xs text-slate-500 sm:w-auto">${__('يخصم من المخزون')}</span>
                     <select name="options[${n}][product_id]" class="input min-w-0 flex-1 !py-1 text-sm" aria-label="${__('يخصم من المخزون')}">
                         <option value="">${mParts.length ? __('— لا يخصم —') : __('لا توجد أصناف مخزنية')}</option>
-                        ${mParts.map(p => `<option value="${p.id}" data-unit="${mEsc(p.unit)}">${mEsc(p.name)}</option>`).join('')}
+                        ${mPartGroups()}
                     </select>
                     <input name="options[${n}][quantity]" type="number" min="0" step="0.001" class="input w-24 !py-1 text-sm tabular-nums" placeholder="${__('الكمية')}" aria-label="${__('الكمية لكل وحدة مبيعة')}" dir="ltr">
                     <span data-unit-label class="shrink-0 text-xs text-slate-500"></span>
                     {{-- بديل خامة في الوصفة (TAS-3963): «حليب الشوفان» بدل «حليب طازج»، والكمية الفارغة = كمية الوصفة --}}
                     <label data-swap class="flex min-w-0 shrink-0 items-center gap-1 text-xs text-slate-500">${__('بدل')}<select name="options[${n}][replaces_id]" class="input min-w-0 max-w-44 !py-1 text-sm" aria-label="${__('يحل محل خامة في الوصفة')}">
                         <option value="">${__('— إضافة على الوصفة —')}</option>
-                        ${mParts.map(p => `<option value="${p.id}">${mEsc(p.name)}</option>`).join('')}
+                        ${mPartGroups()}
                     </select></label>
                     <label data-qty-only class="flex shrink-0 items-center gap-1 text-xs text-slate-500">${__('أقصى عدد')}<input name="options[${n}][max_qty]" type="number" min="1" max="100" step="1" class="input w-16 !py-1 text-sm tabular-nums" placeholder="—" aria-label="${__('أقصى عدد لهذا الخيار')}" dir="ltr"></label>
                 </div>`;
@@ -156,6 +159,7 @@
                 qty.placeholder = swap.value ? __('كمية الوصفة') : __('الكمية');
                 if (part.value && !qty.value && !swap.value) qty.value = 1; if (!part.value) qty.value = swap.value = '';
                 div.querySelector('[data-unit-label]').textContent = part.selectedOptions[0]?.dataset.unit || '';
+                part.setCustomValidity(part.selectedOptions[0]?.dataset.pack && !swap.selectedOptions[0]?.dataset.pack ? __('التغليف لا يُضاف على الوصفة: اختره بديلًا لتغليف فيها من «بدل».') : '');
             };
             part.addEventListener('change', sync); swap.addEventListener('change', sync); sync();
             // المصدر: كتابة يدوية، أو صنف من المتجر يملأ الاسمين والصورة ويقفل الاسم (يتزامن مع الصنف بعد الحفظ)
