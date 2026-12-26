@@ -116,6 +116,7 @@ class DemoAccounts
             $added = $this->overheads($owner->establishment->refresh(), $key) || $added;
             // مبيعات 12 أسبوعًا لدوران المخزون (TAS-3968) في الحساب القائم أيضًا
             $added = $this->turnover($owner->establishment->refresh(), $key) || $added;
+            $added = $this->atReorderPoint($owner->establishment->refresh(), $key) || $added;
 
             return ['status' => $added ? 'completed' : 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($owner->establishment_id)];
         }
@@ -160,6 +161,7 @@ class DemoAccounts
             $this->sales($register, $owner, $customers, $products);
         }
         $this->turnover($est->refresh(), $key);
+        $this->atReorderPoint($est->refresh(), $key);
         $this->overheads($est->refresh(), $key);
         if (in_array($p['kind'], self::GYM_KINDS, true) && ! GymPlan::where('establishment_id', $est->id)->exists()) {
             $this->gym($est, $owner, $register, $customers);
@@ -534,6 +536,30 @@ class DemoAccounts
             }
         }
         $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['demo_turnover' => true])])->save();
+
+        return true;
+    }
+
+    /**
+     * الأصناف السريعة عند حد طلبها المحسوب فعلًا (مدة التوريد المقيسة من أوامر الحساب نفسه، لا الافتراضية)،
+     * فيظهر «اطلب السريعة التي بلغت حدها» في أي بيئة. مرة واحدة لكل حساب.
+     */
+    private function atReorderPoint(Establishment $est, string $key): bool
+    {
+        $settings = (array) $est->settings;
+        $owner = User::where('establishment_id', $est->id)->where('role', 'owner')->orderBy('id')->first();
+        $register = CashRegister::where('is_active', true)->where('is_channel', false)->whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->orderBy('id')->first();
+        if (empty($settings['demo_turnover']) || ! empty($settings['demo_turnover_rop']) || ! $owner || ! $register) {
+            return false;
+        }
+        $stock = app(StockService::class);
+        foreach (\App\Services\StockTurnover::rows($est, collect([$register->location_id])) as $r) {
+            $excess = $r['speed'] === 'fast' && $r['rop'] > 0 ? floor($r['stock'] + $r['on_order'] - $r['rop']) : 0;
+            if ($excess > 0 && ($p = Product::find($r['product_id']))) {
+                $stock->move($register->location_id, $p, -min($excess, $r['stock']), 'adjustment', null, $owner, (float) $p->cost);
+            }
+        }
+        $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['demo_turnover_rop' => true])])->save();
 
         return true;
     }

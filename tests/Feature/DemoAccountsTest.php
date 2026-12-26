@@ -285,4 +285,25 @@ class DemoAccountsTest extends TestCase
         $this->assertSame($invoices, Invoice::where('establishment_id', $est->id)->count());
         $this->assertSame(1, OnlineStore::where('establishment_id', $est->id)->count());
     }
+
+    public function test_supermarket_fast_movers_sit_at_their_measured_reorder_point(): void
+    {
+        // TAS-3968: حساب قائم حده المحسوب أقل من رصيده (مدة توريد أقصر) يعود إلى حده، فيظهر زر الطلب التلقائي
+        $demo = app(DemoAccounts::class);
+        $demo->create('supermarket', 'Demo@2026');
+        $owner = User::where('email', DemoAccounts::email('supermarket'))->firstOrFail();
+        $est = $owner->establishment;
+        $loc = \App\Models\CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->where('is_channel', false)->orderBy('id')->firstOrFail()->location_id;
+        $rows = fn () => \App\Services\StockTurnover::rows($est->refresh(), collect([$loc]))->where('speed', 'fast');
+        $this->assertNotEmpty($rows()->where('below', true));
+        // مدة توريد يوم واحد (كما قيست في التجربة من أوامر استُلمت في يومها) تجعل الحد أقل من الرصيد
+        \App\Services\StockTurnover::saveSettings($est, array_merge(\App\Services\StockTurnover::settings($est), ['lead_days' => 1]));
+        $this->assertEmpty($rows()->where('below', true));
+        $est->forceFill(['settings' => array_merge((array) $est->settings, ['demo_turnover_rop' => false])])->save();
+
+        $demo->create('supermarket', 'Demo@2026');
+        $this->assertNotEmpty($rows());
+        $this->assertSame($rows()->count(), $rows()->where('below', true)->count());
+        $this->actingAs($owner)->get(route('stock-turnover.index'))->assertOk()->assertSee('data-turnover-order', false);
+    }
 }
