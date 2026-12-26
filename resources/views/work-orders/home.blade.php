@@ -38,7 +38,7 @@
                             <tr>
                                 <td><input type="hidden" name="devices[{{ $i }}][category_id]" value="{{ $c->id }}"><input type="checkbox" name="devices[{{ $i }}][on]" value="1" aria-label="{{ $c->name }}" @checked($row)></td>
                                 <td class="font-semibold">{{ $c->name }}</td>
-                                <td><select name="devices[{{ $i }}][base_product_id]" class="input !py-1 text-sm">@foreach ($list as $p)<option value="{{ $p->id }}" @selected(($row['base_product_id'] ?? null) === $p->id)>{{ $p->name }} — {{ $f($p->price) }}</option>@endforeach</select></td>
+                                <td><select name="devices[{{ $i }}][base_product_id]" class="input min-w-64 !py-1 text-sm">@foreach ($list as $p)<option value="{{ $p->id }}" @selected(($row['base_product_id'] ?? null) === $p->id)>{{ $p->name }} — {{ $f($p->price) }}</option>@endforeach</select></td>
                                 <td class="text-sm text-slate-600 dark:text-slate-300">{{ $list->map(fn ($p) => $p->name.' '.$f($p->price).($p->warranty_months ? ' ('.__('ضمان :n شهر', ['n' => $p->warranty_months]).')' : ''))->join('، ') }}</td>
                             </tr>
                             @php $i++; @endphp

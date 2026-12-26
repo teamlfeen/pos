@@ -14,7 +14,7 @@
     <h1 class="text-2xl font-bold">{{ __('طلب صيانة منزلية') }}</h1>
     <p class="mt-1 text-sm text-slate-500">{{ __('اختر الجهاز والخدمة والعدد، وحدد موقعك وموعدك، وترى السعر قبل الإرسال.') }}@if ($minVisit > 0) {{ __('أقل مبلغ للزيارة :min.', ['min' => $f($minVisit).' '.$cur]) }}@endif</p>
 
-    <form id="hs" class="mt-4 grid gap-4 lg:grid-cols-[1fr_22rem] lg:items-start" novalidate>
+    <form id="hs" class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start" novalidate>
         <input type="text" name="website" class="hidden" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="min-w-0 space-y-4">
             {{-- 1. الأجهزة والخدمات --}}
@@ -55,7 +55,7 @@
 
             {{-- 2. الموقع --}}
             <section class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                <h2 class="font-bold">2. {{ __('موقعك') }}</h2>
+                <h2 class="font-bold">2. {{ __('موقع الزيارة') }}</h2>
                 <p class="mb-2 text-sm text-slate-500">{{ __('ابحث عن حيك أو انقر موقعك على الخريطة، أو اضغط «موقعي».') }}</p>
                 <div class="mb-2">@include('partials.map-search')</div>
                 <div id="hsMap" class="isolate h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"></div>
@@ -75,7 +75,7 @@
                 @if ($days)
                     <div class="mt-2 flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="{{ __('اليوم') }}">
                         @foreach ($days as $date => $slots)
-                            <label class="shrink-0 cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-center text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900">
+                            <label class="relative shrink-0 cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-center text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900">
                                 <input type="radio" name="date" value="{{ $date }}" class="sr-only" @checked($loop->first)>
                                 <span class="block font-semibold">{{ $dayName($date) }}</span><span class="block text-xs tabular-nums opacity-80" dir="ltr">{{ \Carbon\Carbon::parse($date)->format('d/m') }}</span>
                             </label>
@@ -84,7 +84,7 @@
                     @foreach ($days as $date => $slots)
                         <div class="mt-3 flex flex-wrap gap-2" data-slots="{{ $date }}" @unless ($loop->first) hidden @endunless>
                             @foreach ($slots as $t => $left)
-                                <label class="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-sm tabular-nums has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" dir="ltr">
+                                <label class="relative cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-sm tabular-nums has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" dir="ltr">
                                     <input type="radio" name="time" value="{{ $t }}" data-day="{{ $date }}" class="sr-only"> {{ $t }}
                                 </label>
                             @endforeach

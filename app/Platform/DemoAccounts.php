@@ -219,7 +219,9 @@ class DemoAccounts
         if (! $center || HomeServices::settings($center)['devices']) {
             return;
         }
-        $cats = Category::where('establishment_id', $est->id)->whereIn('name', ['مكيفات سبليت', 'مكيفات شباك', 'غسالات', 'ثلاجات'])->orderBy('id')->get();
+        $en = ['مكيفات سبليت' => 'Split ACs', 'مكيفات شباك' => 'Window ACs', 'غسالات' => 'Washing machines', 'ثلاجات' => 'Refrigerators', 'قطع غيار' => 'Spare parts'];
+        $cats = Category::where('establishment_id', $est->id)->whereIn('name', array_slice(array_keys($en), 0, 4))->orderBy('id')->get();
+        Category::where('establishment_id', $est->id)->whereIn('name', array_keys($en))->whereNull('name_en')->get()->each(fn ($c) => $c->update(['name_en' => $en[$c->name]]));
         HomeServices::save($center, [
             'devices' => $cats->map(fn ($c) => ['category_id' => $c->id, 'base_product_id' => Product::where('category_id', $c->id)->where('type', 'service')->orderBy('price')->value('id')])->all(),
             'min_visit' => 100, 'origin' => ['lat' => 24.6907, 'lng' => 46.6855],
