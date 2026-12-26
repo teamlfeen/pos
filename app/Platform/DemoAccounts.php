@@ -349,6 +349,10 @@ class DemoAccounts
         foreach ($data['kinds'] ?? [] as $kind => $skus) {
             Product::where('establishment_id', $est->id)->where('is_sellable', false)->whereIn('sku', $skus)->update(['material_kind' => $kind]);
         }
+        // الاختيار السريع للإضافة المجانية (TAS-3965)
+        if (($free = array_values(array_filter(array_map(fn ($f) => isset($raw[$f[0]]) ? [$raw[$f[0]], $f[1]] : null, $data['free'] ?? [])))) && empty(((array) $est->settings)['free_quick'])) {
+            $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['free_quick' => $free])])->save();
+        }
         foreach ($data['options'] as [$group, $name, $sku, $qty, $replaces]) {
             if (isset($raw[$sku])) {
                 ModifierOption::whereHas('group', fn ($g) => $g->where(['establishment_id' => $est->id, 'name' => $group]))->where('name', $name)

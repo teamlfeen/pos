@@ -1,11 +1,13 @@
 @php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'voucher_clawback' => 'خصم قسيمة مستخدمة']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $taxFree = $view['taxFree']; $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
 @php $returnState = $invoice->returnState(); $canReturn = $isSale && $returnState !== 'full' && $invoice->status === 'issued' && auth()->user()->can('return'); $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100'; @endphp
 @php $digital = \App\Models\DigitalDelivery::with('product', 'code:id,hint')->where('invoice_id', $invoice->id)->orderBy('id')->get(); @endphp
+@php $freeLines = \App\Services\FreeItems::lines($invoice); $canFree = $isSale && $invoice->status === 'issued' && auth()->user()->can('free-items') && \App\Services\FreeItems::eligible($invoice->establishment_id)->exists(); @endphp
 @php $receipt = $isSale ? \App\Models\DeliveryReceipt::with('signer:id,name')->where('invoice_id', $invoice->id)->first() : null; @endphp
 <x-layouts.app :title="__($view['title']).' '.$invoice->number">
     <x-slot:actions>
         {{-- طلب حسن #75 و#76: لا زر رجوع (القائمة الجانبية وتبويبات الصفحات تكفي)، والمشاركة نافذة من زرها بدل بطاقة ثابتة --}}
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-share').showModal()">{{ __('مشاركة') }}</button>
+        @if ($canFree)<button type="button" class="btn btn-ghost" onclick="openForm('dlg-free')">{{ __('إضافة مجانية') }}</button>@endif
         @if ($canReturn)<button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-return').showModal()">{{ __('مرتجع (إشعار دائن)') }}</button>@endif
         {{-- كل الطباعة في قائمة واحدة: الفاتورة، ونسخة المحاسبة، وPDF، وأوامر الفسح --}}
         <x-menu :label="__('طباعة')" icon="print" primary>
@@ -244,6 +246,18 @@
             @endforelse
         </section>
 
+        @if ($freeLines)
+            {{-- الإضافات المجانية من الخامات (TAS-3965): بلا سعر، خُصمت من المخزون وتكلفتها في تكلفة البيع --}}
+            <section class="card space-y-2" data-invoice-free>
+                <h2 class="{{ $sec }}">{{ __('إضافات مجانية') }}</h2>
+                <ul class="space-y-1 text-sm">
+                    @foreach ($freeLines as $f)
+                        <li>@if ($f['for'])<span class="text-slate-500">{{ $f['for'] }}:</span> @endif{{ implode('، ', $f['items']) }}@if ($f['after']) <span class="badge !text-[11px]">{{ __('بعد الإصدار') }}</span>@endif</li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
         @if ($invoice->notes)
             <section class="card space-y-2" data-invoice-notes>
                 <h2 class="{{ $sec }}">{{ __('ملاحظات') }}</h2>
@@ -397,6 +411,15 @@
     @endif
 
     @if ($canReturn)
+        @if ($canFree)
+            @php $freeMaterials = \App\Services\FreeItems::eligible($invoice->establishment_id)->orderBy('name')->get(['id', 'name', 'name_en', 'unit']); @endphp
+            <x-form-dialog id="dlg-free" :label="__('إضافة مجانية')" :title="__('إضافة مجانية على الفاتورة :number', ['number' => $invoice->number])" :action="route('invoices.free-items', $invoice)" :submit="__('صرف بلا سعر')"
+                :hint="__('خامة يطلبها العميل زيادة بلا سعر، مثل ظرف سكر أو ثلج زيادة. تُخصم من المخزون وتدخل تكلفتها في تكلفة البيع، ولا يتغير مبلغ الفاتورة.')">
+                <div class="sm:col-span-2"><label class="label" for="fr-product">{{ __('الخامة') }}</label><select required id="fr-product" name="free[0][product_id]" class="input">@foreach ($freeMaterials as $m)<option value="{{ $m->id }}">{{ $m->label() }} ({{ $m->unit }})</option>@endforeach</select></div>
+                <div><label class="label" for="fr-qty">{{ __('الكمية') }}</label><input required id="fr-qty" name="free[0][quantity]" type="number" min="0.001" step="any" value="1" class="input tabular-nums" dir="ltr"></div>
+                <div><label class="label" for="fr-item">{{ __('على') }}</label><select id="fr-item" name="free[0][invoice_item_id]" class="input"><option value="">{{ __('الفاتورة كلها') }}</option>@foreach ($invoice->items as $it)<option value="{{ $it->id }}">{{ $it->name }}</option>@endforeach</select></div>
+            </x-form-dialog>
+        @endif
         <dialog id="dlg-return" class="{{ $dlgClass }}">
             <form method="POST" action="{{ route('invoices.returns', $invoice) }}" class="max-h-[90vh] space-y-3 overflow-y-auto p-6">
                 <div class="flex items-center justify-between gap-3"><h3 class="text-lg font-bold">{{ __('مرتجع (إشعار دائن)') }} — <span dir="ltr">{{ $invoice->number }}</span></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>

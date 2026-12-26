@@ -19,4 +19,11 @@
                     <x-empty id="empty" icon="receipt" :filtered="false" class="!py-16" :hint="__('امسح الباركود أو ابحث عن صنف لبدء الفاتورة.')">{{ __('الفاتورة فارغة') }}<x-slot:action><span class="pos-keys-only flex flex-wrap max-md:!hidden justify-center gap-x-3 gap-y-1 text-xs text-slate-500"><span><kbd class="kbd">F2</kbd> {{ __('البحث') }}</span><span><kbd class="kbd">F4</kbd> {{ __('الدفع') }}</span></span></x-slot:action></x-empty>
                     @endif
                 </div>
+                @if ($freeCfg ?? null)
+                {{-- الإضافة المجانية من الخامات (TAS-3965): ما أُضيف على الفاتورة كلها، والزر يفتح النافذة (Alt+A) --}}
+                <div class="flex min-h-9 items-center justify-between gap-2 border-t border-slate-100 px-3 py-1.5 text-xs dark:border-slate-800">
+                    <span id="freeBar" class="min-w-0 truncate text-slate-600 dark:text-slate-300"></span>
+                    <button type="button" class="inline-flex shrink-0 items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.free()" title="Alt+A">{{ __('+ إضافة مجانية') }} <kbd class="kbd max-sm:hidden">Alt+A</kbd></button>
+                </div>
+                @endif
             </div>

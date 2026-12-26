@@ -683,15 +683,20 @@ class RestaurantOrders
             sort($modIds);
             $key = $p->id.'|'.($unit?->id ?? '').'|'.$note.($modIds ? '|m'.implode(',', $modIds) : '');
             $qty = round((float) $l['quantity'], 3);
+            // الإضافة المجانية (TAS-3965) خاصية للسطر لا تدخل مفتاحه: تُحفظ وتظهر في التذكرة، وتُصرف عند الدفع
+            $free = ! empty($l['free']) ? FreeItems::normalize($establishmentId, (array) $l['free']) : [];
             if (isset($items[$key])) {
                 $items[$key]['quantity'] = round($items[$key]['quantity'] + $qty, 3);
+                if ($free) {
+                    $items[$key]['free'] = [...($items[$key]['free'] ?? []), ...$free];
+                }
 
                 continue;
             }
             $items[$key] = array_filter([
                 'key' => $key, 'product_id' => $p->id, 'unit_id' => $unit?->id, 'name' => $p->name, 'unit' => $unit?->name ?? Product::unitLabel($p->unit),
                 'quantity' => $qty, 'price' => isset($l['price']) ? round((float) $l['price'], 4) : null, 'discount' => round((float) ($l['discount'] ?? 0), 2) ?: null,
-                'note' => $note ?: null, 'modifiers' => $mods ?: null,
+                'note' => $note ?: null, 'modifiers' => $mods ?: null, 'free' => $free ?: null,
             ], fn ($v) => $v !== null);
         }
         $sent = [];
@@ -702,7 +707,8 @@ class RestaurantOrders
         foreach ($items as $key => $i) {
             $d = round($i['quantity'] - ($sent[$key]['qty'] ?? 0), 3);
             if ($d > 0) {
-                $ticket[] = ['pid' => $i['product_id'], 'name' => $i['name'], 'unit' => $i['unit'], 'qty' => $d, 'note' => $i['note'] ?? null, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null];
+                $note = implode(' · ', array_filter([$i['note'] ?? null, FreeItems::summary($i['free'] ?? null)])) ?: null;
+                $ticket[] = ['pid' => $i['product_id'], 'name' => $i['name'], 'unit' => $i['unit'], 'qty' => $d, 'note' => $note, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null];
             } elseif ($d < 0) {
                 $ticket[] = ['pid' => $i['product_id'], 'name' => $i['name'], 'unit' => $i['unit'], 'qty' => -$d, 'note' => $i['note'] ?? null, 'mods' => Modifiers::text($i['modifiers'] ?? null) ?: null, 'void' => true];
             }

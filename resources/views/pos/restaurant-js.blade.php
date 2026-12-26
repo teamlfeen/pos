@@ -15,7 +15,7 @@
             let seenReq = null; // أرقام الطلبات المعروفة: الجديد منها ينبّه الكاشير
             const keyOf = l => `${l.id}|${l.unit_id ?? ''}|${(l.kn || '').trim()}${l.mods?.length ? '|m' + modsKey(l.mods) : ''}`; // مثل مفتاح الخادم
             const sentOf = () => Object.fromEntries((st.order?.items || []).map(i => [i.key, +i.sent || 0]));
-            const lines = () => cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: +l.discount || undefined, note: (l.kn || '').trim() || undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined}));
+            const lines = () => cart.map(l => ({product_id: l.id, unit_id: l.unit_id, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: +l.discount || undefined, note: (l.kn || '').trim() || undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined, free: l.free?.length ? l.free.map(f => ({product_id: f.id, quantity: +f.qty})) : undefined}));
             // تغييرات لم تصل المطبخ: سطر جديد أو كمية زادت أو نقصت أو سطر حُذف
             function dirty() {
                 const sent = sentOf(), now = {};
@@ -488,7 +488,7 @@
                     if (!p) { lost.push(i.name); return null; }
                     const u = i.unit_id ? p.units.find(x => x.id === i.unit_id) : null, base = u?.price ?? p.price, manual = i.price !== undefined && i.price !== null;
                     const mods = p.mods?.length ? (i.modifiers || []).flatMap(m => Array.from({length: m.qty || 1}, () => ({id: m.id, name: m.name, price: Math.round(+m.price / (m.qty || 1) * 100) / 100}))) : null, mx = modsExtra(mods);
-                    return {id: p.id, name: p.name, unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: manual ? +i.price : base + mx, base, fixed: manual, manual, qty: +i.quantity, discount: +i.discount || 0, vat: p.vat, warranty: p.warranty, serial: '', kn: i.note || undefined, mods, mx};
+                    return {id: p.id, name: p.name, unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: manual ? +i.price : base + mx, base, fixed: manual, manual, qty: +i.quantity, discount: +i.discount || 0, vat: p.vat, warranty: p.warranty, serial: '', kn: i.note || undefined, mods, mx, free: i.free?.length ? i.free.map(f => ({id: f.id, name: f.name, unit: f.unit, qty: +f.qty})) : undefined};
                 }).filter(Boolean);
                 st = {service: o.service, table: o.service === 'dine_in' ? seatOf(o) : null, guests: o.guests, delivery: o.delivery || null, order: o};
                 opening = true; $('party').value = o.party_id || ''; $('party').dispatchEvent(new Event('change')); opening = false;
@@ -572,6 +572,7 @@
                         <span class="min-w-0 flex-1">
                             <span class="block truncate text-sm font-semibold leading-5" title="${esc(l.name)}">${esc(l.name)}</span>
                             ${l.mods?.length ? `<span class="block truncate text-[11px] leading-4 text-slate-500 dark:text-slate-400">+ ${esc(modsText(l.mods))}</span>` : ''}
+                            ${freeTag(l, i, true)}
                             ${kn ? `<span class="mt-0.5 flex w-fit max-w-full items-center gap-1 rounded bg-slate-900 px-1.5 py-px text-[11px] font-semibold leading-4 text-white dark:bg-white dark:text-slate-900" title="${esc(kn)}">${ICO.note}<span class="sr-only">${__('ملاحظة للمطبخ:')}</span><span class="truncate">${esc(kn)}</span></span>` : ''}
                             ${tags.length ? `<span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">${tags.join('')}</span>` : ''}
                         </span>
@@ -596,6 +597,7 @@
                 lmenu.innerHTML = (l.track ? '' : it('inc', __('+ زيادة الكمية')) + it('dec', __('− إنقاص الكمية')))
                     + it('note', (l.kn || '').trim() ? __('تعديل ملاحظة المطبخ') : __('ملاحظة للمطبخ'))
                     + (hasMods(l) ? it('mods', __('الإضافات')) : '')
+                    + (FREE ? it('free', __('إضافة مجانية')) : '')
                     + (canDisc(l) ? it('disc', +l.discount ? __('تعديل الخصم') : __('خصم')) : '')
                     + '<div class="my-1 border-t border-slate-200 dark:border-slate-700"></div>'
                     + it('del', __('حذف الصنف'), 'text-rose-600 hover:!bg-rose-50 dark:hover:!bg-rose-950/40');
@@ -606,7 +608,7 @@
                 lmenu.onclick = e => {
                     const a = e.target.closest('[data-ra]')?.dataset.ra; if (!a) return;
                     lmenu.hidden = true;
-                    ({inc: () => step(l, 1), dec: () => step(l, -1), note: () => itemDlg(l, 'note'), mods: () => editMods(cart.indexOf(l)), disc: () => lineDisc(l), del: () => drop(l)})[a]();
+                    ({inc: () => step(l, 1), dec: () => step(l, -1), note: () => itemDlg(l, 'note'), mods: () => editMods(cart.indexOf(l)), disc: () => lineDisc(l), free: () => freeDlg(cart.indexOf(l)), del: () => drop(l)})[a]();
                 };
                 lmenu.querySelector('button').focus();
             }
@@ -670,7 +672,8 @@
             let split = null, pick = {}, sm = 'items', reopen = null; // split = {full: السلة كاملة, mode, n}
             const SK = id => 'pos.rest.shares.' + id;
             const fq = x => (+x).toLocaleString('en', {maximumFractionDigits: 3});
-            const share = (l, x) => ({...l, qty: x, idisc: 0, discount: l.qty ? r2((+l.discount || 0) * x / l.qty) : 0});
+            // الإضافة المجانية (TAS-3965) تُصرف مع الجزء الذي يأخذ السطر كاملًا، وإلا تبقى في الطلب حتى آخر دفعة
+            const share = (l, x) => ({...l, qty: x, idisc: 0, discount: l.qty ? r2((+l.discount || 0) * x / l.qty) : 0, free: x >= l.qty - 0.0005 ? l.free : undefined});
             function splitLines() {
                 if (sm === 'equal') {
                     const n = Math.max(1, Math.round(+$('rSplitN').value || 1));

@@ -104,6 +104,7 @@
                 <div class="{{ $menu }}" role="menu">
                     <button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.invoices()"><span>{{ __('الفواتير') }}</span><kbd class="kbd">Alt+I</kbd></button>
                     <button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.reprintLast()"><span>{{ __('طباعة آخر فاتورة') }}</span><kbd class="kbd">Alt+P</kbd></button>
+                    @if ($freeCfg)<button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.free()"><span>{{ __('إضافة مجانية') }}</span><kbd class="kbd">Alt+A</kbd></button>@endif
                     <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
                     @can('return')<button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.returns()"><span>{{ __('مرتجع / استبدال') }}</span><kbd class="kbd">F10</kbd></button>@endcan
                     @can('manage-cash')<button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.cashDlg()"><span>{{ __('حركة نقدية') }}</span><kbd class="kbd">F12</kbd></button>@endcan
@@ -933,13 +934,56 @@
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
             {{-- لكل مفتاح F بديل بـ Alt يعمل على ويندوز حتى لو حجز المتصفح مفتاح F (TAS-2908) --}}
-            @foreach ([['F2', 'Alt+S', 'البحث / المسح'], ['F3', 'Alt+C', 'اختيار العميل'], ['F4', '', 'نافذة الدفع'], ['F6', 'Alt+H', 'تعليق الفاتورة'], ['F7', 'Alt+L', 'الفواتير المعلقة'], ['F8', 'Alt+G', 'بطاقة هدية'], ['F9', '', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'Alt+R', 'مرتجع / استبدال'], ['F11', 'Alt+Q', 'فحص السعر والتوفر'], ['F12', 'Alt+M', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Alt+N', '', 'فاتورة جديدة في تبويب'], ['Alt+1..8', '', 'التنقل بين الفواتير المفتوحة'], ['Shift+F1..F9', '', 'إضافة صنف من «الأكثر استخدامًا»'], ['Alt+D', '', 'خصم على إجمالي الفاتورة'], ['Alt+I', '', 'الفواتير السابقة'], ['Alt+P', '', 'طباعة آخر فاتورة'], ['Alt+Enter', '', 'ملء الشاشة'], ['F1', '?', 'اختصارات لوحة المفاتيح'], ['Ctrl + Delete', '', 'مسح الفاتورة كاملة'], ['3*1002', '', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), '', 'كمية البند الحالي = 5'], ['2*', '', 'اختيار البند رقم 2'], ['2*5', '', 'زيادة البند 2 بمقدار 5'], ['+ / −', '', 'زيادة/إنقاص البند الحالي'], ['Delete', '', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', '', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', '', 'إرسال الطلب إلى المطبخ'], ['Alt+T', '', 'الطاولات والطلبات']] : [])] as [$k, $k2, $label])
+            @foreach ([['F2', 'Alt+S', 'البحث / المسح'], ['F3', 'Alt+C', 'اختيار العميل'], ['F4', '', 'نافذة الدفع'], ['F6', 'Alt+H', 'تعليق الفاتورة'], ['F7', 'Alt+L', 'الفواتير المعلقة'], ['F8', 'Alt+G', 'بطاقة هدية'], ['F9', '', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'Alt+R', 'مرتجع / استبدال'], ['F11', 'Alt+Q', 'فحص السعر والتوفر'], ['F12', 'Alt+M', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Alt+N', '', 'فاتورة جديدة في تبويب'], ['Alt+1..8', '', 'التنقل بين الفواتير المفتوحة'], ['Shift+F1..F9', '', 'إضافة صنف من «الأكثر استخدامًا»'], ['Alt+D', '', 'خصم على إجمالي الفاتورة'], ...($freeCfg ? [['Alt+A', '', 'إضافة مجانية (خامة بلا سعر)']] : []), ['Alt+I', '', 'الفواتير السابقة'], ['Alt+P', '', 'طباعة آخر فاتورة'], ['Alt+Enter', '', 'ملء الشاشة'], ['F1', '?', 'اختصارات لوحة المفاتيح'], ['Ctrl + Delete', '', 'مسح الفاتورة كاملة'], ['3*1002', '', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), '', 'كمية البند الحالي = 5'], ['2*', '', 'اختيار البند رقم 2'], ['2*5', '', 'زيادة البند 2 بمقدار 5'], ['+ / −', '', 'زيادة/إنقاص البند الحالي'], ['Delete', '', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', '', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', '', 'إرسال الطلب إلى المطبخ'], ['Alt+T', '', 'الطاولات والطلبات']] : [])] as [$k, $k2, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ __($label) }}</span><span class="flex shrink-0 items-center gap-1" dir="ltr"><kbd class="kbd whitespace-nowrap">{{ $k }}</kbd>@if ($k2)<span class="text-[10px] text-slate-400">/</span><kbd class="kbd whitespace-nowrap">{{ $k2 }}</kbd>@endif</span></div>
             @endforeach
         </div>
         <p class="mt-3 text-xs text-slate-500">{{ __('في نافذة الدفع: الأسهم لتغيير الطريقة، Enter للإصدار. بعد الإصدار: P للطباعة الحرارية وEsc لفاتورة جديدة.') }}</p>
         <p class="mt-1 text-xs text-slate-500">{{ __('إذا فتح المتصفح شيئًا آخر عند الضغط على مفتاح F (مثل F1 أو F7 أو F10 أو F11 في ويندوز)، فاستخدم البديل بـ Alt. وفي وضع ملء الشاشة تعمل مفاتيح F كلها.') }}</p>
     </dialog>
+
+    @if ($freeCfg)
+    {{-- الإضافة المجانية من الخامات (TAS-3965): عرضية بعمودين، ورأسها وزرها ظاهران دائمًا والمحتوى يتمرر --}}
+    <dialog id="freeDlg" class="m-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="frTitle">
+        <div class="flex max-h-[90vh] flex-col">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                <div class="min-w-0">
+                    <h3 id="frTitle" class="text-lg font-bold">{{ __('إضافة مجانية') }}</h3>
+                    <p class="mt-0.5 text-xs text-slate-500">{{ __('خامة يطلبها العميل زيادة بلا سعر، مثل ظرف سكر أو ثلج زيادة. تُخصم من المخزون وتدخل تكلفتها في تكلفة البيع، ولا يتغير مبلغ الفاتورة.') }}</p>
+                </div>
+                <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </div>
+            <div class="grid flex-1 content-start gap-5 overflow-y-auto px-5 py-4 sm:grid-cols-2">
+                <div class="space-y-3">
+                    <div><label class="label" for="frFor">{{ __('على') }}</label><select id="frFor" class="input"></select></div>
+                    <div>
+                        <div class="label">{{ __('اختيار سريع') }}</div>
+                        <div id="frQuick" class="grid grid-cols-2 gap-2"></div>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    <form id="frForm" class="space-y-3">
+                        <div><label class="label" for="frProd">{{ __('خامة أخرى') }}</label><select id="frProd" class="input"></select></div>
+                        <div class="flex items-end gap-2">
+                            <div class="min-w-0 flex-1"><label class="label" for="frQty">{{ __('الكمية') }}</label>
+                                <div class="flex items-center gap-2"><input id="frQty" type="number" min="0.001" step="any" value="1" class="input tabular-nums" dir="ltr" required><span id="frUnit" class="shrink-0 text-sm text-slate-500"></span></div>
+                            </div>
+                            <button class="btn btn-ghost shrink-0 border border-slate-300 dark:border-slate-700">{{ __('إضافة') }}</button>
+                        </div>
+                    </form>
+                    <div>
+                        <div class="label">{{ __('المضاف') }}</div>
+                        <ul id="frList" class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-700"></ul>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/60">
+                <span class="hidden text-xs text-slate-400 sm:inline"><span class="kbd">Esc</span> {{ __('إغلاق') }}</span>
+                <button type="button" class="btn btn-primary ms-auto min-w-24" onclick="this.closest('dialog').close()">{{ __('تم') }}</button>
+            </div>
+        </div>
+    </dialog>
+    @endif
 
     @can('return')
     <dialog id="retDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rTitle">
@@ -1813,6 +1857,96 @@
         $('noteAdd')?.addEventListener('click', editNote);
         $('noteText').addEventListener('click', editNote);
         $('noteEditBtn').addEventListener('click', editNote);
+
+        // ===== الإضافة المجانية من الخامات (TAS-3965): ظرف سكر أو ثلج زيادة بلا سعر، على سطر أو على الفاتورة كلها، أو على فاتورة صادرة (بصلاحية) =====
+        // السطر يحملها في l.free والفاتورة كلها في freeAll، وتُرسل مع البيع (free) فيخصمها الخادم من المخزون بلا سعر
+        const FREE = @json($freeCfg ?? null);
+        let freeAll = [], frIssued = {}; // frIssued: ما سُجّل على فاتورة صادرة في هذه الجلسة، للعرض في النافذة
+        const FR_COUNTED = ['حبة', 'قطعة', 'ظرف', 'علبة', 'كوب', 'عبوة', 'pc', 'pcs', 'piece', 'unit'];
+        const frQty = x => (+x).toLocaleString('en', {maximumFractionDigits: 3});
+        const frText = f => FR_COUNTED.includes((f.unit || '').trim().toLowerCase()) ? `${f.name} ×${frQty(f.qty)}` : `${f.name} ${frQty(f.qty)} ${f.unit}`;
+        const freeTxt = list => (list || []).map(frText).join(__('، '));
+        function freeTag(l, i, plain = false) {
+            if (plain) return l.free?.length ? `<span class="block truncate text-[11px] font-semibold leading-4 text-slate-600 dark:text-slate-300">${__('مجانًا:')} ${esc(freeTxt(l.free))}</span>` : ''; // داخل زر السطر في المطعم
+            return l.free?.length ? `<button type="button" data-free="${i}" class="mt-0.5 block text-start text-[11px] font-semibold leading-4 text-slate-600 underline-offset-2 hover:underline dark:text-slate-300" title="${__('تعديل الإضافة المجانية')}">${__('مجانًا:')} ${esc(freeTxt(l.free))}</button>` : '';
+        }
+        const freePayload = () => FREE ? [...cart.flatMap((l, i) => (l.free || []).map(f => ({product_id: f.id, quantity: +f.qty, line: i}))), ...freeAll.map(f => ({product_id: f.id, quantity: +f.qty}))] : undefined;
+        function freePaint() {
+            if (!$('freeBar')) return;
+            $('freeBar').textContent = freeAll.length ? __('مجانًا على الفاتورة:') + ' ' + freeTxt(freeAll) : '';
+        }
+        const frMerge = (list, f) => { const x = list.find(y => y.id === f.id); x ? x.qty = Math.round((+x.qty + +f.qty) * 1000) / 1000 : list.push({...f}); return list; };
+        async function frLoadIssued(sel) {
+            if (!FREE.after) return;
+            const r = await fetch(`{{ route('pos.invoices') }}?register=${register}&scope=shift`, {headers: {Accept: 'application/json'}}).catch(() => null);
+            const d = r?.ok ? await r.json().catch(() => null) : null;
+            const rows = (d?.items || []).filter(i => i.free_url).slice(0, 10);
+            if (!rows.length || !$('freeDlg').open) return;
+            const g = document.createElement('optgroup'); g.label = __('فاتورة صادرة');
+            g.innerHTML = rows.map(i => `<option value="i:${i.id}" data-url="${esc(i.free_url)}">${esc(i.number)} · ${esc(i.time)}${i.party ? ' · ' + esc(i.party) : ''} · ${money(i.total)}</option>`).join('');
+            $('frFor').append(g);
+            if (sel) { $('frFor').value = sel === 'first' ? 'i:' + rows[0].id : sel; frPaintList(); }
+        }
+        function frTarget() {
+            const v = $('frFor').value || '';
+            if (v.startsWith('l:')) return {kind: 'line', line: cart[+v.slice(2)]};
+            if (v.startsWith('i:')) return {kind: 'issued', id: v.slice(2), url: $('frFor').selectedOptions[0]?.dataset.url};
+            return {kind: 'all'};
+        }
+        function frPaintList() {
+            const t = frTarget();
+            const list = t.kind === 'line' ? (t.line?.free || []) : t.kind === 'all' ? freeAll : (frIssued[t.id] || []);
+            const del = t.kind !== 'issued';
+            $('frList').innerHTML = list.length ? list.map((f, k) => `<li class="flex items-center justify-between gap-2 px-3 py-2"><span class="min-w-0">${esc(frText(f))}</span>${del ? `<button type="button" data-frdel="${k}" class="text-rose-600" aria-label="${__('حذف')}" title="${__('حذف')}">✕</button>` : `<span class="badge !text-[11px]">${__('سُجّلت')}</span>`}</li>`).join('')
+                : `<li class="px-3 py-3 text-center text-slate-500">${t.kind === 'issued' ? __('أضف خامة فتُسجَّل على الفاتورة الصادرة فورًا.') : __('لم تُضف خامة بعد.')}</li>`;
+        }
+        async function frAdd(id, qty) {
+            const m = FREE.list.find(x => x.id === +id); qty = Math.round(+qty * 1000) / 1000;
+            if (!m || !(qty > 0)) return window.toast?.(__('اختر الخامة واكتب كميتها.'), 'warning');
+            const f = {id: m.id, name: m.name, unit: m.unit, qty}, t = frTarget();
+            if (t.kind === 'issued') {
+                const r = await post(t.url, {free: [{product_id: f.id, quantity: f.qty}]}).catch(() => null), d = r ? await r.json().catch(() => ({})) : {};
+                if (!r?.ok) return window.toast?.(r ? errText(d) : __('تعذّر الاتصال، حاول مرة أخرى.'), 'error');
+                frMerge(frIssued[t.id] ||= [], f); window.toast?.(d.message, 'success');
+            } else if (t.kind === 'line' && t.line) {
+                frMerge(t.line.free ||= [], f);
+            } else {
+                frMerge(freeAll, f);
+            }
+            frPaintList(); render();
+        }
+        // target: رقم السطر، أو 'all'، وبلا قيمة = السطر الحالي إن وُجد، وإلا آخر فاتورة صادرة
+        function freeDlg(target) {
+            if (!FREE) return;
+            const c = cur(), opts = [];
+            if (cart.length) {
+                opts.push(`<optgroup label="${__('الفاتورة الحالية')}"><option value="all">${__('الفاتورة كلها')}</option>${cart.map((l, i) => `<option value="l:${i}">${i + 1}. ${esc(l.name)}${l.mods?.length ? ' (' + esc(modsText(l.mods)) + ')' : ''}</option>`).join('')}</optgroup>`);
+            }
+            $('frFor').innerHTML = opts.join('');
+            const sel = target === 'all' ? 'all' : Number.isInteger(target) ? 'l:' + target : c ? 'l:' + cart.indexOf(c) : cart.length ? 'all' : null;
+            if (sel) $('frFor').value = sel;
+            $('frQuick').innerHTML = FREE.quick.length ? FREE.quick.map(q => `<button type="button" data-frq="${q.id}" data-qty="${q.qty}" class="flex min-h-12 flex-col items-start justify-center rounded-xl border border-slate-200 px-3 py-2 text-start hover:border-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:hover:border-white dark:hover:bg-slate-800"><span class="text-sm font-semibold leading-5">${esc(q.name)}</span><span class="text-xs text-slate-500 tabular-nums">${esc(frText(q).slice(q.name.length).trim())}</span></button>`).join('')
+                : `<p class="col-span-2 text-sm text-slate-500">${__('تظهر هنا الخامات الأكثر إضافة في هذا الفرع.')}</p>`;
+            $('frProd').innerHTML = FREE.list.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+            frUnit(); frPaintList();
+            $('freeDlg').showModal();
+            if (!cart.length && !FREE.after) $('frList').innerHTML = `<li class="px-3 py-3 text-center text-slate-500">${__('أضف صنفًا إلى الفاتورة أولًا.')}</li>`;
+            frLoadIssued(sel ? null : 'first');
+        }
+        function frUnit() { $('frUnit').textContent = FREE.list.find(x => x.id === +$('frProd').value)?.unit || ''; }
+        if (FREE) {
+            $('frProd').addEventListener('change', frUnit);
+            $('frFor').addEventListener('change', frPaintList);
+            $('frQuick').addEventListener('click', e => { const b = e.target.closest('[data-frq]'); if (b) frAdd(b.dataset.frq, b.dataset.qty); });
+            $('frForm').addEventListener('submit', e => { e.preventDefault(); frAdd($('frProd').value, $('frQty').value); });
+            $('frList').addEventListener('click', e => {
+                const b = e.target.closest('[data-frdel]'); if (!b) return;
+                const t = frTarget(), list = t.kind === 'line' ? t.line?.free : freeAll;
+                list?.splice(+b.dataset.frdel, 1); if (t.kind === 'line' && t.line && !t.line.free.length) delete t.line.free;
+                frPaintList(); render();
+            });
+            document.addEventListener('click', e => { const b = e.target.closest('[data-free]'); if (b && cart[+b.dataset.free]) { e.stopPropagation(); freeDlg(+b.dataset.free); } }, true);
+        }
         $('noteDel').addEventListener('click', () => { $('note').value = ''; syncNote(); });
         $('noteForm').addEventListener('submit', (e) => { e.preventDefault(); $('note').value = $('noteInput').value.trim(); $('noteDlg').close(); syncNote(); });
 
@@ -1870,6 +2004,7 @@
                     <td class="min-w-0 break-words @max-3xl:col-span-6 @max-3xl:pb-1.5 @max-md:col-span-5">
                         <div class="font-medium leading-5">${esc(l.name)}</div>
                         ${l.mods ? `<button type="button" data-mod="${i}" class="mt-0.5 block text-start text-xs font-semibold leading-4 text-slate-700 underline-offset-2 hover:underline dark:text-slate-200" title="${__('تعديل الإضافات')}">${l.mods.length ? '+ ' + esc(modsText(l.mods)) + (l.mx ? ` <span class="font-normal tabular-nums text-slate-500">(<bdi dir="ltr">+${money(l.mx)}</bdi>)</span>` : '') : __('+ اختر الإضافات')}</button>` : ''}
+                        ${freeTag(l, i)}
                         ${(d => d ? `<div dir="auto" class="mt-0.5 line-clamp-3 max-w-md whitespace-pre-line text-xs leading-4 text-slate-500">${esc(d)}</div>` : '')(l.desc || products.find(p => p.id === l.id)?.desc)}
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
                             <span class="hidden tabular-nums text-slate-500 @max-md:inline">${money(l.price)} / ${esc(l.unit)}</span>
@@ -1893,6 +2028,7 @@
                     <td><button type="button" data-del="${i}" class="pt-1 text-rose-600" title="${__('حذف')}" aria-label="${__('حذف')}">✕</button></td>
                 </tr>`).join('');
             $('empty').classList.toggle('hidden', cart.length > 0);
+            freePaint();
             applyInvDisc(); renderInvDisc();
             belowCheck(); belowPaint();
             const t = totals();
@@ -2484,7 +2620,7 @@
             render();
         }
 
-        function clear() { qm = QM_START(); preLink = null; if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; draft = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { freeAll = []; qm = QM_START(); preLink = null; if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; draft = null; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -2660,6 +2796,7 @@
                 preorder_id: ($('party').value && preNow()?.id) || undefined,
                 delivery: shipPayload(),
                 items: saleItems(),
+                free: freePayload(),
                 draft_id: draft?.id || undefined,
                 receipt: isLink ? undefined : receiptFormat(),
                 pos_state: isLink ? snapshot() : undefined, // تُستعاد السلة كما هي إن لم يكتمل الدفع (TAS-3279)
@@ -3621,12 +3758,12 @@
         // حالة الفاتورة الحالية (للتعليق وتابات الفواتير)
         function snapshot() {
             const party = $('party').selectedOptions[0];
-            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), invDisc, codePromo, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state(), draft, rx: $('rxNo')?.value.trim() ? {no: $('rxNo').value.trim(), doc: $('rxDoc').value.trim()} : null};
+            return {id: Date.now(), at: new Date().toISOString(), party: $('party').value, partyName: party?.value ? party.textContent.split(' · ')[0] : __('عميل نقدي'), type: $('type').value, pl: $('plSel')?.value || '', total: totals().total, cart: JSON.parse(JSON.stringify(cart)), freeAll: JSON.parse(JSON.stringify(freeAll)), invDisc, codePromo, approval, note: $('note').value, requestId, acceptUrl, hold, requestNo: $('reqBadge').classList.contains('hidden') ? null : $('reqBadge').textContent, rest: RST?.state(), draft, rx: $('rxNo')?.value.trim() ? {no: $('rxNo').value.trim(), doc: $('rxDoc').value.trim()} : null};
         }
         function restoreSnap(x) {
             clear(); RST?.restore(x.rest);
             $('party').value = x.party || ''; $('type').value = x.type; if ($('plSel')) $('plSel').value = x.pl;
-            approval = x.approval || null; invDisc = x.invDisc || null; codePromo = x.codePromo || null; $('note').value = x.note || '';
+            approval = x.approval || null; invDisc = x.invDisc || null; codePromo = x.codePromo || null; $('note').value = x.note || ''; freeAll = x.freeAll || [];
             if (x.rx && $('rxNo')) { $('rxNo').value = x.rx.no; $('rxDoc').value = x.rx.doc || ''; }
             // القطع المباعة بعد التعليق ما ترجع
             const lost = [];
@@ -4452,7 +4589,7 @@
             const search = () => { $('scan').focus(); $('scan').select(); };
             const pickParty = () => $('party-pk') ? $('party-pk').click() : $('party').focus();
             const byF = {F2: search, F3: pickParty, F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg};
-            const byAlt = {KeyS: search, KeyC: pickParty, KeyH: () => park(), KeyL: parked, KeyG: giftDialog, KeyR: returns, KeyQ: priceCheck, KeyM: cashDlg, KeyD: discountDlg, KeyN: newTab, KeyI: invoices, KeyP: reprintLast,
+            const byAlt = {KeyS: search, KeyC: pickParty, KeyH: () => park(), KeyL: parked, KeyG: giftDialog, KeyR: returns, KeyQ: priceCheck, KeyM: cashDlg, KeyD: discountDlg, KeyN: newTab, KeyI: invoices, KeyP: reprintLast, ...(FREE ? {KeyA: () => freeDlg()} : {}),
                 ...(RST ? {KeyK: () => RST.send(), KeyT: () => RST.tables()} : {})};
             const act = plainF ? byF[e.key] : alt ? byAlt[e.code] : null;
             if (act) { e.preventDefault(); if (!e.repeat) act(); return; }
@@ -4460,7 +4597,7 @@
             if (e.ctrlKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => focusScan());
-        ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'cashDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) focusScan(); }));
+        ['freeDlg', 'retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'cashDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) focusScan(); }));
 
         // تغيّر عرض السلة بين الأعمدة والصفّين يعيد رسمها (نص خانة الخصم)
         let wasCompact = null;
@@ -4776,7 +4913,7 @@
             $('tourDlg').close(); render();
             flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
         });
-        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), payLinks, tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rPager: () => RST?.pager(), rLabels: () => RST?.labels(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), rMap: () => RST?.map(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, preorder: () => preorder(), cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
+        return {free: freeDlg, tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), payLinks, tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rPager: () => RST?.pager(), rLabels: () => RST?.labels(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), rMap: () => RST?.map(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, preorder: () => preorder(), cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

@@ -54,7 +54,7 @@ class ReportController extends Controller
         Reports\Sales\SalesByHour::class, Reports\Sales\SalesByWeekday::class, Reports\Sales\SalesByService::class, Reports\Sales\SalesByTable::class, Reports\Sales\SalesReturns::class, Reports\Sales\DiscountApprovals::class, Reports\Sales\PosVoids::class, Reports\Sales\OnlineOrders::class, Reports\Sales\SalesByDigital::class, Reports\Sales\DriverDeliveries::class, Reports\Sales\UnsignedReceipts::class, Reports\Sales\RentalUtilization::class, Reports\Sales\RentalOverdue::class, Reports\Sales\RentalRevenue::class,
         Reports\Finance\DepartmentProfit::class, Reports\Finance\Expenses::class, Reports\Finance\AccountsSummary::class, Reports\Finance\CollectorCollections::class, Reports\Finance\ChequesMaturity::class,
         Reports\Tax\VatReturn::class, Reports\Tax\VatInvoices::class,
-        Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class, Reports\Stock\StockPlanning::class, Reports\Stock\Recalls::class,
+        Reports\Stock\StockValuation::class, Reports\Stock\StockMovements::class, Reports\Stock\WasteProduction::class, Reports\Stock\FreeIssues::class, Reports\Stock\TransfersBetweenLocations::class, Reports\Stock\Reorder::class, Reports\Stock\StockPlanning::class, Reports\Stock\Recalls::class,
         Reports\Purchases\PurchasesBySupplier::class, Reports\Purchases\PurchasesByProduct::class, Reports\Purchases\SupplierPerformance::class,
         Reports\Parties\PartyBalances::class, Reports\Parties\ReceivablesAging::class, Reports\Parties\DepositAging::class, Reports\Parties\GiftCards::class,
         Reports\Courier\CourierShipments::class, Reports\Courier\CourierDrivers::class, Reports\Courier\CourierFailures::class, Reports\Courier\CourierLockers::class, Reports\Courier\CourierMerchants::class,
@@ -71,7 +71,7 @@ class ReportController extends Controller
     }
 
     /** تقارير الكاشير والصندوق: لا تظهر لمنشأة لا تبيع من نقطة البيع (TAS-3922) */
-    public const POS_REPORTS = [Reports\Sales\SalesByCashier::class, Reports\Sales\SalesByRegister::class, Reports\Sales\PosVoids::class];
+    public const POS_REPORTS = [Reports\Sales\SalesByCashier::class, Reports\Sales\SalesByRegister::class, Reports\Sales\PosVoids::class, Reports\Stock\FreeIssues::class];
 
     /** تقرير إضافة معطّلة، أو تقرير نقطة بيع لمنشأة بلا محل، لا يظهر ولا يُفتح */
     private static function addonOn(string $class, User $user): bool
@@ -134,6 +134,7 @@ class ReportController extends Controller
                 'plan_target' => $need('plan_target') ? StockPlanning::TARGETS : null,
                 'void_action' => $need('void_action') ? PosVoid::ACTIONS : null,
                 'void_view' => $need('void_view') ? Reports\Sales\PosVoids::VIEWS : null,
+                'free_view' => $need('free_view') ? Reports\Stock\FreeIssues::VIEWS : null,
                 'cheque_view' => $need('cheque_view') ? Reports\Finance\ChequesMaturity::VIEWS : null,
                 'recall_status' => $need('recall_status') ? Reports\Stock\Recalls::STATUSES : null,
                 'party_type' => $need('party_type') ? ['customers' => __('مستحق لنا (عملاء)'), 'suppliers' => __('مستحق علينا (موردين)')] : null,

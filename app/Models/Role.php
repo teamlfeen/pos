@@ -19,6 +19,7 @@ class Role extends Model
             'approve' => 'الموافقة على خصم الكاشير فوق حده (برمز سري في نقطة البيع)',
             'price-override' => 'تعديل سعر البيع',
             'return' => 'عمل مرتجع (إشعار دائن)',
+            'free-items' => 'إضافة مجانية من الخامات بعد إصدار الفاتورة (ظرف سكر، ثلج زيادة)',
             'request-invoice' => 'إرسال طلب فاتورة للصندوق',
             'quote' => 'عروض الأسعار وأوامر البيع',
             'deliver' => 'توصيل طلبات المتجر (مندوب: التسليم والتحصيل)',
@@ -83,8 +84,8 @@ class Role extends Model
 
     /** أدوار جاهزة تنشأ مع كل منشأة */
     public const DEFAULTS = [
-        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'request-invoice', 'quote', 'deliver', 'collect', 'open-registers', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr', 'advance-special', 'kitchen'],
-        'كاشير' => ['sell', 'discount', 'return', 'request-invoice', 'quote', 'open-registers', 'manage-cash', 'request-purchase'],
+        'مدير فرع' => ['sell', 'discount', 'approve', 'price-override', 'return', 'free-items', 'request-invoice', 'quote', 'deliver', 'collect', 'open-registers', 'manage-cash', 'purchase', 'request-purchase', 'stock', 'reports', 'settings', 'hr', 'advance-special', 'kitchen'],
+        'كاشير' => ['sell', 'discount', 'return', 'free-items', 'request-invoice', 'quote', 'open-registers', 'manage-cash', 'request-purchase'],
         'موظف صالة' => ['request-invoice', 'request-purchase'],
         'أمين مستودع' => ['request-invoice', 'purchase', 'request-purchase', 'stock'],
         'مندوب توصيل' => ['deliver', 'collect', 'request-invoice'],

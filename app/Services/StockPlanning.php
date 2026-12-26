@@ -22,7 +22,7 @@ class StockPlanning
     {
         $since = now()->subDays($days);
         $demand = DB::table('stock_movements')->whereIn('location_id', $locationIds)->where('created_at', '>=', $since)
-            ->whereIn('reason', ['sale', 'sale_return', 'production_use'])
+            ->whereIn('reason', ['sale', 'sale_return', 'production_use', 'free_item'])
             ->groupBy('location_id', 'product_id')->selectRaw('location_id, product_id, -SUM(quantity) as qty')
             ->get()->keyBy(fn ($r) => $r->location_id.':'.$r->product_id);
         $onOrder = DB::table('purchase_order_items as i')->join('purchase_orders as o', 'o.id', '=', 'i.purchase_order_id')

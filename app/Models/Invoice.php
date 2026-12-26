@@ -164,6 +164,12 @@ class Invoice extends Model
         return $this->hasMany(InvoicePayment::class);
     }
 
+    /** الإضافات المجانية من الخامات (TAS-3965) */
+    public function freeItems(): HasMany
+    {
+        return $this->hasMany(FreeItem::class);
+    }
+
     /**
      * ما سلّمه العميل في دفعة: الدفعة تُحفظ بالمبلغ المطبق، والباقي خُصم من النقد بالترتيب (SaleService::normalizePayments)،
      * فيعود إلى النقد في الإيصال: «نقد 500» ثم «الباقي 475» لا «نقد 25» (BUG-4672)

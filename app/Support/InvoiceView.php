@@ -77,6 +77,7 @@ class InvoiceView
             // علامة الفرع (TAS-2971) فوق اسم المنشأة القانوني، وnull = لا هوية خاصة
             'branchBrand' => BranchBrand::active($invoice->branch) ? BranchBrand::name($invoice->branch, $invoice->establishment, 'ar') : null,
             'coupons' => self::coupons($invoice),
+            'free' => \App\Services\FreeItems::lines($invoice), // الإضافات المجانية من الخامات (TAS-3965)
         ];
     }
 

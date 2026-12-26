@@ -12,6 +12,7 @@ use App\Models\ProductRecall;
 use App\Models\ProductRecallContact;
 use App\Platform\PosControls;
 use App\Services\BranchChannels;
+use App\Services\FreeItems;
 use App\Services\ReleaseSlips;
 use App\Services\ReturnService;
 use App\Support\Barcode;
@@ -177,6 +178,22 @@ class InvoiceController extends Controller
         $this->logReprint($request, $invoice, 5);
 
         return response()->json(['reprints' => count($invoice->meta['reprints'] ?? [])]);
+    }
+
+    /** إضافة مجانية بعد إصدار الفاتورة (TAS-3965): صرف خامة مرتبط بالفاتورة دون تغيير مبلغها */
+    public function freeItems(Request $request, Invoice $invoice, FreeItems $free): JsonResponse|RedirectResponse
+    {
+        $this->authorizeInvoice($request, $invoice);
+        $data = $request->validate([
+            'free' => ['required', 'array', 'min:1', 'max:20'],
+            'free.*.product_id' => ['required', 'integer'],
+            'free.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'free.*.invoice_item_id' => ['nullable', 'integer'],
+        ]);
+        $free->addAfter($invoice, $data['free'], $request->user());
+        $message = __('سُجّلت الإضافة المجانية على الفاتورة :number وخُصمت من المخزون.', ['number' => $invoice->number]);
+
+        return $request->expectsJson() ? response()->json(['message' => $message, 'free' => FreeItems::lines($invoice)]) : back()->with('status', $message);
     }
 
     /** سجل إعادة الطباعة في meta.reprints (آخر 50)؛ تحديث صفحة الطباعة نفسها خلال دقيقة لا يُكرر السطر، و«طباعة» الصريحة تمنع النقرة المزدوجة فقط (5 ثوانٍ)، فكل طبعة بعدها نسخة جديدة برقمها */

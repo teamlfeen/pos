@@ -454,6 +454,9 @@ class RestaurantController extends Controller
             'items.*.note' => ['nullable', 'string', 'max:120'],
             'items.*.modifiers' => ['nullable', 'array', 'max:100'],
             'items.*.modifiers.*' => ['integer'],
+            'items.*.free' => ['nullable', 'array', 'max:20'], // الإضافة المجانية من الخامات (TAS-3965)
+            'items.*.free.*.product_id' => ['required', 'integer'],
+            'items.*.free.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
         ], [], ['items' => __('الأصناف'), 'guests' => __('عدد الأشخاص'), 'delivery.name' => __('اسم المستلم'), 'delivery.phone' => __('جوال العميل'), 'delivery.address' => __('عنوان التوصيل')]);
         if (! empty($data['party_id']) && ! Party::query()->where('establishment_id', $request->user()->establishment_id)->whereKey($data['party_id'])->exists()) {
             $data['party_id'] = null;

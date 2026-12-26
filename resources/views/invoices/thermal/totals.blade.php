@@ -16,6 +16,7 @@
         @endforeach
         @if ($prepaidTotal > 0)<tr class="b"><td>المستحق</td><td class="n">{!! $amt((float) $invoice->total - $prepaidTotal, 12, true) !!}</td></tr>@endif
     </table>
+    @if (! empty($free))<div style="margin-top:4px;font-size:11px">مجانًا: @foreach ($free as $f)<div>@if ($f['for']){{ $f['for'] }}: @endif{{ implode('، ', $f['items']) }}</div>@endforeach</div>@endif
     @if ($invoice->notes)<div style="margin-top:4px;font-size:11px;white-space:pre-line">ملاحظة: {{ $invoice->notes }}</div>@endif
     @foreach ($taxFree ? [] : $invoice->items->filter(fn ($i) => $i->tax_category && $i->tax_category !== 'S')->groupBy('tax_exemption_reason') as $reason => $items)
         <div style="font-size:10px">* {{ $items->pluck('name')->implode('، ') }}: {{ $reason ?: 'بدون ضريبة' }}</div>

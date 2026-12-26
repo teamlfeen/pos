@@ -2050,5 +2050,18 @@
     "كمية الوصفة": "Recipe quantity",
     "مكوّنات": "Ingredients",
     "تغليف (بديل لتغليف في الوصفة فقط)": "Packaging (only to replace packaging in the recipe)",
-    "التغليف لا يُضاف على الوصفة: اختره بديلًا لتغليف فيها من «بدل».": "Packaging is not added on top of the recipe: choose it to replace packaging in the recipe under \"Instead of\"."
+    "التغليف لا يُضاف على الوصفة: اختره بديلًا لتغليف فيها من «بدل».": "Packaging is not added on top of the recipe: choose it to replace packaging in the recipe under \"Instead of\".",
+    "تعديل الإضافة المجانية": "Edit free extra",
+    "مجانًا:": "Free:",
+    "مجانًا على الفاتورة:": "Free on the invoice:",
+    "فاتورة صادرة": "Issued invoice",
+    "سُجّلت": "Recorded",
+    "أضف خامة فتُسجَّل على الفاتورة الصادرة فورًا.": "Add a material and it is recorded on the issued invoice right away.",
+    "لم تُضف خامة بعد.": "No material added yet.",
+    "اختر الخامة واكتب كميتها.": "Choose the material and enter its quantity.",
+    "الفاتورة الحالية": "Current invoice",
+    "الفاتورة كلها": "Whole invoice",
+    "تظهر هنا الخامات الأكثر إضافة في هذا الفرع.": "The materials added most often in this branch appear here.",
+    "أضف صنفًا إلى الفاتورة أولًا.": "Add an item to the invoice first.",
+    "إضافة مجانية": "Free extra"
 }

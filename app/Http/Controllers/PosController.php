@@ -49,6 +49,7 @@ use App\Services\CustomerGoals;
 use App\Services\CustomerScreens;
 use App\Services\DigitalGoods;
 use App\Services\DiningLayout;
+use App\Services\FreeItems;
 use App\Services\LfeenPay;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
@@ -231,7 +232,16 @@ class PosController extends Controller
             \App\Support\PrepStation::useBranch($register->branch); // «إرسال للمطبخ» باسم قسم فرع الصندوق (TAS-3925)
         }
 
+        // الإضافة المجانية من الخامات (TAS-3965): الخامات من نوع «مكوّن»، والاختيار السريع، والإضافة على فاتورة صادرة بصلاحيتها
+        $freeList = $register ? FreeItems::eligible($user->establishment_id)->orderBy('name')->get(['id', 'name', 'name_en', 'unit']) : collect();
+        $freeCfg = $freeList->isEmpty() ? null : [
+            'list' => $freeList->map(fn ($p) => ['id' => $p->id, 'name' => $p->label(), 'unit' => (string) $p->unit])->values(),
+            'quick' => FreeItems::quick($user->establishment_id, (int) $register->branch_id),
+            'after' => $user->can('free-items'),
+        ];
+
         return view('pos', [
+            'freeCfg' => $freeCfg,
             // مكتبة المنتجات المفعّلة (TAS-2978): نتائجها تظهر بعد أصناف المتجر
             // والباركود غير المعروف يُبحث عنه أيضًا في مكتبة المنتجات الاستهلاكية في السعودية ولو لم تُفعَّل (TAS-2983)
             'libraryOn' => $register && $user->can('stock') && ($libraryNames || ProductLibraryModel::query()->where('is_active', true)->where('barcode_lookup', true)->exists()),
@@ -1120,6 +1130,7 @@ class PosController extends Controller
             'total' => round((float) $i->total, 2),
             'reprints' => count($i->meta['reprints'] ?? []),
             'show_url' => route('invoices.show', $i),
+            'free_url' => $i->kind === 'sale' && $i->status === 'issued' ? route('invoices.free-items', $i) : null, // الإضافة المجانية بعد الإصدار (TAS-3965)
             'print_url' => route('invoices.print', [$i, 'copy' => 'reprint', 'autoprint' => 1]), // مقاس طابعة الصندوق
             // المعاينة بمقاس طابعة الصندوق بلا طباعة تلقائية، ومنها يختار الكاشير المقاس (TAS-3608)
             'preview_url' => route('invoices.print', [$i, 'copy' => 'reprint', 'log' => 'print']), // تُسجَّل عند «طباعة» في المعاينة لا بفتحها
@@ -1304,6 +1315,11 @@ class PosController extends Controller
             'items.*.modifiers' => ['nullable', 'array', 'max:100'],
             'items.*.modifiers.*' => ['integer'],
             'items.*.goal_reward_id' => ['nullable', 'integer'], // استبدال مكافأة «صنف مجاني» (TAS-3407، CustomerGoals::claim)
+            // الإضافة المجانية من الخامات (TAS-3965): line = رقم السطر في items، وبلا سطر = على الفاتورة كلها
+            'free' => ['nullable', 'array', 'max:50'],
+            'free.*.product_id' => ['required', 'integer'],
+            'free.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'free.*.line' => ['nullable', 'integer', 'min:0', 'max:299'],
             'payments' => ['required', 'array', 'min:1', 'max:10'],
             'payments.*.method' => ['required', Rule::in([...SaleService::METHODS, 'link'])],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
@@ -1362,6 +1378,9 @@ class PosController extends Controller
             'restaurant.items.*.note' => ['nullable', 'string', 'max:120'],
             'restaurant.items.*.modifiers' => ['nullable', 'array', 'max:100'],
             'restaurant.items.*.modifiers.*' => ['integer'],
+            'restaurant.items.*.free' => ['nullable', 'array', 'max:20'],
+            'restaurant.items.*.free.*.product_id' => ['required', 'integer'],
+            'restaurant.items.*.free.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
         ];
     }
 }

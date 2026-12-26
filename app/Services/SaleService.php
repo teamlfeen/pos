@@ -171,6 +171,7 @@ class SaleService
             $extra['meta'] = ($extra['meta'] ?? []) + ['delivery' => PosDelivery::resolve($party, $est->id, (int) $register->branch_id, $data['delivery'] ?? [])];
         }
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
+        $free = app(FreeItems::class)->resolve($est->id, $data['free'] ?? []); // الإضافات المجانية من الخامات (TAS-3965)
         if (! $allowNegative) {
             // الكمية المحجوزة لأوامر بيع أخرى ما تنباع من الرف (لكل مكان صرف على حدة)
             foreach (collect($lines)->groupBy(fn ($l) => $l['location_id'] ?? (int) $locationId) as $from => $group) {
@@ -202,7 +203,7 @@ class SaleService
             }
         }
 
-        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra, $approval, $code, $sessionId) {
+        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra, $approval, $code, $sessionId, $free) {
             // حد استخدام العروض: يُحجز داخل المعاملة نفسها فلا يتجاوزه بيعان متزامنان
             Promotions::consume(array_column($lines, 'promotion_id'), array_column(array_filter($lines, fn ($l) => $l['promotion_locked']), 'promotion_id'));
             $invoice = Invoice::create([
@@ -235,13 +236,15 @@ class SaleService
                 app(PosApprovalService::class)->consume($approval, $invoice->id);
             }
 
-            foreach ($lines as $line) {
+            $made = []; // رقم السطر في الطلب => سطر الفاتورة، للإضافات المجانية
+            foreach ($lines as $li => $line) {
                 $product = $line['product'];
                 unset($line['product'], $line['net'], $line['list_price'], $line['price_locked'], $line['promotion_locked'], $line['tourist_free'], $line['form']);
                 if ($line['warranty_months']) {
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
                 $item = $invoice->items()->create($line);
+                $made[$li] = $item->id;
                 $from = $line['location_id'] ?? $locationId; // سطر يُصرف من مستودع أو فرع آخر (ورقة فسح)
                 $this->deductModifierParts($from, $line['modifiers'] ?? null, (float) $line['quantity'], $invoice, $user, $allowNegative);
                 if ($product->isDigital()) {
@@ -282,6 +285,9 @@ class SaleService
                 }
             }
 
+            if ($free) {
+                app(FreeItems::class)->issue($invoice, array_map(fn ($f) => ['invoice_item_id' => $made[$f['line']] ?? null] + $f, $free), $user);
+            }
             // استلام الطلب المسبق (TAS-3661) قبل الدفعات، فيُخصم عربونه هو أولًا
             app(PurchaseRequestService::class)->collect($invoice, isset($data['preorder_id']) ? (int) $data['preorder_id'] : null, $invoice->items()->pluck('product_id')->all());
             $this->applyPayments($invoice, $register, $payments, $charged, $party, $user, 'in', 'sale');
