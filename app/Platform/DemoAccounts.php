@@ -487,7 +487,7 @@ class DemoAccounts
         $pano = 'product-images/'.$estId.'/'.$car->id.'-'.Str::lower(Str::random(10)).'.webp';
         Storage::disk('local')->put($pano, file_get_contents("{$dir}/pano.webp"));
         $car->update(['vehicle' => ['condition' => 'new', 'photos' => $cats, 'view360' => ['spin' => (object) [], 'pano' => ['' => $pano]],
-            'values' => ['model' => 'كامري XSE | Camry XSE', 'year' => 2023, 'body' => 'سيدان', 'fuel' => 'بنزين', 'engine_size' => 2.5, 'cylinders' => 4,
+            'values' => ['model' => 'كامري XSE | Camry XSE', 'exterior_color' => 'أزرق', 'year' => 2023, 'body' => 'سيدان', 'fuel' => 'بنزين', 'engine_size' => 2.5, 'cylinders' => 4,
                 'horsepower' => 202, 'torque' => 247, 'transmission' => 'أوتوماتيك', 'drive' => 'كلي (AWD)', 'consumption' => 14.5, 'tank' => 60,
                 'seats' => 5, 'doors' => 4, 'length' => 4885, 'trunk' => 428, 'rims' => 19, 'upholstery' => 'جلد', 'dealer_warranty' => true, 'warranty' => '3 سنوات أو 100,000 كم | 3 years or 100,000 km'],
             'features' => ['abs', 'airbags_front', 'airbags_side', 'esc', 'hill_start', 'blind_spot', 'lane_assist', 'aeb', 'adaptive_cruise', 'rear_camera', 'parking_sensors', 'tpms',
@@ -500,7 +500,7 @@ class DemoAccounts
             'description' => 'كامري مستعملة بحالة ممتازة، مالك واحد، وسجل صيانة كامل لدى الوكيل. '.self::CAR_CREDITS]);
         [$all, $cats] = $photos($used, ["{$dir}/used-front.webp" => 'ext', "{$dir}/used-rear.webp" => 'ext', "{$dir}/used-interior.webp" => 'int']);
         $used->update(['vehicle' => ['condition' => 'used', 'photos' => $cats,
-            'values' => ['model' => 'كامري 2.5 | Camry 2.5', 'year' => 2021, 'body' => 'سيدان', 'fuel' => 'بنزين', 'engine_size' => 2.5, 'cylinders' => 4,
+            'values' => ['model' => 'كامري 2.5 | Camry 2.5', 'exterior_color' => 'أبيض', 'year' => 2021, 'body' => 'سيدان', 'fuel' => 'بنزين', 'engine_size' => 2.5, 'cylinders' => 4,
                 'horsepower' => 203, 'transmission' => 'أوتوماتيك', 'drive' => 'أمامي (FWD)', 'seats' => 5, 'mileage' => 68400, 'owners' => 1, 'dealer_warranty' => false],
             'features' => ['abs', 'airbags_front', 'esc', 'rear_camera', 'parking_sensors', 'keyless', 'auto_ac', 'cruise', 'touchscreen', 'carplay', 'bluetooth', 'led_lights', 'alloy_wheels'],
             'inspection' => Vehicles::cleanInspection(['on' => true, 'date' => now()->subDays(6)->toDateString(), 'by' => 'فحص المعرض', 'note' => 'السيارة بحالة جيدة جدًا، والفرامل الخلفية تحتاج إلى تبديل الفحمات قريبًا.',
@@ -519,7 +519,7 @@ class DemoAccounts
             Storage::disk('local')->put($path, file_get_contents($frame));
         }
         $hybrid->update(['vehicle' => ['condition' => 'new', 'photos' => [], 'view360' => ['spin' => ['' => $spin], 'pano' => (object) []],
-            'values' => ['model' => 'كامري هايبرد | Camry Hybrid', 'year' => 2025, 'body' => 'سيدان', 'fuel' => 'هجين', 'engine_size' => 2.5, 'cylinders' => 4,
+            'values' => ['model' => 'كامري هايبرد | Camry Hybrid', 'exterior_color' => 'أبيض', 'year' => 2025, 'body' => 'سيدان', 'fuel' => 'هجين', 'engine_size' => 2.5, 'cylinders' => 4,
                 'horsepower' => 225, 'transmission' => 'أوتوماتيك', 'drive' => 'أمامي (FWD)', 'consumption' => 22.4, 'tank' => 50,
                 'seats' => 5, 'doors' => 4, 'length' => 4915, 'rims' => 18, 'upholstery' => 'جلد', 'dealer_warranty' => true, 'warranty' => '5 سنوات أو 100,000 كم | 5 years or 100,000 km'],
             'features' => ['abs', 'airbags_front', 'airbags_side', 'esc', 'blind_spot', 'lane_assist', 'aeb', 'adaptive_cruise', 'rear_camera', 'parking_sensors', 'tpms',
@@ -575,8 +575,34 @@ class DemoAccounts
         }
 
         $pages = $this->showroomPages($est->refresh());
+        $added = $this->carColors($est->id) || $added;
+        // أسماء أقسام المعرض بالإنجليزية (TAS-3952)، لما ليس له اسم فقط
+        foreach (self::CAR_CATEGORIES_EN as $ar => $en) {
+            $added = Category::where('establishment_id', $est->id)->where('name', $ar)->where(fn ($q) => $q->whereNull('name_en')->orWhere('name_en', ''))->update(['name_en' => $en]) > 0 || $added;
+        }
 
         return $this->hideUnreal($est->refresh()) || $added || $pages;
+    }
+
+    public const CAR_CATEGORIES_EN = ['سيارات جديدة' => 'New cars', 'سيارات مستعملة' => 'Used cars', 'إكسسوارات وخدمات' => 'Accessories and services', 'سيدان' => 'Sedans',
+        'دفع رباعي' => '4x4 and SUVs', 'بيك أب' => 'Pickups', 'فاخرة' => 'Luxury', 'كهربائية' => 'Electric', 'رياضية' => 'Sports', 'عائلية' => 'Family', 'تجارية' => 'Commercial'];
+
+    /** اللون الخارجي لسيارات المعرض التجريبي الموجود (TAS-3952: فلتر اللون)، لمن ليس له لون فقط */
+    private function carColors(int $estId): bool
+    {
+        $colors = ['CAMRY-23' => 'أزرق', 'CAMRY-21' => 'أبيض', 'CAMRY-25' => 'أبيض']
+            + collect(require database_path('data/demo/cars/fleet.php'))->mapWithKeys(fn ($c) => [$c['sku'] => $c['values']['exterior_color'] ?? null])->filter()->all();
+        $n = 0;
+        foreach (Product::withTemplates()->where('establishment_id', $estId)->whereIn('sku', array_keys($colors))->whereNotNull('vehicle')->get() as $car) {
+            $v = $car->vehicle;
+            if (empty($v['values']['exterior_color'])) {
+                $v['values']['exterior_color'] = $colors[$car->sku];
+                $car->update(['vehicle' => $v]);
+                $n++;
+            }
+        }
+
+        return $n > 0;
     }
 
     /**

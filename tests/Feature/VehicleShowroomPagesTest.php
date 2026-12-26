@@ -92,6 +92,28 @@ class VehicleShowroomPagesTest extends TestCase
         $this->get(route('store.products', $this->store->slug))->assertDontSee('<span data-card-cart-label>طلب شراء</span>', false)->assertSee('نبّهني عند التوفر');
     }
 
+    public function test_the_store_filters_cars_by_exterior_colour_with_swatches(): void
+    {
+        $this->car->update(['vehicle' => ['condition' => 'new', 'values' => ['exterior_color' => 'أحمر']]]);
+        $this->suv->update(['vehicle' => ['condition' => 'new', 'values' => ['exterior_color' => 'أبيض']]]);
+        $this->get(route('store.products', $this->store->slug))->assertOk()->assertSee('اللون الخارجي')
+            ->assertSee('name="sp[exterior_color][]" value="أحمر"', false)->assertSee('background: #c8102e', false);
+        $this->get(route('store.products', [$this->store->slug, 'sp' => ['exterior_color' => ['أحمر']]]))->assertSee('تويوتا كامري 2026')->assertDontSee('لاند كروزر 2026');
+        $this->followingRedirects()->get(route('store.products', [$this->store->slug, 'lang' => 'en']))->assertSee('Exterior colour')->assertSee('Red');
+    }
+
+    public function test_brand_names_follow_the_page_language_and_keep_their_filter_value(): void
+    {
+        $brand = \App\Models\Brand::create(['establishment_id' => $this->est->id, 'name' => 'تويوتا', 'name_en' => 'Toyota']);
+        $this->car->update(['brand_id' => $brand->id]);
+        $this->suv->update(['brand_id' => $brand->id]);
+        $html = $this->followingRedirects()->get(route('store.products', [$this->store->slug, 'lang' => 'en']))->assertOk()->getContent();
+        $this->assertStringContainsString('name="brand[]" value="تويوتا"', $html);
+        $this->assertMatchesRegularExpression('/tracking-wide text-slate-500">Toyota</', $html);
+        $this->assertDoesNotMatchRegularExpression('/tracking-wide text-slate-500">تويوتا</', $html);
+        $this->get(route('store.products', [$this->store->slug, 'brand' => ['تويوتا']]))->assertSee('تويوتا كامري 2026');
+    }
+
     public function test_a_purchase_request_from_the_car_page_and_a_fleet_request_from_the_order_page(): void
     {
         $this->postJson($this->url(), ['kind' => 'purchase', 'product_id' => $this->car->id, 'pay' => 'cash', 'name' => 'خالد', 'phone' => '0551234000', 'city' => 'الرياض', 'source' => 'social'])->assertCreated()

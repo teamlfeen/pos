@@ -80,6 +80,10 @@ class Vehicles
         'check' => 'M5 12l5 5L20 7',
     ];
 
+    /** دائرة كل لون خارجي في فلتر المتجر (TAS-3952) */
+    public const SWATCHES = ['أبيض' => '#ffffff', 'أسود' => '#111827', 'فضي' => '#c0c4c9', 'رمادي' => '#6b7280', 'أحمر' => '#c8102e', 'أزرق' => '#1d4ed8',
+        'بيج' => '#d8c7a5', 'بني' => '#7c4a26', 'أخضر' => '#15803d', 'ذهبي' => '#c9a227', 'برتقالي' => '#ea580c', 'أصفر' => '#facc15'];
+
     /** حقل افتراضي: [المفتاح، الاسم، الإنجليزي، النوع، الوحدة، الأيقونة، خيارات [عربي => إنجليزي]، أعلام: t=أهم المواصفات f=فلتر c=مقارنة r=حسب الفئة] */
     private const FIELDS = [
         'identity' => ['الهوية', 'Identity', 'all', [
@@ -110,6 +114,8 @@ class Vehicles
             ['rims', 'مقاس الجنوط', 'Wheel size', 'number', 'بوصة|in', 'wheel', [], 'cr'],
         ]],
         'colors' => ['الألوان والفرش', 'Colours and upholstery', 'all', [
+            ['exterior_color', 'اللون الخارجي', 'Exterior colour', 'select', '', 'palette', ['أبيض' => 'White', 'أسود' => 'Black', 'فضي' => 'Silver', 'رمادي' => 'Grey', 'أحمر' => 'Red', 'أزرق' => 'Blue',
+                'بيج' => 'Beige', 'بني' => 'Brown', 'أخضر' => 'Green', 'ذهبي' => 'Gold', 'برتقالي' => 'Orange', 'أصفر' => 'Yellow'], 'fcr'],
             ['interior_color', 'اللون الداخلي', 'Interior colour', 'text', '', 'palette', [], 'r'],
             ['upholstery', 'نوع الفرش', 'Upholstery', 'select', '', 'seat', ['قماش' => 'Fabric', 'جلد' => 'Leather', 'جلد صناعي' => 'Leatherette', 'شمواه' => 'Suede'], 'cr'],
         ]],

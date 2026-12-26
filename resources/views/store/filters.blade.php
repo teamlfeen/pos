@@ -53,7 +53,7 @@
             <h3 class="mb-2 font-bold">{{ __('الماركة') }}</h3>
             <div @class(['space-y-1.5', 'max-h-56 overflow-y-auto pe-1' => count($facets['brands']) > 8])>
                 @foreach ($facets['brands'] as $b => $n)
-                    <label class="flex cursor-pointer items-center gap-2"><input type="checkbox" name="brand[]" value="{{ $b }}" @checked(in_array((string) $b, $chosen['brands'], true))><span class="min-w-0 flex-1 truncate">{{ $b }}</span><span class="text-xs text-slate-500 tabular-nums">{{ $n }}</span></label>
+                    <label class="flex cursor-pointer items-center gap-2"><input type="checkbox" name="brand[]" value="{{ $b }}" @checked(in_array((string) $b, $chosen['brands'], true))><span class="min-w-0 flex-1 truncate">{{ $facets['brand_labels'][$b] ?? $b }}</span><span class="text-xs text-slate-500 tabular-nums">{{ $n }}</span></label>
                 @endforeach
             </div>
         </div>
@@ -72,7 +72,7 @@
             @else
                 <div class="flex flex-wrap gap-1.5">
                     @foreach ($f['values'] as $v => [$label, $n])
-                        <label class="store-filter-chip cursor-pointer"><input type="checkbox" name="sp[{{ $k }}][]" value="{{ $v }}" class="peer sr-only" @checked(in_array((string) $v, $chosen['specs'][$k] ?? [], true))><span class="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 dark:border-slate-700 dark:peer-checked:border-white dark:peer-checked:bg-white dark:peer-checked:text-slate-900">{{ $label }}<span class="text-[11px] opacity-60 tabular-nums">{{ $n }}</span></span></label>
+                        <label class="store-filter-chip cursor-pointer"><input type="checkbox" name="sp[{{ $k }}][]" value="{{ $v }}" class="peer sr-only" @checked(in_array((string) $v, $chosen['specs'][$k] ?? [], true))><span class="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 dark:border-slate-700 dark:peer-checked:border-white dark:peer-checked:bg-white dark:peer-checked:text-slate-900">@if ($k === 'exterior_color' && isset(\App\Support\Vehicles::SWATCHES[$v]))<span class="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-slate-300 dark:ring-slate-600" style="background: {{ \App\Support\Vehicles::SWATCHES[$v] }}" aria-hidden="true"></span>@endif{{ $label }}<span class="text-[11px] opacity-60 tabular-nums">{{ $n }}</span></span></label>
                     @endforeach
                 </div>
             @endif

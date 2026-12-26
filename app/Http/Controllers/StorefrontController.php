@@ -166,6 +166,8 @@ class StorefrontController extends Controller
         }
         // رابط علامة تجارية من ذيل المتجر أو الصفحة الرئيسية (TAS-2962) يفلتر بها ولو كان فلتر العلامات مخفيًا
         $facets = $this->facets($base, ['rating' => $listing['filters']['rating'] && ProductReviews::on($store)] + ($request->filled('brand') ? ['brand' => true] : []) + $listing['filters']);
+        // اسم الماركة بلغة الصفحة، وقيمة الفلتر اسمها الأساسي فلا تتغير روابطها (TAS-3952)
+        $facets['brand_labels'] = $base->pluck('brand_label', 'brand')->filter()->all();
         $facets['specs'] = isset($specs) && $listing['filters']['options'] ? Vehicles::specFacets($store->establishment, $base) : [];
         $chosen = $this->chosenFilters($request, $facets);
         $tiles = $base
@@ -423,7 +425,7 @@ class StorefrontController extends Controller
 
         return response()->json([
             'name' => $source->label(),
-            'brand' => $head->brand?->name,
+            'brand' => $head->brand?->label(),
             'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]),
             'desc' => $desc === '' ? null : Str::limit(RichText::plain($desc), 280),
             'selected' => $selected['id'],
@@ -1939,7 +1941,7 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,gallery,option_images,rating_avg,rating_count,created_at,preorder,preorder_eta,preorder_pay,preorder_deposit,preorder_limit', 'components', 'modifierGroups')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name,name_en', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,gallery,option_images,rating_avg,rating_count,created_at,preorder,preorder_eta,preorder_pay,preorder_deposit,preorder_limit', 'components', 'modifierGroups')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         // الشراء المسبق (TAS-2878): المتاح = الباقي من حده (بلا حد = بلا قيد)، لا مخزونه
         $preLeft = Preorders::remaining($products->filter(fn (Product $p) => Preorders::on($p))->pluck('id')->all());
@@ -1985,7 +1987,7 @@ class StorefrontController extends Controller
                 // سلسلة الأساسي من الجذر أولًا (للمشابهة ومسار التنقل)، ثم أسلاف التصنيفات الإضافية
                 'cats' => array_values(array_unique([...$chain->pluck('public_id')->all(), ...array_filter(array_map(fn ($id) => $catRows[$id]->public_id ?? null, $p->categoryTreeIds($extra)))])),
                 'dcats' => $direct->mapWithKeys(fn (Category $c) => [$c->public_id => $c->label()])->all(), // أقسامه المباشرة: الأساسي ثم الإضافية
-                'crumbs' => $chain->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()])->values()->all(), 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
+                'crumbs' => $chain->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()])->values()->all(), 'brand' => $p->brand?->name, 'brand_label' => $p->brand?->label(), 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'vals' => $p->parent_id ? array_filter(array_map('strval', (array) $p->variant_values), 'strlen') : [], // قيم المتغير لفلتر الخيارات
                 'vsort' => (int) $p->variant_sort, // ترتيب المتغير في قالبه (المقاسات بترتيبها القياسي، TAS-2872)
@@ -2108,7 +2110,7 @@ class StorefrontController extends Controller
                 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
                 'stock' => $stock, 'pre' => $first['pre'] ?? null, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] || ($first['car']['req'] ?? false) ? null : $first['id'],
                 'car' => $first['car'] ?? null,
-                'cat' => $first['cat'], 'cats' => $first['cats'], 'dcats' => $first['dcats'] ?? [], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
+                'cat' => $first['cat'], 'cats' => $first['cats'], 'dcats' => $first['dcats'] ?? [], 'category' => $first['category'], 'brand' => $first['brand'], 'brand_label' => $first['brand_label'] ?? $first['brand'], 'created' => $first['created'],
                 // أسماء المتغيرات والماركة والقسم وآبائه: «إلكترونيات» تجد الكيبلات والشواحن (TAS-2867)
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'].' '.collect($first['crumbs'])->pluck('name')->join(' '),
                 // قيم الخيارات في متغيرات البطاقة: {اللون: [أسود، أبيض]، المقاس: [42، 43]}
@@ -2214,7 +2216,7 @@ class StorefrontController extends Controller
             return [];
         }
         $rows = array_filter([
-            __('الماركة') => $head->brand?->name,
+            __('الماركة') => $head->brand?->label(),
             __('رمز المنتج') => $selected->sku,
             __('الوحدة') => Vehicles::isVehicle($head) ? null : Product::unitLabel($selected->unit), // السيارة لا وحدة لها (TAS-2931)
             __('الضمان') => $head->warranty_months ? trans_choice('{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا', $head->warranty_months) : null,

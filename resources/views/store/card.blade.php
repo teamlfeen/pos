@@ -104,7 +104,7 @@
         @endif
     </div>
     <div @class(['store-card-body flex flex-1 flex-col p-3', 'items-center text-center' => $center])>
-        @if ($t['brand'])<div class="max-w-full truncate text-[11px] uppercase tracking-wide text-slate-500">{{ $t['brand'] }}</div>@endif
+        @if ($t['brand'])<div class="max-w-full truncate text-[11px] uppercase tracking-wide text-slate-500">{{ $t['brand_label'] ?? $t['brand'] }}</div>@endif
         @if ($actsAt === 'name')
             <div class="flex w-full items-start gap-2">
                 <a href="{{ $t['url'] }}" class="line-clamp-2 min-h-10 min-w-0 flex-1 {{ $center ? 'text-center' : 'text-start' }} text-sm font-medium leading-5 hover:underline" data-product-link>{{ $t['name'] }}</a>

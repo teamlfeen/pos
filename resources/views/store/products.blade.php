@@ -129,7 +129,7 @@
                 $chips[] = [__('المتوفر فقط'), $strip(function (&$qs) { unset($qs['stock']); })];
             }
             foreach ($chosen['brands'] as $b) {
-                $chips[] = [$b, $strip(function (&$qs) use ($b) { $qs['brand'] = array_values(array_diff((array) ($qs['brand'] ?? []), [$b])); })];
+                $chips[] = [$facets['brand_labels'][$b] ?? $b, $strip(function (&$qs) use ($b) { $qs['brand'] = array_values(array_diff((array) ($qs['brand'] ?? []), [$b])); })];
             }
             if ($chosen['rating']) {
                 $chips[] = [$chosen['rating'] === 5 ? __('5 نجوم') : __('التقييم :n فأكثر', ['n' => $chosen['rating']]), $strip(function (&$qs) { unset($qs['r']); })];

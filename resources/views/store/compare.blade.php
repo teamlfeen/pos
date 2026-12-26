@@ -58,7 +58,7 @@
                             <a href="{{ $t['url'] }}" class="block aspect-square overflow-hidden rounded-xl bg-white dark:bg-slate-800">
                                 @if ($t['img'])<img src="{{ $t['img'] }}" alt="" class="h-full w-full object-contain p-2" loading="lazy">@else<span class="flex h-full w-full items-center justify-center text-4xl font-bold text-slate-200 dark:text-slate-700">{{ mb_substr(trim($t['name']), 0, 1) }}</span>@endif
                             </a>
-                            @if ($t['brand'])<div class="mt-2 truncate text-[11px] uppercase tracking-wide text-slate-500">{{ $t['brand'] }}</div>@endif
+                            @if ($t['brand'])<div class="mt-2 truncate text-[11px] uppercase tracking-wide text-slate-500">{{ $t['brand_label'] ?? $t['brand'] }}</div>@endif
                             <a href="{{ $t['url'] }}" class="mt-0.5 line-clamp-2 min-h-10 font-semibold leading-5 hover:underline">{{ $t['name'] }}</a>
                             <div class="mt-1 font-bold tabular-nums">@if ($t['price_max'] > $t['price'])<span class="text-xs font-normal text-slate-500">{{ __('يبدأ من') }} </span>@endif{{ $money($price) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span>@if ($was) <s class="text-xs font-normal text-slate-400">{{ $money($was) }}</s>@endif</div>
                             <div class="mt-2">
