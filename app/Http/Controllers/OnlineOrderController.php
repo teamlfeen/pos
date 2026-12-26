@@ -132,6 +132,9 @@ class OnlineOrderController extends Controller
         $manual['favorites'] = $stores->mapWithKeys(fn ($s) => [$s->id => collect(PosFavorites::for($user->establishment, (int) $s->branch_id))->flatten()->filter(fn ($id) => $ids->has($id))->take(9)->values()])->all();
         $manual['addresses'] = route('pos.addresses', ['party' => '__P__']);
         $manual['addressStore'] = route('pos.addresses.store', ['party' => '__P__']);
+        // مركز خريطة العنوان الجديد: موقع فرع المتجر إن حُدّد، وإلا الرياض
+        $pin = \App\Models\Branch::whereIn('id', $stores->pluck('branch_id'))->whereNotNull('lat')->whereNotNull('lng')->first(['lat', 'lng']);
+        $manual['center'] = $pin ? [(float) $pin->lat, (float) $pin->lng] : null;
 
         return view('online-orders.create', ['manual' => $manual, 'party' => $request->integer('party') ?: null]);
     }

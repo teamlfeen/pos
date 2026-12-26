@@ -72,8 +72,8 @@
                     </div>
                     <div id="moDelivery" class="space-y-4" hidden>
                         <div>
-                            <div class="mb-2 flex items-center justify-between gap-2"><span class="text-sm font-semibold">{{ __('عنوان التوصيل') }}</span><button type="button" id="moAddrNew" class="text-sm font-semibold hover:underline">{{ __('+ عنوان جديد') }}</button></div>
-                            <div id="moAddrs" class="grid gap-2" role="radiogroup" aria-label="{{ __('عنوان التوصيل') }}"></div>
+                            <div class="mb-2 flex items-center justify-between gap-2"><span class="text-sm font-semibold">{{ __('عنوان التوصيل') }}</span><button type="button" id="moAddrNew" class="text-sm font-semibold hover:underline" hidden>{{ __('تغيير') }}</button></div>
+                            <div id="moAddrs"></div>
                             <div id="moAddrHidden"></div>
                         </div>
                         <div>
@@ -142,14 +142,7 @@
         </div>
     </form>
 
-    {{-- عنوان جديد: حقول العنوان الوطني والخريطة (كما في ملف العميل ونقطة البيع). للعميل المسجل يُحفظ في دفتر عناوينه فورًا،
-         وللعميل الجديد يُحفظ معه عند إنشاء الطلب --}}
-    <x-form-dialog id="moAddrDlg" :label="__('عنوان')" :title="__('إضافة عنوان جديد')" action="#" wide :submit="__('حفظ العنوان')">
-        <div class="sm:col-span-2"><label class="label" for="ma-label">{{ __('اسم العنوان') }}</label><input id="ma-label" name="label" class="input" required maxlength="100" placeholder="{{ __('المنزل، العمل، المستودع…') }}"></div>
-        @include('partials.geo-address', ['id' => 'ma', 'prefix' => ''])
-        <div class="sm:col-span-2"><label class="label" for="ma-details">{{ __('وصف أو رابط الموقع') }}</label><input id="ma-details" name="details" class="input" maxlength="255" placeholder="{{ __('بجوار…، أو رابط خرائط Google') }}"></div>
-        <p id="maErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 sm:col-span-2 dark:bg-red-950 dark:text-red-300" role="alert"></p>
-    </x-form-dialog>
+    @include('online-orders.partials.address-dialog')
 
     <dialog id="moKeys" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="moKeysT">
         <div class="mb-3 flex items-center justify-between gap-3"><h3 id="moKeysT" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
@@ -287,45 +280,98 @@
             renderAddrs(); schedule();
         }
         const freshLine = (a) => [a.city, a.district, a.street, a.building && __('مبنى') + ' ' + a.building, a.short_address, a.details].filter(Boolean).join('، ');
+        const PIN_SVG = '<svg class="mt-0.5 size-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>';
+        const addrRows = () => [...addr.list.map((a) => ({ id: a.id, label: a.label, line: a.line, pin: a.pin, def: a.default })), ...(addr.fresh ? [{ id: 'new', label: addr.fresh.label, line: freshLine(addr.fresh), pin: !!addr.fresh.lat, isNew: true }] : [])];
+        const addrCard = (a, on, tag = 'button') => `<${tag} ${tag === 'button' ? `type="button" role="radio" aria-checked="${on}" data-addr="${esc(a.id)}"` : ''} class="flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-start text-sm ${on ? 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">${PIN_SVG}
+            <span class="min-w-0 flex-1"><b class="block">${esc(a.label)}${a.isNew ? ` <span class="badge !py-0 text-[11px]">${esc(__('جديد'))}</span>` : ''}${a.def ? ` <span class="badge !py-0 text-[11px]">${esc(__('الافتراضي'))}</span>` : ''}</b><span class="block text-xs text-slate-500">${esc(a.line || __('الموقع المحدد على الخريطة'))}</span>${a.pin ? '' : `<span class="text-[11px] text-amber-700 dark:text-amber-400">${esc(__('بلا موقع على الخريطة'))}</span>`}</span></${tag}>`;
+        // اللوحة الجانبية: العنوان المختار و«تغيير»، أو زر الإضافة. الاختيار والإضافة في نافذة العنوان
         function renderAddrs() {
-            const rows = [...addr.list.map((a) => ({ id: a.id, label: a.label, line: a.line, pin: a.pin })), ...(addr.fresh ? [{ id: 'new', label: addr.fresh.label, line: freshLine(addr.fresh), pin: !!addr.fresh.lat, isNew: true }] : [])];
+            const rows = addrRows();
             if (addr.sel === null && rows.length) addr.sel = rows[0].id;
-            $('moAddrs').innerHTML = rows.length ? rows.map((a) => { const on = a.id === addr.sel; return `<button type="button" role="radio" aria-checked="${on}" data-addr="${esc(a.id)}" class="flex w-full items-start gap-2.5 rounded-xl border px-3 py-2 text-start text-sm ${on ? 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">
-                    <svg class="mt-0.5 size-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
-                    <span class="min-w-0 flex-1"><b class="block">${esc(a.label)}${a.isNew ? ` <span class="badge !py-0 text-[11px]">${esc(__('جديد'))}</span>` : ''}</b><span class="block text-xs text-slate-500">${esc(a.line || __('الموقع المحدد على الخريطة'))}</span>${a.pin ? '' : `<span class="text-[11px] text-amber-700 dark:text-amber-400">${esc(__('بلا موقع على الخريطة'))}</span>`}</span></button>`; }).join('')
-                : `<button type="button" class="w-full rounded-xl border-2 border-dashed border-slate-300 p-4 text-sm font-medium text-slate-600 hover:border-slate-500 dark:border-slate-700 dark:text-slate-300" data-addr-add>${esc(__('أضف عنوان التوصيل'))}<span class="mt-0.5 block text-xs font-normal text-slate-500">${esc(__('حدّد الموقع على الخريطة، والعنوان الوطني يُعبّأ تلقائيًا'))}</span></button>`;
+            const cur = rows.find((a) => a.id === addr.sel);
+            $('moAddrs').innerHTML = cur ? `<button type="button" class="block w-full" data-addr-open aria-label="${esc(__('تغيير عنوان التوصيل'))}">${addrCard(cur, true, 'span')}</button>`
+                : `<button type="button" class="w-full rounded-xl border-2 border-dashed border-slate-300 p-4 text-sm font-medium text-slate-600 hover:border-slate-500 dark:border-slate-700 dark:text-slate-300" data-addr-open>${esc(__('أضف عنوان التوصيل'))}<span class="mt-0.5 block text-xs font-normal text-slate-500">${esc(__('اختر من عناوين العميل أو حدّد الموقع على الخريطة'))}</span></button>`;
+            $('moAddrNew').hidden = !cur;
             // الحقول المرسلة: رقم العنوان المحفوظ، أو حقول العنوان الجديد
             const h = $('moAddrHidden');
             h.innerHTML = addr.sel && addr.sel !== 'new' ? `<input type="hidden" name="address_id" value="${esc(addr.sel)}">`
                 : addr.sel === 'new' && addr.fresh ? Object.entries(addr.fresh).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `<input type="hidden" name="new_address[${esc(k)}]" value="${esc(v)}">`).join('') : '';
         }
-        $('moAddrs').addEventListener('click', (e) => {
-            if (e.target.closest('[data-addr-add]')) return newAddr();
-            const b = e.target.closest('[data-addr]'); if (!b) return;
-            addr.sel = b.dataset.addr; renderAddrs(); schedule();
-        });
-        const adlg = $('moAddrDlg'), aform = adlg.querySelector('form');
-        function newAddr() {
-            $('maErr').classList.add('hidden');
-            if (typeof openForm === 'function') openForm('moAddrDlg'); else { aform.reset(); adlg.showModal(); }
-            if (!addr.list.length && !addr.fresh) $('ma-label').value = __('المنزل');
-            $('ma-label').focus();
+
+        // ── نافذة العنوان: العناوين المحفوظة، و«إضافة عنوان جديد» بالخريطة والبحث ──
+        const adlg = $('moAddrDlg'), aform = adlg.querySelector('form'), aq = (s) => adlg.querySelector(s), ael = (n) => aform.elements[n];
+        const A_FIELDS = ['short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'details'];
+        const OTHER = __('أخرى');
+        let other = false, pinSeq = 0;
+        const aStatus = (t) => { const s = aq('[data-ma-status]'); s.textContent = t || ''; s.classList.toggle('hidden', !t); };
+        const aErr = (t) => { $('maErr').textContent = t || ''; $('maErr').classList.toggle('hidden', !t); };
+        const chips = () => {
+            adlg.querySelectorAll('[data-ma-chip]').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.maChip === OTHER ? other : !other && c.dataset.maChip === ael('label').value.trim())));
+            ael('label').hidden = !other;
+        };
+        function view(v) {
+            adlg.querySelectorAll('[data-ma-view]').forEach((el) => { el.hidden = el.dataset.maView !== v; });
+            const rows = addrRows(), name = $('moParty').value ? $('moParty').selectedOptions?.[0]?.text?.trim() || '' : '';
+            aq('#maTitle').textContent = v === 'add' ? __('إضافة عنوان جديد') : __('عنوان التوصيل');
+            aq('[data-ma-sub]').textContent = v === 'add' ? __('حدّد الموقع على الخريطة، والعنوان الوطني يُعبّأ تلقائيًا') : name;
+            aq('[data-ma-back]').hidden = v !== 'add' || !rows.length;
+            if (v === 'list') aq('[data-ma-list]').innerHTML = rows.map((a) => addrCard(a, a.id === addr.sel)).join('');
         }
-        $('moAddrNew').onclick = newAddr;
+        function openAddr(add = false) {
+            add ||= !addrRows().length;
+            if (add) {
+                aform.reset(); aErr(''); aStatus('');
+                aq('[data-pp-lat]').value = aq('[data-pp-lng]').value = '';
+                aq('[data-ms-q]').value = '';
+                other = false; ael('label').value = __('المنزل');
+                chips();
+            }
+            view(add ? 'add' : 'list');
+            if (!adlg.open) adlg.showModal();
+            if (add) setTimeout(() => aq('[data-ms-q]').focus(), 50);
+        }
+        $('moAddrNew').onclick = () => openAddr();
+        $('moAddrs').addEventListener('click', (e) => { if (e.target.closest('[data-addr-open]')) openAddr(); });
+        aq('[data-ma-list]').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-addr]'); if (!b) return;
+            addr.sel = b.dataset.addr; adlg.close(); renderAddrs(); schedule();
+        });
+        aq('[data-ma-add]').onclick = () => openAddr(true);
+        aq('[data-ma-back]').onclick = () => view('list');
+        adlg.querySelectorAll('[data-ma-close], [data-ma-cancel]').forEach((b) => b.addEventListener('click', () => adlg.close()));
+        adlg.querySelectorAll('[data-ma-chip]').forEach((c) => c.addEventListener('click', () => {
+            other = c.dataset.maChip === OTHER; ael('label').value = other ? '' : c.dataset.maChip; chips();
+            if (other) ael('label').focus();
+        }));
+        // موقع جديد على الخريطة = عنوان وطني جديد: ما يخص المبنى يُستبدل أو يُفرَّغ، والمدينة والمنطقة تبقيان إن لم تُعرفا
+        aq('[data-pp-lat]').addEventListener('change', async () => {
+            const lat = +aq('[data-pp-lat]').value, lng = +aq('[data-pp-lng]').value, my = ++pinSeq;
+            if (!lat || !window.reverseAddress) return;
+            aStatus(__('جارٍ قراءة العنوان…'));
+            const v = await window.reverseAddress(lat, lng);
+            if (my !== pinSeq) return;
+            ['short_address', 'additional_number', 'building', 'street', 'postal_code', 'district'].forEach((k) => { ael(k).value = v[k] || ''; });
+            ['region', 'city'].forEach((k) => { if (v[k]) ael(k).value = v[k]; });
+            aStatus(v.city || v.district ? __('عُبّئ العنوان من الخريطة — راجعه وعدّل ما يلزم.') : __('حُدّد الموقع — اكتب بقية العنوان في الحقول.'));
+        });
         aform.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const data = Object.fromEntries([...new FormData(aform)].filter(([k, v]) => !k.startsWith('_') && String(v).trim() !== '').map(([k, v]) => [k, String(v).trim()]));
-            if (!data.city && !data.district && !data.lat) { $('maErr').textContent = __('اكتب المدينة والحي أو حدّد الموقع على الخريطة.'); return $('maErr').classList.remove('hidden'); }
+            e.preventDefault(); aErr('');
+            ael('short_address').value = ael('short_address').value.trim().toUpperCase();
+            if (!aform.reportValidity()) return;
+            const data = Object.fromEntries(A_FIELDS.map((k) => [k, ael(k).value.trim()]).filter(([, v]) => v !== ''));
+            data.label = ael('label').value.trim() || __('المنزل');
+            if (aq('[data-pp-lat]').value) { data.lat = aq('[data-pp-lat]').value; data.lng = aq('[data-pp-lng]').value; }
+            if (!data.city && !data.district && !data.lat) return aErr(__('اكتب المدينة والحي أو حدّد الموقع على الخريطة.'));
             const pid = $('moParty').value;
             if (!pid) { addr.fresh = data; addr.sel = 'new'; adlg.close(); renderAddrs(); return schedule(); }
-            const btn = aform.querySelector('button:not([type=button])'); btn.disabled = true;
+            const btn = aq('[data-ma-save]'); btn.disabled = true;
             try {
                 const res = await fetch(M.addressStore.replace('__P__', pid), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) }, body: JSON.stringify(data) });
                 const out = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(Object.values(out.errors || {}).flat()[0] || out.message || __('تعذّر حفظ العنوان.'));
                 addr.list = [...addr.list.filter((a) => a.id !== out.address.id), out.address]; addr.sel = out.address.id;
                 adlg.close(); renderAddrs(); schedule(); window.toast?.(__('تمت إضافة العنوان «:label».').replace(':label', out.address.label), 'success');
-            } catch (err) { $('maErr').textContent = err.message; $('maErr').classList.remove('hidden'); }
+            } catch (err) { aErr(err.message); }
             finally { btn.disabled = false; }
         });
 

@@ -2027,5 +2027,7 @@
     "شحن إلى العنوان": "Shipping to the address",
     "مسح كل أصناف الطلب؟": "Clear all items from the order?",
     "توصيل مباشر من المتجر": "Direct delivery from the store",
-    "لا تصل إلى «:city»": "Does not deliver to “:city”"
+    "لا تصل إلى «:city»": "Does not deliver to “:city”",
+    "تغيير عنوان التوصيل": "Change the delivery address",
+    "اختر من عناوين العميل أو حدّد الموقع على الخريطة": "Pick one of the customer's addresses or set the spot on the map"
 }

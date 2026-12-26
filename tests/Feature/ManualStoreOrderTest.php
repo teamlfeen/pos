@@ -152,6 +152,17 @@ class ManualStoreOrderTest extends TestCase
             ->assertSee('moScan', false)->assertSee(__('الطلب فارغ'))->assertSee(__('طريقة الاستلام'))->assertSee(__('طريقة التوصيل'))->assertSee(__('إنشاء الطلب'));
     }
 
+    public function test_address_dialog_lists_saved_addresses_and_adds_one_with_map_search_centred_on_the_store_branch(): void
+    {
+        \App\Models\Branch::whereKey($this->store->branch_id)->update(['lat' => 21.5433, 'lng' => 39.1728]);
+        $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()
+            ->assertSee('data-ma-list', false)->assertSee(__('إضافة عنوان جديد'))->assertSee(__('العناوين المحفوظة'))
+            ->assertSee('data-place-picker', false)->assertSee('data-map-search', false)->assertSee(__('موقعي'))->assertSee(__('مكان أو حي أو رابط خرائط Google'))
+            ->assertSee('data-center=\'[21.5433,39.1728]\'', false)
+            ->assertSee(__('العنوان المختصر'))->assertSee(__('الرقم الإضافي'))->assertSee(__('حفظ العنوان'));
+        $this->getJson(route('parties.address-lookup', ['lat' => 21.5433, 'lng' => 39.1728]))->assertOk()->assertJsonStructure(['address']);
+    }
+
     /** شركة شحن مفعّلة في المتجر (إضافة الشحن) بسعر أساسي 20 */
     private function carrier(array $more = []): \App\Models\ShippingCarrier
     {

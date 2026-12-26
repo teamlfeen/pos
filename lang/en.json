@@ -24526,5 +24526,6 @@
     "نحدد موقعك…": "Finding your location…",
     "لم نصل إلى موقعك. اسمح للمتصفح بالموقع ثم أعد المحاولة.": "We couldn't get your location. Allow location in your browser and try again.",
     "مرتبة بالأقرب إليك": "Sorted by nearest to you",
-    ":n سعرات": ":n kcal"
+    ":n سعرات": ":n kcal",
+    "ابحث عن الحي أو المكان، أو انقر الموقع على الخريطة، أو اضغط «موقعي».": "Search for a district or place, click the spot on the map, or press \"My location\"."
 }

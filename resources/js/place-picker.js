@@ -1,5 +1,7 @@
 // البحث في الخريطة و«موقعي» (TAS-3047)، ومحدد موقع بدبوس: [data-place-picker] فيه [data-pp-map] و[data-pp-lat|lng] وشريط البحث (partials/map-search).
 // يُستخدم لنقطة الاستلام في المنيو ونافذة الفرع، وشريط البحث نفسه في محرر مناطق التوصيل. Leaflet يُحمَّل عند ظهور الخريطة فقط.
+import { parseNational } from './national-address.js';
+
 const t = (s) => (window.__ ? window.__(s) : s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const RIYADH = [24.7136, 46.6753];
@@ -68,6 +70,30 @@ export async function geoSearch(q, near = null) {
     }
     return hits.map((h) => ({ name: h.display_name, lat: +h.lat, lng: +h.lon }));
 }
+
+// حقول العنوان الوطني لموقع على الخريطة (نافذة العنوان في «طلب جديد»، TAS-3956): Google إن توفّر المفتاح وإلا OpenStreetMap،
+// (بالعربية كما في الكاشير، لأن العنوان يُطبع في الفاتورة وبوليصة الشحن)، ثم سُبل على الخادم للعنوان المختصر والرقم الإضافي ورقم المبنى والرمز البريدي (أدق من الخرائط)
+export async function reverseAddress(lat, lng) {
+    let v = {};
+    if (KEY) {
+        try { await gLoad(); const r = await new google.maps.Geocoder().geocode({ location: { lat, lng } }); v = parseNational(r.results || []); } catch {}
+    }
+    if (!v.city) {
+        try {
+            const a = (await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=ar&lat=${lat}&lon=${lng}`)).json()).address || {};
+            v = { region: (a.state || '').replace(/^منطقة\s+/, '').replace(/\s+(Province|Region)$/i, ''), city: a.city || a.town || a.village || a.county || '',
+                district: (a.suburb || a.neighbourhood || a.quarter || a.city_district || '').replace(/^حي\s+/, ''), street: a.road || '',
+                building: /^\d{4}$/.test(a.house_number || '') ? a.house_number : '', postal_code: /^\d{5}$/.test(a.postcode || '') ? a.postcode : '', ...v };
+        } catch {}
+    }
+    try {
+        const r = await fetch('/parties/address-lookup?' + new URLSearchParams({ lat, lng }), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        const a = r.ok ? (await r.json()).address : null;
+        if (a) Object.entries(a).forEach(([k, x]) => { if (x && (['short_address', 'additional_number', 'postal_code', 'building'].includes(k) || !v[k])) v[k] = x; });
+    } catch {}
+    return v;
+}
+window.reverseAddress = reverseAddress;
 
 // يربط شريط البحث وزر «موقعي» بخريطة: onPick(lat, lng, fromUser) بعد نقل الخريطة
 export function mapSearch(bar, map, onPick = () => {}) {
