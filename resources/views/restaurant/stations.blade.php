@@ -121,6 +121,42 @@
         </div>
     </div>
 
+    {{-- ملصقات الطلب (TAS-3948): ملصق لكل كوب وعلبة وبوكس وكيس باسم العميل وترقيم «1 من 4» وباركود الطلب --}}
+    <form method="POST" action="{{ route('restaurant.stations.labels') }}" class="card mt-6 !p-4" data-order-labels-form>
+        @csrf @method('PUT')
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h2 class="font-bold">{{ __('ملصقات الطلب') }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ __('ملصق لكل كوب وعلبة في الطلب: اسم العميل بخط كبير، والصنف وإضافاته، وترقيم «1 من 4»، وباركود الطلب. يُطبع من نقطة البيع والمطبخ وصفحة الطلب، ومسح الباركود في شاشة المطبخ يعلّم الطلب جاهزًا ثم مسلَّمًا.') }}</p>
+            </div>
+            <a href="{{ route('restaurant.stations.labels.preview') }}" target="_blank" class="btn btn-ghost shrink-0">{{ __('معاينة') }}</a>
+        </div>
+        <div class="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+            <label class="flex items-center gap-2 text-sm font-semibold"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" class="rounded" @checked($labels['on'])> {{ __('تفعيل ملصقات الطلب') }}</label>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="pos_auto" value="0"><input type="checkbox" name="pos_auto" value="1" class="rounded" @checked($labels['pos_auto'])> {{ __('تُطبع تلقائيًا من نقطة البيع مع الإرسال للمطبخ أو الدفع') }}</label>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="kitchen_auto" value="0"><input type="checkbox" name="kitchen_auto" value="1" class="rounded" @checked($labels['kitchen_auto'])> {{ __('تُطبع تلقائيًا في شاشات المطبخ (ولكل جهاز خياره)') }}</label>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="seal" value="0"><input type="checkbox" name="seal" value="1" class="rounded" @checked($labels['seal'])> {{ __('ملصق إغلاق الكيس للسفري والتوصيل بعدد ما فيه') }}</label>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="logo" value="0"><input type="checkbox" name="logo" value="1" class="rounded" @checked($labels['logo'])> {{ __('شعار المتجر على الملصق') }}</label>
+            <div class="flex items-center gap-2 text-sm"><label for="lb-size" class="shrink-0">{{ __('المقاس') }}</label><select id="lb-size" name="size" class="input !py-1.5">@foreach (\App\Support\OrderLabels::SIZES as $k => $l)<option value="{{ $k }}" @selected($labels['size'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
+        </div>
+        @if ($categories->isNotEmpty())
+            <h3 class="mt-4 text-sm font-bold">{{ __('نوع التغليف لكل تصنيف') }}</h3>
+            <p class="mt-0.5 text-xs text-slate-500">{{ __('الكوب ملصق باسم كبير في وسطه يُقرأ على جانب الكوب، والعلبة والبوكس والكيس بشريط أسود فيه الاسم والترقيم. «بلا ملصق» للأصناف التي تُسلَّم كما هي.') }}</p>
+            <div class="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach ($categories as $c)
+                    <label class="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm dark:border-slate-700">
+                        <span class="min-w-0 flex-1 truncate">{{ $c->name }}</span>
+                        <select name="packaging[{{ $c->id }}]" class="input !w-auto shrink-0 !py-1 text-sm" aria-label="{{ __('نوع تغليف :c', ['c' => $c->name]) }}">
+                            <option value="">{{ __('تلقائي: :p', ['p' => __(\App\Support\OrderLabels::PACKS[\App\Support\OrderLabels::autoPack($c)])]) }}</option>
+                            @foreach (\App\Support\OrderLabels::PACKS as $k => $l)<option value="{{ $k }}" @selected($c->packaging === $k)>{{ __($l) }}</option>@endforeach
+                        </select>
+                    </label>
+                @endforeach
+            </div>
+        @endif
+        <div class="mt-3 flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
+    </form>
+
     <form method="POST" action="{{ route('restaurant.stations.skip') }}" class="card mt-6 !p-4">
         @csrf @method('PUT')
         <h2 class="font-bold">{{ __('لا تُرسل إلى المطبخ') }}</h2>

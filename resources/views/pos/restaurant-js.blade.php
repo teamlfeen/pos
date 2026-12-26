@@ -27,6 +27,8 @@
             // how = طريقة الفرع (TAS-2969): always = الطباعة الواحدة تُطبع دائمًا، device = حسب خيار هذا الجهاز، none = تطبعها أجهزة الأقسام
             // تذاكر الأقسام التي تستلم على طابعة لا تصل هنا (في طابور الفرع، TAS-2886)، والباقي بإعداد «تذكرة المطبخ» في الصندوق
             const printAll = async (urls, how = 'device') => { urls = (urls || []).filter(Boolean); if (how === 'none' || (how !== 'always' && !printOn()) || !urls.length) return; const st = await lfeenPrint('kitchen', urls[0], {fallback: 'frame'}); if (urls.length > 1) setTimeout(() => printAll(urls.slice(1), how), st === 'sent' ? 2500 : 300); };
+            // ملصقات الإرسال للمطبخ (TAS-3948): بعد التذاكر، ومتى اختار التاجر طباعتها تلقائيًا
+            const printLabels = d => { if (d.labels_auto) setTimeout(() => lfeenPrint('label', d.labels_auto, {fallback: 'frame'}), 2600); };
             $('rPrint').checked = printOn();
             $('rPrint').closest('label').hidden = CFG.flow === 'single' || CFG.flow === 'printer';
             $('rPrint').addEventListener('change', e => localStorage.setItem(PK, e.target.checked ? 'on' : 'off'));
@@ -60,7 +62,7 @@
                 $('rSend').title = hold ? __('الدفع قبل التحضير: يصل المطبخ بعد الدفع') + ' (Alt+K)' : 'Alt+K';
                 $('rOrder').classList.toggle('hidden', !o); $('rOrder').classList.toggle('flex', !!o);
                 if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : '', o.scheduled ? __('مجدول: :t').replace(':t', o.scheduled) : o.held ? __('يصل المطبخ بعد الدفع') : '', o.waiting ? __('فيه أصناف لم تُرسل للمطبخ') : ''].filter(Boolean).join(' · '); }
-                $('rSplitBtn').classList.toggle('hidden', !o || !!split); $('rBillBtn').classList.toggle('hidden', !o || !!split); $('rPagerBtn').classList.toggle('hidden', !o?.pager_url || !!split);
+                $('rSplitBtn').classList.toggle('hidden', !o || !!split); $('rBillBtn').classList.toggle('hidden', !o || !!split); $('rPagerBtn').classList.toggle('hidden', !o?.pager_url || !!split); $('rLabelsBtn').classList.toggle('hidden', !o?.labels_url || !!split);
                 $('rSplitBar').classList.toggle('hidden', !split); $('rSplitBar').classList.toggle('flex', !!split);
                 if (split) $('rSplitTxt').textContent = split.mode === 'equal' ? __('حصة واحدة من :n من الطلب رقم :o').replace(':n', split.n).replace(':o', o?.number) : __('أصناف مختارة من الطلب رقم :o').replace(':o', o?.number);
                 const reqs = (data.requests || []).length;
@@ -236,7 +238,7 @@
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || __('تعذّر الحفظ.')));
                     if (d.order) {
-                        printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print);
+                        printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print); printLabels(d);
                         window.toast?.((d.order.scheduled ? __('أُكّد طلب «:t» (الطلب رقم :n)، ويصل المطبخ قبل موعده :s بمدة التحضير.').replace(':s', d.order.scheduled) : d.order.held ? __('حُفظ طلب «:t» (الطلب رقم :n)، ويصل المطبخ بعد الدفع.') : __('أُرسل طلب «:t» إلى المطبخ (الطلب رقم :n).')).replace(':t', x.table).replace(':n', d.order.number), 'success');
                     }
                     const loaded = d.order && st.order?.id === d.order.id;
@@ -436,7 +438,7 @@
                     const r = await post(o.cancel_url, {revision: o.revision});
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(errText(d));
-                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print);
+                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print); printLabels(d);
                     window.toast?.(__('أُلغي الطلب رقم :n، ويُرد المبلغ إلى الزبون.').replace(':n', o.number), 'success');
                     refresh();
                 } catch (e) { window.toast?.(e.message, 'error'); }
@@ -525,7 +527,7 @@
                     try { r = await fetch(st.order ? st.order.update_url : CFG.store, {method: st.order ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)}); } catch { throw new Error(__('لا يوجد اتصال بالخادم. الطلب لم يُرسل — أعد المحاولة.')); }
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(errText(d));
-                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print);
+                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print); printLabels(d);
                     const o = d.order;
                     clear(); renderHits();
                     flash(o.held ? __('حُفظ الطلب رقم :n (:p). يصل المطبخ بعد الدفع.').replace(':n', o.number).replace(':p', o.place) : __('أُرسل الطلب رقم :n (:p) إلى المطبخ.').replace(':n', o.number).replace(':p', o.place));
@@ -539,7 +541,7 @@
                     const r = await post(o.cancel_url, {revision: o.revision});
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(errText(d));
-                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print);
+                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print); printLabels(d);
                     clear(); renderHits(); flash(__('أُلغي الطلب رقم :n.').replace(':n', o.number)); refresh();
                 } catch (e) { flash(e.message); }
             }
@@ -735,6 +737,12 @@
                 const o = st.order; if (!o?.pager_url) return;
                 lfeenPrint('restaurant_bill', o.pager_url, {fallback: 'frame', title: __('رمز التنبيه للطلب رقم :n').replace(':n', o.number)});
             }
+            // ملصقات الطلب (TAS-3948): ملصق لكل كوب وعلبة على طابعة الملصقات
+            function labels() {
+                const o = st.order; if (!o?.labels_url) return;
+                if (dirty()) return flash(__('أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الملصقات.'));
+                lfeenPrint('label', o.labels_url, {fallback: 'frame', title: __('ملصقات الطلب :n').replace(':n', o.number)});
+            }
             function splitOff() { if (!split) return; cart = split.full; split = null; render(); paint(); }
             document.querySelectorAll('[data-sm]').forEach(b => b.addEventListener('click', () => { sm = b.dataset.sm; splitPaint(); }));
             $('rSplitList').addEventListener('click', e => {
@@ -758,7 +766,7 @@
             setInterval(() => { if (!document.hidden) refresh(); }, 20000);
             queueMicrotask(refresh);
             return {
-                send, tables, cancel, row, bill, pager, outDlg, split: splitOpen, splitOff, map: openMap, scanSeat,
+                send, tables, cancel, row, bill, pager, labels, outDlg, split: splitOpen, splitOff, map: openMap, scanSeat,
                 contact: () => custOn(), // حقل العميل ظاهر في اللوحة: لا سطر له في الملخص
                 // الاستلام بلا جوال يرفضه الخادم: يُطلب العميل أو جواله قبل الدفع، لا «متابعة بلا عميل» ثم رفض
                 needPhone: () => {

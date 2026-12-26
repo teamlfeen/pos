@@ -503,7 +503,7 @@ class PosController extends Controller
         $urls = RestaurantController::ticketUrls($tickets);
 
         return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $urls['ticket_url'], 'kitchen_urls' => $urls['ticket_urls'], 'kitchen_keys' => $urls['ticket_keys'], 'kitchen_print' => $urls['kitchen_print'],
-            'pay_link' => null] + self::receiptHtml($request, $invoice), 201);
+            'pay_link' => null, 'labels_auto' => self::labelsAuto($invoice, $tickets)] + self::receiptHtml($request, $invoice), 201);
     }
 
     /**
@@ -1154,6 +1154,23 @@ class PosController extends Controller
         ]));
     }
 
+    /**
+     * طباعة الملصقات تلقائيًا بعد البيع (TAS-3948): للبيع المباشر، ولطلب المطعم الذي أُرسل للمطبخ في الدفع نفسه.
+     * دفع طلب أُرسل من قبل لا يطبعها مرة ثانية (طُبعت مع إرساله).
+     */
+    private static function labelsAuto(Invoice $invoice, array $tickets): ?string
+    {
+        $est = \App\Models\Establishment::find($invoice->establishment_id);
+        if (! \App\Support\OrderLabels::on($est) || ! \App\Support\OrderLabels::settings($est)['pos_auto']) {
+            return null;
+        }
+        if (! empty($invoice->meta['restaurant']) && ! $tickets) { // دفع طلب مطعم (كله أو جزء منه) أُرسل للمطبخ من قبل
+            return null;
+        }
+
+        return route('order-labels.invoice', [$invoice, 'autoprint' => 1]);
+    }
+
     public static function invoicePayload(Invoice $invoice): array
     {
         return [
@@ -1163,6 +1180,8 @@ class PosController extends Controller
             'change_due' => (float) $invoice->change_due,
             // طلب المطعم الذي أغلقته الفاتورة: رقمه اليومي للنداء ونوعه وطاولته (TAS-3624)
             'restaurant' => $invoice->meta['restaurant'] ?? null,
+            // ملصقات الطلب (TAS-3948): ملصق لكل كوب وعلبة في الفاتورة متى فعّلها التاجر
+            'labels_url' => \App\Support\OrderLabels::on($invoice->establishment_id) ? route('order-labels.invoice', $invoice) : null,
             'show_url' => route('invoices.show', $invoice),
             'print_url' => route('invoices.print', [$invoice, 'autoprint' => 1]),
             'a4_url' => route('invoices.print', [$invoice, 'format' => 'a4', 'autoprint' => 1]),

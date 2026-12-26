@@ -361,6 +361,7 @@ class RestaurantController extends Controller
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
             'bill_url' => route('restaurant.orders.bill', $o),
+            'labels_url' => \App\Support\OrderLabels::on($o->establishment_id) ? route('order-labels.order', $o) : null,
             // رمز بطاقة الطلب في المحفظة بدل البيجر (TAS-3936) لطلب لم يُدفع بعد
             'pager_url' => OrderPass::on(auth()->user()?->establishment ?? $o->branch->establishment) ? route('restaurant.orders.pager', $o) : null,
             // مدفوع من المنيو بانتظار التسليم (TAS-3398): لا يُفتح في السلة، ويُسلَّم فتصدر فاتورته
@@ -401,11 +402,27 @@ class RestaurantController extends Controller
             'kitchen_print' => $branch ? RestaurantOrders::printAt($branch) : 'device'];
     }
 
+    /**
+     * ملصقات الطلب (TAS-3948): رابطها متى فُعّلت، وتُطبع تلقائيًا من نقطة البيع مع الإرسال للمطبخ إن اختار التاجر ذلك
+     * (ملصقات الإرسال نفسه فقط: الإضافة اللاحقة تطبع ملصقاتها بأرقامها الأخيرة).
+     */
+    public static function labelUrls(RestaurantOrder $order, array $tickets): array
+    {
+        if (! \App\Support\OrderLabels::on($order->establishment_id)) {
+            return ['labels_url' => null, 'labels_auto' => null];
+        }
+        $auto = \App\Support\OrderLabels::settings(\App\Models\Establishment::find($order->establishment_id))['pos_auto'];
+        $first = $tickets[0] ?? null;
+
+        return ['labels_url' => route('order-labels.order', $order),
+            'labels_auto' => $auto && $first ? route('order-labels.order', [$order, 'autoprint' => 1] + ($first->seq > 1 ? ['seq' => $first->seq] : [])) : null];
+    }
+
     private function saved(RestaurantOrder $order, array $tickets, int $status = 200): JsonResponse
     {
         $order->load('diningTable:id,public_id,name,open_seating', 'user:id,public_id,name', 'party:id,public_id,name');
 
-        return response()->json(['order' => self::payload($order)] + self::ticketUrls($tickets), $status);
+        return response()->json(['order' => self::payload($order)] + self::ticketUrls($tickets) + self::labelUrls($order, $tickets), $status);
     }
 
     protected function validated(Request $request): array

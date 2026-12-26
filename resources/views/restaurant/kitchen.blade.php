@@ -22,6 +22,7 @@
         @endif
         <button type="button" class="btn btn-ghost" id="kOutBtn" title="{{ __('تعليم صنف نفد من المطبخ: لا يُطلب في الفرع حتى نهاية اليوم') }}">{{ __('الأصناف النافدة') }} <span class="badge badge-warn hidden tabular-nums" id="kOutCount">0</span></button>
         <button type="button" class="btn btn-ghost" id="kPrint" aria-pressed="false" title="{{ __('طباعة كل تذكرة جديدة على طابعة هذا الجهاز') }}">{{ __('الطباعة التلقائية: متوقفة') }}</button>
+        @if ($labels['on'])<button type="button" class="btn btn-ghost" id="kLabels" aria-pressed="false" title="{{ __('طباعة ملصق لكل كوب وعلبة في كل تذكرة جديدة على طابعة هذا الجهاز') }}">{{ __('الملصقات التلقائية: متوقفة') }}</button>@endif
         <button type="button" class="btn btn-ghost" id="kSound" aria-pressed="true" title="{{ __('تنبيه صوتي عند وصول طلب جديد') }}">{{ __('الصوت: يعمل') }}</button>
         <button type="button" class="btn btn-ghost" onclick="document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()">{{ __('ملء الشاشة') }}</button>
     </x-slot:actions>
@@ -103,6 +104,11 @@
         let autoPrint = (localStorage.getItem(PK) ?? @json($flow === 'printer' ? 'on' : 'off')) === 'on', queue = [];
         const paintPrint = () => { pBtn.textContent = autoPrint ? __('الطباعة التلقائية: تعمل') : __('الطباعة التلقائية: متوقفة'); pBtn.setAttribute('aria-pressed', autoPrint); };
         pBtn.addEventListener('click', () => { autoPrint = !autoPrint; localStorage.setItem(PK, autoPrint ? 'on' : 'off'); paintPrint(); }); paintPrint();
+        // الملصقات التلقائية لكل جهاز وقسم (TAS-3948)، والافتراضي من إعداد المنشأة
+        const LK = 'kitchen.labels.' + @json($branchId . ':' . $station), lBtn = document.getElementById('kLabels');
+        let autoLabels = !!lBtn && (localStorage.getItem(LK) ?? @json($labels['kitchen_auto'] ? 'on' : 'off')) === 'on';
+        const paintLabels = () => { if (!lBtn) return; lBtn.textContent = autoLabels ? __('الملصقات التلقائية: تعمل') : __('الملصقات التلقائية: متوقفة'); lBtn.setAttribute('aria-pressed', autoLabels); };
+        lBtn?.addEventListener('click', () => { autoLabels = !autoLabels; localStorage.setItem(LK, autoLabels ? 'on' : 'off'); paintLabels(); }); paintLabels();
         const printNext = () => { const u = queue.shift(); if (!u) return; window.printFrame ? printFrame(u) : open(u, '_blank'); if (queue.length) setTimeout(printNext, 2500); };
         function beep() {
             if (!sound) return;
@@ -149,6 +155,7 @@
                     ${t.can_cancel ? `<button type="button" class="btn btn-ghost" data-cancel="${t.id}">${t.status === 'new' ? __('رفض') : __('إلغاء الطلب')}</button>` : ''}
                     ${BACK[t.status] && !t.void_slip ? `<button type="button" class="btn btn-ghost" data-back="${t.id}" title="${__('رجوع خطوة')}">${__('تراجع')}</button>` : ''}
                     <button type="button" class="btn btn-ghost" data-print="${esc(t.print_url)}" title="${__('طباعة التذكرة')}">${__('طباعة')}</button>
+                    ${t.labels_url && !t.void_slip ? `<button type="button" class="btn btn-ghost" data-print="${esc(t.labels_url)}" title="${__('ملصق لكل كوب وعلبة في التذكرة')}">${__('الملصقات')}</button>` : ''}
                 </footer>
             </article>`;
         };
@@ -175,6 +182,8 @@
                 // تذاكر الأقسام التي تستلم على طابعة يطبعها طابور الفرع، فلا تُطبع هنا مرة ثانية
                 const mine = fresh.filter(t => !t.queued);
                 if (mine.length && autoPrint) { const idle = !queue.length; queue.push(...mine.map(t => t.print_url)); if (idle) printNext(); }
+                const lab = fresh.filter(t => t.labels_url && !t.void_slip);
+                if (lab.length && autoLabels) { const idle = !queue.length; queue.push(...lab.map(t => t.labels_url)); if (idle) printNext(); }
                 document.getElementById('kStatus').textContent = __('آخر تحديث :t').replace(':t', new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'}));
             } catch { document.getElementById('kStatus').textContent = __('تعذّر التحديث — نعيد المحاولة تلقائيًا.'); }
         }
@@ -263,6 +272,24 @@
                 if (!r.ok) throw d.message || __('تعذّر الحفظ. أعد المحاولة.');
                 window.toast && toast(d.message, 'success'); load();
             } catch (m) { window.toast ? toast(String(m), 'error') : alert(m); } finally { $k('kStaleClose').disabled = false; }
+        });
+
+        // مسح باركود ملصق الطلب (TAS-3948): القارئ يكتب «O<رقم>» سريعًا ثم Enter، فتصير تذاكر الطلب «جاهز»، والجاهزة «قُدّم»
+        const SCAN_URL = @json(route('kitchen.scan'));
+        let scanBuf = '', scanAt = 0;
+        document.addEventListener('keydown', async e => {
+            if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+            const now = Date.now();
+            if (now - scanAt > 80) scanBuf = '';
+            scanAt = now;
+            if (e.key !== 'Enter') { if (e.key.length === 1) scanBuf += e.key; return; }
+            const code = scanBuf.trim(); scanBuf = '';
+            if (!/^O\d+$/i.test(code)) return;
+            e.preventDefault();
+            const r = await fetch(SCAN_URL, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify({code, station: @json((string) $station)})});
+            const d = await r.json().catch(() => ({}));
+            window.toast?.(r.ok ? (d.status === 'ready' ? __('الطلب رقم :n جاهز.') : __('سُلّم الطلب رقم :n.')).replace(':n', d.number) : __('لا يوجد طلب مفتوح بهذا الرمز في هذه الشاشة.'), r.ok ? 'success' : 'error');
+            load();
         });
 
         load(); setInterval(() => document.hidden || load(), 7000);

@@ -109,6 +109,7 @@ use App\Http\Controllers\NafathController;
 use App\Http\Controllers\OAuthAppController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnlineOrderController;
+use App\Http\Controllers\OrderLabelController;
 use App\Http\Controllers\OnlinePaymentsController;
 use App\Http\Controllers\ShippingController;
 use App\Http\Controllers\OrderFileController;
@@ -1365,6 +1366,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/changes/{change}/{action}', 'decideChange')->whereNumber('change')->whereIn('action', ['accept', 'reject', 'cancel'])->name('changes.decide');
         Route::get('/tickets/{ticket}/print', 'ticket')->name('tickets.print');
     });
+    // ملصقات الطلب (TAS-3948): ملصق لكل كوب وعلبة بترقيم «1 من 4» وباركود الطلب
+    Route::controller(OrderLabelController::class)->name('order-labels.')->group(function () {
+        Route::get('/restaurant/orders/{order}/labels', 'order')->name('order');
+        Route::get('/restaurant/tickets/{ticket}/labels', 'ticket')->name('ticket');
+        Route::get('/invoices/{invoice}/labels', 'invoice')->name('invoice');
+        Route::get('/online-orders/{order}/labels', 'online')->wherePublicId('order')->name('online');
+    });
     // طلبات تطبيقات التوصيل (TAS-3065): شاشة واحدة لكل المنصات في الفرع
     Route::controller(DeliveryOrderController::class)->prefix('restaurant/delivery')->name('restaurant.delivery.')->group(function () {
         Route::get('/', 'index')->name('index');
@@ -1383,6 +1391,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/tickets/{ticket}', 'update')->name('tickets.update');
         Route::post('/tickets/{ticket}/cancel', 'cancelOrder')->name('tickets.cancel');
         Route::post('/stale/close', 'closeStale')->name('stale.close');
+        Route::post('/scan', 'scan')->middleware('throttle:120,1')->name('scan');
         Route::post('/sold-out', 'soldOut')->name('sold-out');
     });
     Route::get('/pos/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
@@ -2309,6 +2318,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/skip', 'skip')->name('skip');
             Route::put('/flow', 'flow')->name('flow');
             Route::put('/main', 'main')->name('main');
+            Route::put('/labels', [OrderLabelController::class, 'update'])->name('labels');
+            Route::get('/labels/preview', [OrderLabelController::class, 'preview'])->name('labels.preview');
             Route::put('/{station}', 'update')->name('update');
             Route::delete('/{station}', 'destroy')->name('destroy');
         });

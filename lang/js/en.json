@@ -1994,5 +1994,13 @@
     ":n طلبًا مفتوحًا": ":n open orders",
     "طلب جديد بانتظارك": "A new order is waiting",
     "افتح الطلبات": "Open orders",
-    "إسكات": "Mute"
+    "إسكات": "Mute",
+    "الملصقات التلقائية: تعمل": "Auto labels: on",
+    "الملصقات التلقائية: متوقفة": "Auto labels: off",
+    "ملصق لكل كوب وعلبة في التذكرة": "A label for every cup and box in the ticket",
+    "الطلب رقم :n جاهز.": "Order :n is ready.",
+    "سُلّم الطلب رقم :n.": "Order :n handed over.",
+    "لا يوجد طلب مفتوح بهذا الرمز في هذه الشاشة.": "No open order with this code on this screen.",
+    "أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الملصقات.": "Send the order changes to the kitchen first, then print the labels.",
+    "ملصقات الطلب :n": "Order labels :n"
 }

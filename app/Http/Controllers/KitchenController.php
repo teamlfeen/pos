@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\KitchenStation;
 use App\Models\KitchenTicket;
+use App\Models\RestaurantOrder;
 use App\Models\OnlineOrder;
 use App\Models\OrderEvent;
 use App\Models\Product;
@@ -35,6 +36,8 @@ class KitchenController extends Controller
             'branchId' => $branchId,
             // طريقة وصول الطلب للمطبخ (TAS-2969): «مباشر للطابعة» يشغّل الطباعة التلقائية افتراضيًا على جهاز القسم
             'flow' => ($b = $branches->firstWhere('id', $branchId)) ? \App\Services\RestaurantOrders::flow($b) : 'screen',
+            // ملصقات الطلب (TAS-3948): مفعّلة؟ والطباعة التلقائية الافتراضية لأجهزة المطبخ
+            'labels' => \App\Support\OrderLabels::settings($request->user()->establishment),
             'stations' => $stations,
             // جهاز المطبخ يطبع طابور الفرع على طابعات الأقسام متى كان فيه وسيط الطباعة (TAS-2886)
             'printCfg' => \App\Services\Printing::kitchenClient($request->user(), $branchId),
@@ -63,6 +66,7 @@ class KitchenController extends Controller
             ->orderBy('created_at')->limit(200)->get();
 
         $canCancel = $request->user()->can('approve');
+        $labels = \App\Support\OrderLabels::on($request->user()->establishment_id);
         $today = now(config('app.display_timezone'))->startOfDay(); // يوم العمل بتوقيت المنشأة
 
         return response()->json(['now' => now()->toIso8601String(), 'sold_out' => SoldOutItem::ids($branchId), 'tickets' => $tickets->map(fn (KitchenTicket $t) => [
@@ -81,7 +85,34 @@ class KitchenController extends Controller
             'refs' => $t->order->refs(), 'ordered_at' => $t->order->created_at->toIso8601String(), 'updated_at' => $t->order->lastUpdate($t)->toIso8601String(),
             'at' => $t->created_at->toIso8601String(), 'ready_at' => $t->ready_at?->toIso8601String(),
             'update_url' => route('kitchen.tickets.update', $t), 'print_url' => route('restaurant.tickets.print', [$t, 'autoprint' => 1]),
+            // ملصقات التذكرة (TAS-3948) ورمز باركود الطلب الذي يمسحه المطبخ
+            'code' => \App\Support\OrderLabels::code($t->order), 'labels_url' => $labels ? route('order-labels.ticket', [$t, 'autoprint' => 1]) : null,
         ])]);
+    }
+
+    /**
+     * مسح باركود ملصق الطلب (TAS-3948): تذاكره الجديدة وقيد التحضير تصير «جاهز»، والجاهزة «قُدّم» (التسليم).
+     * $station: شاشة قسم تحرّك تذاكر قسمها فقط.
+     */
+    public function scan(Request $request, RestaurantOrders $service): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('kitchen'), 403);
+        $data = $request->validate(['code' => ['required', 'string', 'max:40'], 'station' => ['nullable', 'string', 'max:10']]);
+        abort_unless(preg_match('/^O(\d{1,12})$/i', trim($data['code']), $m), 404);
+        $order = RestaurantOrder::query()->where('establishment_id', $user->establishment_id)->find((int) $m[1]);
+        abort_unless($order && $user->canAccessBranch($order->branch_id), 404);
+        $tickets = $order->tickets()->whereIn('status', ['new', 'preparing', 'ready'])
+            ->when(($data['station'] ?? '') === 'main', fn ($q) => $q->whereNull('kitchen_station_id'))
+            ->when(ctype_digit((string) ($data['station'] ?? '')), fn ($q) => $q->where('kitchen_station_id', (int) $data['station']))
+            ->get()->reject(fn (KitchenTicket $t) => $t->isVoidSlip());
+        abort_if($tickets->isEmpty(), 404);
+        $to = $tickets->contains(fn ($t) => $t->status !== 'ready') ? 'ready' : 'served';
+        foreach ($tickets->filter(fn ($t) => $to === 'served' || $t->status !== 'ready') as $t) {
+            $service->advance($t->setRelation('order', $order), $to, $user);
+        }
+
+        return response()->json(['status' => $to, 'number' => $order->number, 'ids' => $tickets->pluck('id')->values()]);
     }
 
     public function update(Request $request, KitchenTicket $ticket, RestaurantOrders $service): JsonResponse

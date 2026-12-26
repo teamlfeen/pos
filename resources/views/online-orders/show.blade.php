@@ -18,6 +18,10 @@
         <a href="{{ $track }}" target="_blank" class="btn btn-ghost">{{ __('صفحة التتبع') }} ↗</a>
         {{-- حسب إعداد «قائمة تجهيز طلب المتجر» في صندوق الجهاز: مباشرة على طابعة، أو معاينة يُختار فيها المقاس (TAS-3779) --}}
         <a href="{{ route('online-orders.pick-list', $order) }}" target="_blank" class="btn btn-ghost print:hidden" data-pick-list-print>{{ $order->shipping_carrier_id ? __('طباعة بيان الشحنة') : __('طباعة قائمة التجهيز') }}</a>
+        {{-- ملصقات الطلب (TAS-3948): ملصق لكل قطعة باسم العميل وترقيم الطلب والباركود --}}
+        @if ($order->status !== 'cancelled' && \App\Support\OrderLabels::on($order->establishment_id))
+            <a href="{{ route('order-labels.online', $order) }}" target="_blank" class="btn btn-ghost print:hidden" onclick="if (window.lfeenPrint) { event.preventDefault(); lfeenPrint('label', this.href, {fallback: 'frame'}); }" data-order-labels>{{ __('طباعة ملصقات الطلب') }}</a>
+        @endif
         <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('كل الطلبات') }}</a>
     </x-slot:actions>
 

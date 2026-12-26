@@ -1046,6 +1046,8 @@
             <a id="dPdf" target="_blank" class="btn btn-ghost">PDF</a>
             <button type="button" id="dLink" class="btn btn-ghost">{{ __('مشاركة PDF') }}</button>
             <a id="dShow" class="btn btn-ghost">{{ __('عرض الفاتورة') }}</a>
+            {{-- ملصقات الطلب (TAS-3948): ملصق لكل كوب وعلبة على طابعة الملصقات --}}
+            <a id="dLabels" target="_blank" class="btn btn-ghost col-span-2 hidden" data-labels>{{ __('طباعة ملصقات الطلب') }}</a>
         </div>
         <form id="waForm" class="mt-2 flex gap-2">
             <input id="waPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" aria-label="{{ __('جوال العميل') }}" autocomplete="off">
@@ -2519,6 +2521,7 @@
         class NetError extends Error {}
 
         function afterSale(data) {
+            if (data.labels_auto) setTimeout(() => lfeenPrint('label', data.labels_auto, {fallback: 'frame'}), 2600); // بعد الإيصال وتذاكر المطبخ (TAS-3948)
             const sold = usedSerials(); products.forEach(p => { if (p.track) p.sn = p.sn.filter(s => !sold.has(s)); });
             products.forEach(p => { const l = cart.filter(c => c.id === p.id && !c.loc).reduce((s, c) => s + c.qty * c.factor, 0); if (l && p.stocked) p.stock = Math.round((p.stock - l + (hold[p.id] || 0)) * 1000) / 1000; });
             const usedDep = pays.filter(p => p.method === 'deposit').reduce((s, p) => s + (+p.amount || 0), 0), opt = $('party').selectedOptions[0];
@@ -2695,6 +2698,7 @@
             $('dNum').textContent = data.number;
             $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
             $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); printSale(data); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
+            $('dLabels').classList.toggle('hidden', !data.labels_url); $('dLabels').href = data.labels_url || '#'; $('dLabels').onclick = e => { e.preventDefault(); lfeenPrint('label', data.labels_url, {fallback: 'frame'}); };
             sharePdf(data);
             $('waPhone').value = data.phone || ''; share = data.share_text; sharePdfDownload = data.download_pdf_url; shareNumber = data.number;
             $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
@@ -4768,7 +4772,7 @@
             $('tourDlg').close(); render();
             flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
         });
-        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), payLinks, tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rPager: () => RST?.pager(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), rMap: () => RST?.map(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, preorder: () => preorder(), cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
+        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), payLinks, tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rPager: () => RST?.pager(), rLabels: () => RST?.labels(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), rMap: () => RST?.map(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, preorder: () => preorder(), cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

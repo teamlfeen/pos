@@ -24,4 +24,8 @@
     <a href="{{ route('invoices.show', [$o->invoice, 'return' => 1]) }}" class="btn btn-ghost !py-1 text-sm" data-menu-return>{{ __('مرتجع') }}</a>
 @endif
 <button type="button" class="btn btn-ghost !py-1 text-sm" data-history="{{ route('menu-orders.timeline', $o) }}">{{ __('السجل') }}</button>
+{{-- ملصقات الطلب (TAS-3948): ملصق لكل كوب وعلبة على طابعة الملصقات --}}
+@if ($o->status !== 'cancelled' && \App\Support\OrderLabels::on($o->establishment_id))
+    <a href="{{ route('order-labels.order', $o) }}" target="_blank" class="btn btn-ghost !py-1 text-sm" onclick="if (window.lfeenPrint) { event.preventDefault(); lfeenPrint('label', this.href, {fallback: 'frame'}); }" data-order-labels>{{ __('الملصقات') }}</a>
+@endif
 @endisset
