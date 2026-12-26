@@ -18,6 +18,9 @@
                     <input id="mail-dkim" name="dkim" class="input font-mono" dir="ltr" maxlength="60" value="{{ old('dkim', $s['dkim']) }}" placeholder="mail">
                 </div>
             </div>
+            @unless ($on)
+                <p class="rounded-xl border border-dashed border-slate-400 p-3 text-sm font-medium dark:border-slate-500" id="mail-no-domain">{{ __('العناوين أدناه غير مفعّلة لأن النطاق فارغ، فتخرج الرسائل الآن من :address. اكتب النطاق، أو احفظ مع حساب خادم البريد فيُؤخذ النطاق من بريده.', ['address' => $env['address']]) }}</p>
+            @endunless
 
             <div class="border-t border-slate-200 pt-4 dark:border-slate-800">
                 <h2 class="font-bold">{{ __('العناوين حسب الغرض') }}</h2>

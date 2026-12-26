@@ -168,6 +168,59 @@ class MailSendersTest extends TestCase
         (new PlatformTransport('array'))->send($email);
     }
 
+    public function test_an_empty_domain_is_taken_from_the_server_account_and_the_page_warns_while_addresses_are_off(): void
+    {
+        $this->admin()->get(route('admin.mail.edit'))->assertOk()->assertSee('العناوين أدناه غير مفعّلة لأن النطاق فارغ')->assertSee('noreply@pos.roydigi.com');
+        // بلاغ حسن: حفظ العنوان والاسم بلا نطاق كان يُتجاهل فتبقى الرسائل من عنوان ملف البيئة
+        $this->admin()->put(route('admin.mail.update'), $this->form(['domain' => '', 'purposes' => ['account' => ['local' => 'noreply', 'name' => 'LFEEN']], 'smtp' => ['username' => 'noreply@lfeen.com']]))->assertRedirect()->assertSessionHas('status');
+        $this->assertSame('lfeen.com', MailSenders::settings()['domain']);
+        $this->assertSame(['noreply@lfeen.com', 'LFEEN', null], MailSenders::sender('account'));
+        $this->admin()->get(route('admin.mail.edit'))->assertOk()->assertDontSee('العناوين أدناه غير مفعّلة');
+
+        // بلا خادم في اللوحة لا يُخمَّن نطاق
+        $this->admin()->put(route('admin.mail.update'), $this->form(['domain' => '', 'smtp' => ['host' => '', 'port' => '', 'scheme' => '', 'username' => '', 'password' => '']]))->assertRedirect();
+        $this->assertNull(MailSenders::settings()['domain']);
+    }
+
+    public function test_a_purpose_address_the_server_rejects_is_sent_from_the_general_account(): void
+    {
+        $this->admin()->put(route('admin.mail.update'), $this->form())->assertRedirect();
+        $manager = new class(app()) extends \Illuminate\Mail\MailManager
+        {
+            public array $tried = [];
+
+            public function createSymfonyTransport(array $config)
+            {
+                return new class($this) implements \Symfony\Component\Mailer\Transport\TransportInterface
+                {
+                    public function __construct(private $manager) {}
+
+                    public function send(\Symfony\Component\Mime\RawMessage $message, ?\Symfony\Component\Mailer\Envelope $envelope = null): ?\Symfony\Component\Mailer\SentMessage
+                    {
+                        $from = $message->getHeaders()->get('From')->getAddresses()[0]->getAddress();
+                        $this->manager->tried[] = $from;
+                        if ($from !== 'no-reply@lfeen.com') {
+                            throw new \Symfony\Component\Mailer\Exception\TransportException('553 5.7.1 Sender address rejected: not owned by user no-reply@lfeen.com');
+                        }
+
+                        return new \Symfony\Component\Mailer\SentMessage($message, $envelope ?? \Symfony\Component\Mailer\Envelope::create($message));
+                    }
+
+                    public function __toString(): string
+                    {
+                        return 'fake';
+                    }
+                };
+            }
+        };
+        $this->app->instance('mail.manager', $manager);
+        $email = (new Email)->from(new \Symfony\Component\Mime\Address('orders@lfeen.com', 'متجر'))->to('a@example.com')->subject('s')->text('x');
+        $sent = (new PlatformTransport('array'))->send($email);
+        $this->assertSame(['orders@lfeen.com', 'no-reply@lfeen.com'], $manager->tried);
+        $this->assertSame('no-reply@lfeen.com', $sent->getOriginalMessage()->getHeaders()->get('From')->getAddresses()[0]->getAddress());
+        $this->assertSame('متجر', $sent->getOriginalMessage()->getHeaders()->get('From')->getAddresses()[0]->getName());
+    }
+
     public function test_validation_rejects_a_bad_domain_or_local_part_and_requires_the_smtp_password_once(): void
     {
         $this->admin()->put(route('admin.mail.update'), $this->form(['domain' => 'https://lfeen.com']))->assertSessionHasErrors('domain');

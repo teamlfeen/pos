@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -63,6 +64,10 @@ class MailSettingsController extends Controller
                 'password' => ! empty($v['forget']) ? null : $enc($v['password'] ?? null, $saved['purposes'][$p]['password'] ?? null)];
         }
         $smtp = $data['smtp'] ?? [];
+        // بلا نطاق تُتجاهل العناوين كلها، فيُؤخذ من بريد حساب الخادم (noreply@lfeen.com ← lfeen.com)
+        if (blank($data['domain'] ?? null) && filled($smtp['host'] ?? null) && filter_var($smtp['username'] ?? null, FILTER_VALIDATE_EMAIL)) {
+            $data['domain'] = Str::after($smtp['username'], '@');
+        }
         PlatformSetting::put('mail', [
             'domain' => filled($data['domain'] ?? null) ? strtolower(trim($data['domain'])) : null,
             'name' => filled($data['name'] ?? null) ? trim($data['name']) : null,

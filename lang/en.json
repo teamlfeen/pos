@@ -24601,5 +24601,6 @@
     "يُسترجع قبل الاستعمال (فتح الرمز أو تحميل الملف)": "Refundable before use (revealing the code or downloading the file)",
     "يُسترجع قبل فتح الرمز أو تحميل الملف: اطلب الاسترجاع من صفحة طلبك.": "Refundable before the code is revealed or the file is downloaded: request a refund from your order page.",
     "يُلغى وصول العميل إلى المنتجات الرقمية، ويُرد المدفوع إلكترونيًا. والرمز الذي فتحه العميل لا يعود إلى المخزون.": "The customer's access to the digital products is revoked and online payments are refunded. Codes the customer revealed do not go back to stock.",
-    "طلب العميل استرجاع الطلب، وينتظر ردك": "The customer asked to refund this order and is waiting for your reply"
+    "طلب العميل استرجاع الطلب، وينتظر ردك": "The customer asked to refund this order and is waiting for your reply",
+    "العناوين أدناه غير مفعّلة لأن النطاق فارغ، فتخرج الرسائل الآن من :address. اكتب النطاق، أو احفظ مع حساب خادم البريد فيُؤخذ النطاق من بريده.": "The addresses below are not active because the domain is empty, so mail is sent from :address for now. Enter the domain, or save with a mail server account and the domain is taken from its address."
 }

@@ -44,6 +44,17 @@ class PlatformTransport implements TransportInterface
             unset($this->smtp[$key]);
             $name = $headers->get('From')->getAddresses()[0]->getName();
             $headers->remove('From');
+            // عنوان غرض بلا صندوق مستقل يرفضه الخادم («not owned by user»): يُرسل من الحساب العام نفسه قبل عنوان ملف البيئة
+            $user = (string) ($config['username'] ?? '');
+            if (filter_var($user, FILTER_VALIDATE_EMAIL) && strcasecmp($user, (string) $from) !== 0) {
+                $headers->addMailboxListHeader('From', [new Address($user, $name)]);
+                try {
+                    return app('mail.manager')->createSymfonyTransport($config)->send($message, Envelope::create($message));
+                } catch (TransportExceptionInterface $e) {
+                    report($e);
+                    $headers->remove('From');
+                }
+            }
             $headers->addMailboxListHeader('From', [new Address((string) config('mail.from.address'), $name)]);
 
             return $this->fallback($message, Envelope::create($message));
