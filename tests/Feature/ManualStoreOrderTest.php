@@ -144,4 +144,70 @@ class ManualStoreOrderTest extends TestCase
             ->assertOk()->assertJsonPath('totals.total', 185)->assertJsonPath('totals.fee', 15)->assertJsonPath('totals.discount', 30);
         $this->post(route('online-orders.store'), $this->data(['fulfilment' => 'delivery']))->assertSessionHasErrors('address');
     }
+
+    public function test_new_order_is_a_full_page_like_the_pos_with_pickup_and_delivery(): void
+    {
+        $this->actingAs($this->owner)->get(route('online-orders.index'))->assertOk()->assertSee(route('online-orders.create'), false);
+        $this->get(route('online-orders.create'))->assertOk()
+            ->assertSee('moScan', false)->assertSee(__('الطلب فارغ'))->assertSee(__('طريقة الاستلام'))->assertSee(__('طريقة التوصيل'))->assertSee(__('إنشاء الطلب'));
+    }
+
+    /** شركة شحن مفعّلة في المتجر (إضافة الشحن) بسعر أساسي 20 */
+    private function carrier(array $more = []): \App\Models\ShippingCarrier
+    {
+        $this->actingAs($this->owner)->put(route('online-stores.addons.update', [$this->store, 'store_shipping']), ['on' => 1])->assertRedirect();
+
+        return $this->store->shippingCarriers()->create($more + ['establishment_id' => $this->store->establishment_id, 'code' => 'test', 'base_fee' => 20, 'base_weight' => 5,
+            'per_kg' => 0, 'item_weight' => 0.5, 'test_mode' => true, 'is_active' => true, 'eta' => '2-3 أيام']);
+    }
+
+    public function test_delivery_to_a_saved_customer_address_with_an_enabled_carrier_at_its_price(): void
+    {
+        $carrier = $this->carrier();
+        $party = \App\Models\Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => 'منى علي', 'phone' => '0559876543']);
+        $address = app(\App\Services\PartyAddressService::class)->save($party, 'address', ['label' => 'المنزل', 'city' => 'جدة', 'district' => 'الروضة', 'street' => 'الأمير سلطان', 'lat' => 21.56, 'lng' => 39.15]);
+        $base = $this->data(['party_id' => $party->id, 'fulfilment' => 'delivery', 'address_id' => $address->public_id]);
+
+        // المعاينة تعرض الشركة بسعرها لهذا الطلب، ومع اختيارها يدخل سعرها في الإجمالي
+        $q = $this->postJson(route('online-orders.manual.preview'), $base)->assertOk();
+        $this->assertSame(['id' => $carrier->id, 'fee' => 20, 'covers' => true], array_intersect_key($q->json('delivery.carriers.0'), array_flip(['id', 'fee', 'covers'])));
+        $this->postJson(route('online-orders.manual.preview'), $base + ['carrier_id' => $carrier->id])->assertOk()->assertJsonPath('totals.fee', 20)->assertJsonPath('totals.total', 210);
+
+        $this->post(route('online-orders.store'), $base + ['carrier_id' => $carrier->id])->assertSessionHasNoErrors()->assertRedirect();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $this->assertSame($carrier->id, $order->shipping_carrier_id);
+        $this->assertSame('جدة', $order->city);
+        $this->assertStringContainsString('الروضة', $order->address);
+        $this->assertEquals(21.56, $order->lat);
+        $this->assertEquals(20, $order->delivery_fee);
+        $this->assertEquals(210, $order->total);
+        $this->assertSame($address->public_id, $order->address_meta['id']);
+    }
+
+    public function test_a_new_customer_address_from_the_map_is_saved_to_their_address_book(): void
+    {
+        $this->actingAs($this->owner)->post(route('online-orders.store'), $this->data(['fulfilment' => 'delivery', 'new_address' => ['label' => 'العمل', 'city' => 'الرياض', 'district' => 'العليا', 'lat' => 24.69, 'lng' => 46.68]]))
+            ->assertSessionHasNoErrors();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $this->assertEquals(24.69, $order->lat);
+        $this->assertEquals(15, $order->delivery_fee); // مندوب المتجر برسومه
+        $saved = $order->party->deliveryAddresses()->sole();
+        $this->assertSame(['العمل', 'الرياض', 'العليا'], [$saved->label, $saved->city, $saved->district]);
+        $this->assertTrue($saved->is_default);
+    }
+
+    public function test_carrier_needs_a_covered_city_and_the_address_must_be_the_customers(): void
+    {
+        $carrier = $this->carrier(['settings' => ['cities' => ['جدة']]]);
+        $other = \App\Models\Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => 'آخر', 'phone' => '0551112222']);
+        $foreign = app(\App\Services\PartyAddressService::class)->save($other, 'address', ['label' => 'المنزل', 'city' => 'جدة', 'district' => 'الروضة']);
+
+        $this->actingAs($this->owner)->post(route('online-orders.store'), $this->data(['fulfilment' => 'delivery', 'address' => 'حي النخيل', 'carrier_id' => $carrier->id]))->assertSessionHasErrors('city');
+        $this->post(route('online-orders.store'), $this->data(['fulfilment' => 'delivery', 'new_address' => ['city' => 'الدمام', 'district' => 'الشاطئ'], 'carrier_id' => $carrier->id]))->assertSessionHasErrors('carrier_id');
+        // عنوان العميل نفسه مقبول (والشركة تصل إلى جدة)، وعنوان عميل آخر مرفوض
+        $this->post(route('online-orders.store'), $this->data(['party_id' => $other->id, 'fulfilment' => 'delivery', 'address_id' => $foreign->public_id, 'carrier_id' => $carrier->id]))->assertSessionHasNoErrors();
+        $mine = \App\Models\Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => 'ثالث', 'phone' => '0553334444']);
+        $this->post(route('online-orders.store'), $this->data(['party_id' => $mine->id, 'fulfilment' => 'delivery', 'address_id' => $foreign->public_id]))->assertSessionHasErrors('address_id');
+        $this->assertSame(1, OnlineOrder::count());
+    }
 }

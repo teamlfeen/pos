@@ -33,7 +33,9 @@ use App\Services\OnlineOrderService;
 use App\Services\OrderDeliverables;
 use App\Services\Outbox;
 use App\Services\PaymentAccount;
+use App\Services\PartyAddressService;
 use App\Services\PosApprovalService;
+use App\Services\PosFavorites;
 use App\Services\Preorders;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
@@ -106,7 +108,7 @@ class OnlineOrderController extends Controller
                 ->when(in_array($tab, ['completed', 'cancelled'], true), fn ($q) => $q->latest('updated_at'), fn ($q) => $q->oldest())
                 ->paginate(30)->withQueryString(),
             'stores' => $stores = OnlineStore::with('branch:id,name')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->get(),
-            'manual' => $this->manualForm($user, $stores->where('is_active', true)),
+            'manual' => $stores->contains('is_active', true), // «طلب جديد» صفحة مستقلة (TAS-3956)
             // الشراء المسبق (TAS-2878): المنتجات المسبقة وطلباتها المنتظرة، و«وصل المنتج»
             'preorders' => $tab === 'preorder' ? Preorders::summary($user->establishment_id) : collect(),
             'today' => [
@@ -114,6 +116,24 @@ class OnlineOrderController extends Controller
                 'sales' => (float) (clone $scoped)->where('completed_at', '>=', $today)->where('status', 'completed')->sum('total'),
             ],
         ]);
+    }
+
+    /** صفحة «طلب جديد» (TAS-3956) بتخطيط نقطة البيع: البحث والأكثر استخدامًا والأصناف، ولوحة العميل والاستلام أو التوصيل والدفع */
+    public function create(Request $request): View|RedirectResponse
+    {
+        $user = $request->user();
+        $stores = OnlineStore::with('branch:id,name')->where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->where('is_active', true)->get();
+        $manual = $this->manualForm($user, $stores);
+        if (! $manual) {
+            return redirect()->route('online-orders.index')->with('error', __('فعّل متجرًا إلكترونيًا أولًا لتسجيل طلباته.'));
+        }
+        // الأكثر استخدامًا في فرع كل متجر: المثبتة ثم الأكثر مبيعًا، مما يظهر في أصناف الطلب
+        $ids = collect($manual['products'])->pluck('id')->flip();
+        $manual['favorites'] = $stores->mapWithKeys(fn ($s) => [$s->id => collect(PosFavorites::for($user->establishment, (int) $s->branch_id))->flatten()->filter(fn ($id) => $ids->has($id))->take(9)->values()])->all();
+        $manual['addresses'] = route('pos.addresses', ['party' => '__P__']);
+        $manual['addressStore'] = route('pos.addresses.store', ['party' => '__P__']);
+
+        return view('online-orders.create', ['manual' => $manual, 'party' => $request->integer('party') ?: null]);
     }
 
     /** بيانات نافذة «طلب جديد» (TAS-3924): المتاجر المفعّلة، والأصناف، والعملاء، وأجهزة الشبكة والحسابات البنكية لفروعها */
@@ -126,8 +146,9 @@ class OnlineOrderController extends Controller
         $lfeen = app(LfeenPay::class);
 
         return [
-            'stores' => $stores->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'branch_id' => $s->branch_id, 'pickup' => (bool) $s->pickup, 'delivery' => (bool) $s->delivery, 'link' => $lfeen->on($s),
-                'zones' => $s->delivery ? $s->activeZones()->get(['id', 'name'])->map(fn ($z) => ['id' => $z->id, 'name' => $z->name])->values() : []])->values(),
+            'stores' => $stores->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'branch_id' => $s->branch_id, 'branch' => $s->branch?->name, 'pickup' => $s->offersPickup(), 'delivery' => (bool) $s->delivery, 'link' => $lfeen->on($s),
+                'own' => $s->delivery && $s->ownDelivery(), 'carriers' => $s->carriers()->count(),
+                'zones' => $s->delivery ? $s->activeZones()->get()->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (float) $z->fee, 'eta' => $z->eta_minutes])->values() : []])->values(),
             'products' => Product::with('units')->where('establishment_id', $est)->where('is_active', true)->where('is_sellable', true)->where('has_variants', false)
                 ->where('track_serials', false)->where('track_batches', false)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->label(), 'sku' => $p->sku, 'barcode' => $p->barcode ?? null, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit), 'nod' => (bool) $p->no_discount,
@@ -157,13 +178,24 @@ class OnlineOrderController extends Controller
             'order_discount' => ['nullable', 'numeric', 'min:0'],
             'fulfilment' => ['required', 'in:pickup,delivery'],
             'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            // التوصيل (TAS-3956): عنوان العميل المحفوظ أو عنوان جديد بالخريطة، وشركة الشحن المفعّلة أو مندوب المتجر بمنطقته
+            'address' => ['nullable', 'string', 'max:500'],
+            'address_id' => ['nullable', 'string', 'max:40'],
+            'new_address' => ['nullable', 'array'],
+            ...collect(PartyAddressService::rules())->except(['is_default', 'phone', 'contact_name'])->mapWithKeys(fn ($r, $k) => ['new_address.'.$k => $k === 'label' ? ['nullable', 'string', 'max:100'] : $r])->all(),
+            'city' => ['nullable', 'string', 'max:100'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'zone_id' => ['nullable', 'integer'],
+            'carrier_id' => ['nullable', 'integer'],
+            'courier_id' => ['nullable', 'string', 'max:20'],
+            'pickup_branch_id' => ['nullable', 'integer'],
+            'split' => ['nullable', 'boolean'],
+            'payment' => [$preview ? 'nullable' : 'required', 'in:later,now,link'],
         ] + ($preview ? [] : [
             'name' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:30'],
-            'address' => ['nullable', 'string', 'max:500', 'required_if:fulfilment,delivery'],
-            'zone_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:500'],
-            'payment' => ['required', 'in:later,now,link'],
             'payments' => ['array', 'max:6', 'required_if:payment,now'],
             'payments.*.method' => ['required', 'in:cash,card,transfer'],
             'payments.*.amount' => ['required', 'numeric', 'gt:0'],
@@ -178,22 +210,31 @@ class OnlineOrderController extends Controller
     {
         $data = $request->validate($this->manualRules($request, true));
         $store = OnlineStore::with('establishment', 'branch')->findOrFail($data['online_store_id']);
-        if (empty($data['items'])) {
-            return response()->json(['lines' => [], 'totals' => ['subtotal' => 0, 'discount' => 0, 'vat' => 0, 'fee' => 0, 'total' => 0]]);
-        }
-        $party = filled($data['party_id'] ?? null) ? Party::where('establishment_id', $store->establishment_id)->find($data['party_id']) : null;
-        try {
-            [, $lines] = $this->service->manualLines($store, $request->user(), $data, $party);
-        } catch (ValidationException $e) {
-            return response()->json(['error' => collect($e->errors())->flatten()->first()], 422);
+        $party = filled($data['party_id'] ?? null) ? Party::where('establishment_id', $store->establishment_id)->where('is_customer', true)->find($data['party_id']) : null;
+        $lines = $items = [];
+        if (! empty($data['items'])) {
+            try {
+                [$items, $lines] = $this->service->manualLines($store, $request->user(), $data, $party);
+            } catch (ValidationException $e) {
+                return response()->json(['error' => collect($e->errors())->flatten()->first()], 422);
+            }
         }
         $sub = round(array_sum(array_column($lines, 'line_total')), 2);
-        $fee = $data['fulfilment'] !== 'delivery' ? 0.0 : (isset($data['delivery_fee']) ? (float) $data['delivery_fee'] : $store->deliveryFeeFor($sub));
+        // التوصيل كما يُحفظ (TAS-3956): الشركات المفعّلة بأسعارها لهذا الطلب ومدينة العنوان، ورسوم المندوب ومنطقته
+        $ship = $data['fulfilment'] === 'delivery' ? $this->service->manualDelivery($store, $data, $party, $items, $sub, false) : null;
+        $fee = $ship['fee'] ?? 0.0;
+        $feeLine = $fee > 0 ? app(SaleService::class)->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0] : null;
+        $feeTotal = $feeLine ? $feeLine['line_total'] : 0.0;
+        $vat = round(array_sum(array_column($lines, 'vat')) + ($feeLine['vat'] ?? 0), 2);
 
         return response()->json([
             'lines' => array_map(fn ($l) => ['list_price' => round($l['list_price'], 4), 'discount' => $l['discount'], 'promotion_name' => $l['promotion_name'], 'line_total' => $l['line_total']], $lines),
             'totals' => ['subtotal' => round(array_sum(array_map(fn ($l) => $l['quantity'] * $l['list_price'], $lines)), 2), 'discount' => round(array_sum(array_column($lines, 'discount')), 2),
-                'vat' => round(array_sum(array_column($lines, 'vat')), 2), 'fee' => round($fee, 2), 'total' => round($sub + $fee, 2)],
+                'vat' => $vat, 'net' => round($sub + $feeTotal - $vat, 2), 'fee' => round($feeTotal, 2), 'total' => round($sub + $feeTotal, 2)],
+            'delivery' => $ship ? ['carriers' => $ship['carriers'], 'couriers' => (object) $ship['couriers'], 'own' => $ship['own'], 'city' => $ship['city'], 'zone_required' => $ship['zone_required'],
+                'courier' => $ship['courier']['id'] ?? null] : null,
+            // فروع الاستلام والمتوفر فيها من أصناف الطلب المخزنية
+            'pickup' => $data['fulfilment'] === 'pickup' && $store->offersPickup() ? $store->pickupBranches(collect($lines)->filter(fn ($l) => $l['product']->isStocked())->pluck('product_id')->unique()->values()->all()) : [],
         ]);
     }
 

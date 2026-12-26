@@ -1498,6 +1498,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/live/{card}', [App\Http\Controllers\DashboardController::class, 'live'])->whereIn('card', App\Services\StoreLiveCards::CARDS)->middleware(['can:sell', 'throttle:60,1'])->name('dashboard.live');
     Route::prefix('online-orders')->name('online-orders.')->middleware('can:sell')->controller(OnlineOrderController::class)->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::get('/new', 'create')->name('create');
         Route::post('/', 'manualStore')->name('store');
         Route::post('/manual/preview', 'manualPreview')->middleware('throttle:120,1')->name('manual.preview');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');

@@ -24395,5 +24395,13 @@
     "مزايا العرض، سطر لكل ميزة (حتى 5): بلا دفعة أولى، أول قسط بعد 3 أشهر…": "Offer perks, one per line (up to 5): no down payment, first installment after 3 months…",
     "مزايا العرض": "Offer perks",
     "كل جهة عرض تمويل يظهر للعميل في صفحة حاسبة التمويل بنسبتها ومزاياها.": "Each provider is a finance offer shown to customers on the finance calculator page with its rate and perks.",
-    ":buy+:get مجانًا": ":buy+:get free"
+    ":buy+:get مجانًا": ":buy+:get free",
+    "مسح الطلب": "Clear the order",
+    "خصم على الطلب": "Order discount",
+    "زيادة/إنقاص البند الأخير": "Increase/decrease the last line",
+    "امسح الباركود أو ابحث عن صنف لإضافته إلى الطلب.": "Scan a barcode or search for an item to add it to the order.",
+    "فعّل متجرًا إلكترونيًا أولًا لتسجيل طلباته.": "Activate an online store first to record its orders.",
+    "تجهيز الطلب من أكثر من فرع إن لم يكفِ المتوفر في فرع الاستلام": "Prepare the order from more than one branch if the pickup branch does not have enough",
+    "التوصيل غير متاح في هذا المتجر.": "Delivery is not available in this store.",
+    "الموقع المحدد على الخريطة": "The location pinned on the map"
 }

@@ -2011,5 +2011,21 @@
     "الكمية: :n": "Quantity: :n",
     "العرض لفترة محدودة حتى :date، وحتى نفاد الكمية.": "Limited-time offer until :date, while stocks last.",
     "العرض حتى نفاد الكمية.": "Offer valid while stocks last.",
-    "+ :n هدية مجانًا": "+ :n free gift"
+    "+ :n هدية مجانًا": "+ :n free gift",
+    "بلا موقع على الخريطة": "No map location",
+    "حدّد الموقع على الخريطة، والعنوان الوطني يُعبّأ تلقائيًا": "Pin the location on the map and the national address fills in automatically",
+    "الموقع المحدد على الخريطة": "The location pinned on the map",
+    "اختر عنوانًا فيه المدينة لعرض شركات الشحن وأسعارها.": "Choose an address with a city to see shipping companies and their prices.",
+    "أضف عنوان التوصيل": "Add the delivery address",
+    "حسب منطقة التوصيل": "By delivery zone",
+    "لا يوجد صنف بهذا الاسم أو الرمز.": "No item with this name or code.",
+    "مندوب المتجر": "Store driver",
+    "المتوفر لا يكفي": "Not enough in stock",
+    "لا توجد طريقة توصيل مفعّلة في هذا المتجر.": "No delivery method is enabled in this store.",
+    "أضف صنفًا واحدًا على الأقل.": "Add at least one item.",
+    "اكتب المدينة والحي أو حدّد الموقع على الخريطة.": "Enter the city and district or pin the location on the map.",
+    "شحن إلى العنوان": "Shipping to the address",
+    "مسح كل أصناف الطلب؟": "Clear all items from the order?",
+    "توصيل مباشر من المتجر": "Direct delivery from the store",
+    "لا تصل إلى «:city»": "Does not deliver to “:city”"
 }

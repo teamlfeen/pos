@@ -18,6 +18,7 @@ use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
 use App\Models\OrderUpload;
 use App\Models\Party;
+use App\Models\PartyAddress;
 use App\Models\Product;
 use App\Models\ShippingCarrier;
 use App\Models\StoreIntegration;
@@ -306,9 +307,6 @@ class OnlineOrderService
         $est = $store->establishment;
         $branchId = (int) $store->branch_id;
         $fulfilment = $data['fulfilment'] === 'delivery' ? 'delivery' : 'pickup';
-        if ($fulfilment === 'delivery' && blank($data['address'] ?? null)) {
-            throw ValidationException::withMessages(['address' => __('اكتب عنوان التوصيل.')]);
-        }
         $party = filled($data['party_id'] ?? null) ? Party::where('establishment_id', $est->id)->where('is_customer', true)->find($data['party_id']) : null;
         if (filled($data['party_id'] ?? null) && ! $party) {
             throw ValidationException::withMessages(['party_id' => __('اختر العميل.')]);
@@ -327,8 +325,13 @@ class OnlineOrderService
         }
 
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
-        $zone = $fulfilment === 'delivery' && filled($data['zone_id'] ?? null) ? $store->activeZones()->find($data['zone_id']) : null;
-        $fee = $fulfilment !== 'delivery' ? 0.0 : (isset($data['delivery_fee']) && $data['delivery_fee'] !== '' && $data['delivery_fee'] !== null ? round(max(0, (float) $data['delivery_fee']), 2) : $store->deliveryFeeFor($subtotal, $zone));
+        // العنوان وشركة الشحن أو مندوب المتجر ومنطقته (TAS-3956)، وفرع الاستلام من فروع مصدر المخزون
+        $ship = $fulfilment === 'delivery' ? $this->manualDelivery($store, $data, $party, $items, $subtotal, true) : null;
+        $zone = $ship['zone'] ?? null;
+        $fee = $ship['fee'] ?? 0.0;
+        [$pickupBranch, $split] = $fulfilment === 'pickup' && filled($data['pickup_branch_id'] ?? null)
+            ? $this->pickupBranch($store, $lines, (int) $data['pickup_branch_id'], (bool) ($data['split'] ?? false))
+            : [null, false];
         $total = round($subtotal + ($fee > 0 ? $this->deliveryLine($est, $branchId, $fee)['line_total'] : 0.0), 2);
 
         // الدفع الآن: عربون للعميل بطريقة أو أكثر على صندوق القناة (فرع بلا محل) أو صندوق بوردية مفتوحة في الفرع
@@ -359,18 +362,22 @@ class OnlineOrderService
             throw ValidationException::withMessages(['payment' => __('روابط الدفع غير مفعّلة في هذا المتجر — فعّل LFEEN Pay من إعدادات الدفع.')]);
         }
 
-        return DB::transaction(function () use ($store, $est, $user, $data, $party, $name, $phone, $fulfilment, $zone, $lines, $stockLines, $subtotal, $fee, $total, $payment, $payments, $register) {
+        return DB::transaction(function () use ($store, $est, $user, $data, $party, $name, $phone, $fulfilment, $ship, $zone, $lines, $stockLines, $subtotal, $fee, $total, $payment, $payments, $register, $pickupBranch, $split) {
             $holds = $store->reserveOn() === 'order';
             if ($holds && $stockLines) {
                 OnlineStore::whereKey($store->id)->lockForUpdate()->first();
                 $this->assertStock($store, $stockLines);
             }
-            $loc = $this->fulfilmentLocation($store, $lines);
+            $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             Promotions::consume(array_column($lines, 'promotion_id'));
             $party ??= Party::create([
                 'establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true,
                 'name' => $name, 'phone' => $phone, 'notes' => 'من طلبات المتجر',
             ]);
+            // العنوان الجديد يُحفظ في دفتر عناوين العميل ليختاره في طلبه القادم
+            if ($ship && $ship['new']) {
+                app(PartyAddressService::class)->save($party, 'address', $ship['new'] + ['is_default' => ! $party->deliveryAddresses()->exists()]);
+            }
             $order = OnlineOrder::create([
                 'establishment_id' => $est->id,
                 'online_store_id' => $store->id,
@@ -383,10 +390,19 @@ class OnlineOrderService
                 'customer_name' => mb_substr($name, 0, 120),
                 'customer_phone' => $phone,
                 'fulfilment' => $fulfilment,
-                'address' => $fulfilment === 'delivery' ? mb_substr(trim((string) $data['address']), 0, 500) : null,
+                'pickup_split' => $split,
+                'address' => $ship ? mb_substr($ship['address'], 0, 500) : null,
+                'address_meta' => $ship['meta'] ?? null,
+                'lat' => $ship['lat'] ?? null,
+                'lng' => $ship['lng'] ?? null,
                 'zone_id' => $zone?->id,
                 'zone_name' => $zone?->name,
                 'eta_minutes' => $zone?->eta_minutes,
+                'shipping_carrier_id' => $ship['carrier']?->id ?? null,
+                'carrier_name' => ($ship['courier'] ?? null) ? mb_substr($ship['courier']['name'], 0, 80) : ($ship['carrier'] ?? null)?->publicName(),
+                'courier_id' => $ship['courier']['id'] ?? null,
+                'city' => ($ship['carrier'] ?? null) ? $ship['city'] : null,
+                'weight' => $ship['weight'] ?? null,
                 'notes' => filled($data['notes'] ?? null) ? mb_substr(trim($data['notes']), 0, 500) : null,
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
@@ -459,6 +475,77 @@ class OnlineOrderService
         SaleService::assertMinPrices($items, $lines);
 
         return [$items, $lines];
+    }
+
+    /**
+     * توصيل الطلب اليدوي (TAS-3956) كما في إتمام الطلب في المتجر: عنوان من دفتر العميل أو عنوان جديد بالخريطة (أو نص للطلبات القديمة)،
+     * ثم شركة شحن مفعّلة بسعرها الحقيقي لمدينة العنوان ووزن الطلب، أو مندوب المتجر بمنطقته ورسومها (ويجوز للموظف تعديل رسوم المندوب فقط).
+     * $strict = false للمعاينة: لا يرفض الناقص، ويعيد الشركات وأسعارها ليختار منها.
+     *
+     * @return array{address:string, meta:?array, lat:?float, lng:?float, city:?string, new:?array, carrier:?ShippingCarrier, courier:?array, zone:?OnlineStoreZone, fee:float, weight:?float, carriers:array, couriers:array, own:bool, zone_required:bool}
+     */
+    public function manualDelivery(OnlineStore $store, array $data, ?Party $party, array $items, float $subtotal, bool $strict): array
+    {
+        $fail = fn (string $key, string $msg) => $strict ? throw ValidationException::withMessages([$key => $msg]) : null;
+        if (! $store->delivery) {
+            $fail('fulfilment', __('التوصيل غير متاح في هذا المتجر.'));
+        }
+        $saved = $new = null;
+        if (filled($data['address_id'] ?? null)) {
+            $saved = $party?->deliveryAddresses()->where('public_id', $data['address_id'])->first();
+            $saved ?? $fail('address_id', __('عنوان التوصيل ليس من عناوين هذا العميل.'));
+        } elseif (is_array($data['new_address'] ?? null) && array_filter(array_intersect_key($data['new_address'], array_flip(PartyAddress::FIELDS)), 'filled')) {
+            $new = array_intersect_key($data['new_address'], array_flip(PartyAddress::FIELDS));
+            $new['label'] = trim((string) ($new['label'] ?? '')) ?: __('المنزل');
+            $saved = new PartyAddress($new);
+        }
+        $address = $saved ? $saved->line() : trim((string) ($data['address'] ?? ''));
+        $lat = $saved?->lat ?? (isset($data['lat'], $data['lng']) && abs((float) $data['lat']) <= 90 && abs((float) $data['lng']) <= 180 ? round((float) $data['lat'], 7) : null);
+        $lng = $lat === null ? null : ($saved?->lng ?? round((float) $data['lng'], 7));
+        if ($address === '' && $lat === null) {
+            $fail('address', __('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.'));
+        }
+        $city = trim((string) ($saved?->city ?: ($data['city'] ?? ''))) ?: null;
+
+        $carriers = $store->carriers();
+        $own = $store->ownDelivery();
+        $carrier = filled($data['carrier_id'] ?? null) ? $carriers->firstWhere('id', (int) $data['carrier_id']) : null;
+        if (filled($data['carrier_id'] ?? null) && ! $carrier) {
+            $fail('carrier_id', __('شركة الشحن غير متاحة — اختر غيرها.'));
+        }
+        if (! $carrier && ! $own) {
+            $fail('carrier_id', __('اختر شركة الشحن.'));
+        }
+        if ($carrier && ! $city) {
+            $fail('city', __('اكتب المدينة لشركة الشحن.'));
+        }
+        if ($carrier && $city && ! $carrier->covers($city)) {
+            $fail('carrier_id', __('«:name» لا تصل إلى «:city» — اختر طريقة توصيل أخرى.', ['name' => $carrier->publicName(), 'city' => $city]));
+        }
+        $zone = ! $carrier && filled($data['zone_id'] ?? null) ? $store->activeZones()->find($data['zone_id']) : null;
+        $load = Load::of($items);
+        $weight = $carrier?->weightFor($load);
+        $manualFee = ! $carrier && isset($data['delivery_fee']) && $data['delivery_fee'] !== '' && $data['delivery_fee'] !== null;
+        $fee = $carrier ? $carrier->rateFor($subtotal, $weight) : ($manualFee ? round(max(0, (float) $data['delivery_fee']), 2) : $store->deliveryFeeFor($subtotal, $zone));
+        // شركات الشحن بالسعر الفعلي (شحن لفين): خياراتها لمدينة العنوان، والسعر من الخادم لا من المتصفح. الدفع عند التسليم قد يضيف رسومًا
+        $couriers = [];
+        foreach ($carriers as $c) {
+            if (Carriers::live($c) && $city) {
+                $couriers[$c->id] = Carriers::quote($c, $city, $load, $subtotal, ($data['payment'] ?? 'later') === 'later');
+            }
+        }
+        $courier = null;
+        if ($carrier && Carriers::live($carrier)) {
+            $courier = collect($couriers[$carrier->id]['options'] ?? [])->firstWhere('id', (string) ($data['courier_id'] ?? ''));
+            $courier ?? $fail('courier_id', $couriers[$carrier->id]['error'] ?? __('اختر شركة الشحن.'));
+            $fee = (float) ($courier['fee'] ?? 0);
+        }
+
+        return ['address' => $address !== '' ? $address : __('الموقع المحدد على الخريطة'), 'meta' => $saved ? $saved->payload() : null, 'lat' => $lat, 'lng' => $lng, 'city' => $city, 'new' => $new,
+            'carrier' => $carrier, 'courier' => $courier, 'zone' => $zone, 'fee' => round($fee, 2), 'weight' => $weight, 'own' => $own, 'couriers' => $couriers,
+            'zone_required' => ! $carrier && ! $manualFee && ! $zone && $store->activeZones()->exists(),
+            'carriers' => $carriers->map(fn (ShippingCarrier $c) => ['id' => $c->id, 'code' => $c->code, 'name' => $c->publicName(), 'logo' => Carriers::localLogo($c->code), 'eta' => $c->eta, 'live' => Carriers::live($c),
+                'fee' => $c->rateFor($subtotal, $c->weightFor($load)), 'base' => (float) $c->base_fee, 'covers' => $city ? $c->covers($city) : true])->values()->all()];
     }
 
     /**

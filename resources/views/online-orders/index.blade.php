@@ -6,7 +6,7 @@
 @endphp
 <x-layouts.app :title="__('طلبات المتجر الإلكتروني')" :subtitle="\App\Platform\PosControls::sellsPos(auth()->user()->establishment) ? __('طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، جهّزها، وسلّمها من نقطة البيع لتصبح فاتورة.') : __('طلبات العملاء من رابط المتجر: اقبلها لحجز الكمية، وجهّزها، وسلّمها لتصدر فاتورتها.')">
     <x-slot:actions>
-        @if ($manual)<button type="button" class="btn btn-primary" onclick="openForm('manual-order')" data-manual-order>+ {{ __('طلب جديد') }}</button>@endif
+        @if ($manual)<a href="{{ route('online-orders.create') }}" class="btn btn-primary" data-manual-order>+ {{ __('طلب جديد') }}</a>@endif
         <a href="{{ route('online-orders.drivers') }}" class="btn btn-ghost">{{ __('عهدة المندوبين') }}</a>
         @can('reports')<a href="{{ route('reports.show', 'online-orders') }}" class="btn btn-ghost">{{ __('التقرير') }}</a>@endcan
         @can('settings')<a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('إعدادات المتجر') }}</a>@endcan
@@ -97,8 +97,5 @@
         </table>
         <div class="mt-4">{{ $orders->links() }}</div>
     </div>
-    @if ($manual)
-        @include('online-orders.manual-dialog')
-    @endif
     @if ($tab === 'active' || $tab === 'new')<script>setTimeout(() => { if (!document.querySelector('dialog[open]')) location.reload(); }, 60000);</script>@endif
 </x-layouts.app>
