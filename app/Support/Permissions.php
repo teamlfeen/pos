@@ -60,7 +60,7 @@ class Permissions
             'quotations' => ['عروض الأسعار وأوامر البيع', ['quotations', 'pos.orders'], ['quote', 'sell']],
             'deposits' => ['العربون والدفعات المقدمة', ['deposits'], ['sell', 'manage-cash']],
             'gift-cards' => ['بطاقات الهدايا والقسائم', ['gift-cards'], ['sell', 'manage-cash', 'settings']],
-            'kitchen' => ['شاشة المطبخ', ['kitchen', 'restaurant.tickets', 'restaurant.sold-out'], ['kitchen', 'sell']],
+            'kitchen' => ['شاشة المطبخ', ['kitchen', 'restaurant.tickets', 'restaurant.sold-out', 'order-labels'], ['kitchen', 'sell']],
             'restaurant-orders' => ['طلبات المطعم', ['restaurant.orders', 'restaurant.requests', 'restaurant.changes'], ['sell']],
             'delivery-orders' => ['طلبات تطبيقات التوصيل', ['restaurant.delivery'], ['sell']],
         ]],
