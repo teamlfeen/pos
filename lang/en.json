@@ -24394,5 +24394,6 @@
     "احسب بهذا العرض": "Calculate with this offer",
     "مزايا العرض، سطر لكل ميزة (حتى 5): بلا دفعة أولى، أول قسط بعد 3 أشهر…": "Offer perks, one per line (up to 5): no down payment, first installment after 3 months…",
     "مزايا العرض": "Offer perks",
-    "كل جهة عرض تمويل يظهر للعميل في صفحة حاسبة التمويل بنسبتها ومزاياها.": "Each provider is a finance offer shown to customers on the finance calculator page with its rate and perks."
+    "كل جهة عرض تمويل يظهر للعميل في صفحة حاسبة التمويل بنسبتها ومزاياها.": "Each provider is a finance offer shown to customers on the finance calculator page with its rate and perks.",
+    ":buy+:get مجانًا": ":buy+:get free"
 }

@@ -100,6 +100,7 @@
                             ${r.note ? `<div class="mt-0.5 line-clamp-2 text-xs text-slate-500" data-line-note>${__('ملاحظتك:')} ${esc(r.note)}</div>` : ''}
                             <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(unit)} ${CUR} ${__('للوحدة')}</div>
                             ${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400"><bdi>${esc(l.promo)}</bdi> <bdi>−${money(l.saving)}</bdi></div>` : ''}
+                            ${+l?.gift > 0 ? `<div class="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" data-line-gift>🎁 ${esc(__('+ :n هدية مجانًا').replace(':n', l.gift))}</div>` : ''}
                         </div>
                         <button type="button" class="-m-1 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" data-rm="${esc(id)}" aria-label="${__('حذف')}" title="${__('حذف')}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
                     </div>
@@ -109,7 +110,7 @@
                             ${p.stock !== null && full ? `<div class="mt-1 text-xs text-amber-700 dark:text-amber-400">${__('الكمية المتاحة :n').replace(':n', p.stock)}</div>` : ''}
                         </div>
                         <div class="text-end">
-                            ${l && +l.saving > 0 ? `<div class="text-xs text-slate-400 line-through tabular-nums">${money(unit * q)}</div>` : ''}
+                            ${l && +l.saving > 0 ? `<div class="text-xs text-slate-400 line-through tabular-nums">${money(+l.total + +l.saving)}</div>` : ''}
                             <div class="text-base font-bold tabular-nums">${money(l ? l.total : unit * q)} <span class="text-xs font-normal text-slate-500">${CUR}</span></div>
                         </div>
                     </div>

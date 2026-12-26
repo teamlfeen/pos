@@ -77,6 +77,7 @@
             @else
                 @if ($pre)<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900" data-badge="preorder">{{ __('طلب مسبق') }}@if ($pre['eta_label']) · {{ $pre['eta_label'] }}@endif</span>@endif
                 @if ($c['badge_sale'] && $pct > 0)<span class="rounded-full bg-accent-600 px-2 py-0.5 text-[11px] font-bold text-on-accent tabular-nums" data-badge="sale">{{ __('خصم :n٪', ['n' => $pct]) }}</span>@endif
+                @if ($c['badge_sale'] && ($t['gift'] ?? null))<span class="rounded-full bg-accent-600 px-2 py-0.5 text-[11px] font-bold text-on-accent" data-badge="gift">{{ __(':buy+:get مجانًا', ['buy' => $t['gift'][0], 'get' => $t['gift'][1]]) }}</span>@endif
                 @if ($c['badge_new'] && $isNew)<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white dark:bg-white dark:text-slate-900" data-badge="new">{{ __('جديد') }}</span>@endif
                 @if (! $pre && ! $car && $t['stock'] !== null && $t['stock'] <= 5)<span class="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">{{ __('كمية محدودة') }}</span>@endif
             @endif

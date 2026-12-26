@@ -103,4 +103,72 @@ class Promotions
 
         return $best;
     }
+
+    /**
+     * عرض الهدية التلقائي لكل صنف (TAS-3955): «اشترِ X واحصل على Y مجانًا» بلا كود، الأقل في X أولًا.
+     *
+     * @param  iterable<Product>  $products
+     * @return array<int, Promotion>
+     */
+    public static function giftsFor(int $establishmentId, ?int $branchId, iterable $products): array
+    {
+        $free = self::running($establishmentId, $branchId)->filter(fn (Promotion $p) => $p->isFreeGift())->sortBy('buy_qty');
+        $out = [];
+        if ($free->isNotEmpty()) {
+            foreach ($products as $product) {
+                if ($g = $free->first(fn (Promotion $p) => $p->appliesTo($product))) {
+                    $out[$product->id] = $g;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * يضيف قطع الهدية إلى أسطر المتجر (TAS-3955): من اشترى X من صنف عليه «اشترِ X واحصل على Y مجانًا» تُضاف له Y تلقائيًا،
+     * فيدفع ما اختاره ويستلم الهدية معه (كما يفعل جرير). الكمية الكلية في quantity، والمجانية في free_qty.
+     * لا تُضاف إلا إن بقي العرض هو الأفضل للسطر بعد الزيادة (فلا يدفع العميل ثمنها)، وبحدود المتوفر إن مُرّر.
+     *
+     * @param  array<int, float|null>|null  $stock  المتوفر لكل صنف (null للصنف = بلا حد)
+     */
+    public static function withGifts(int $establishmentId, ?int $branchId, array $items, ?string $code = null, ?array $stock = null): array
+    {
+        $running = $items ? self::running($establishmentId, $branchId, null, $code) : collect();
+        $free = $running->filter(fn (Promotion $p) => $p->isFreeGift())->sortBy('buy_qty');
+        if ($free->isEmpty()) {
+            return $items;
+        }
+        $products = Product::whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
+        $left = [];
+        foreach ($items as $i) {
+            $id = (int) $i['product_id'];
+            if (isset($stock[$id])) {
+                $left[$id] = ($left[$id] ?? (float) $stock[$id]) - (float) $i['quantity'];
+            }
+        }
+        foreach ($items as &$i) {
+            $p = $products[(int) $i['product_id']] ?? null;
+            $promo = $p ? $free->first(fn (Promotion $r) => $r->appliesTo($p)) : null;
+            $paid = (float) $i['quantity'];
+            if (! $promo || $paid + 0.0005 < $promo->buy_qty || abs($paid - round($paid)) > 0.0005) {
+                continue;
+            }
+            $gift = floor(($paid + 0.0005) / $promo->buy_qty) * $promo->get_qty;
+            if (isset($left[$p->id])) {
+                $gift = max(0, min($gift, floor($left[$p->id] + 0.0005)));
+            }
+            if ($gift <= 0 || self::best($running, $p, $paid + $gift, (float) $p->price, 1.0)['promotion']?->id !== $promo->id) {
+                continue;
+            }
+            if (isset($left[$p->id])) {
+                $left[$p->id] -= $gift;
+            }
+            $i['quantity'] = $paid + $gift;
+            $i['free_qty'] = $gift;
+        }
+        unset($i);
+
+        return $items;
+    }
 }

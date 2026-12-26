@@ -2004,5 +2004,12 @@
     "أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الملصقات.": "Send the order changes to the kitchen first, then print the labels.",
     "ملصقات الطلب :n": "Order labels :n",
     "طلب شراء": "Purchase request",
-    "اكتب اسم الشركة.": "Enter the company name."
+    "اكتب اسم الشركة.": "Enter the company name.",
+    "يتضمن هدية بقيمة": "Includes a gift worth",
+    "عند شراء :buy قطع تحصل على :get مجانًا، وتُضاف إلى سلتك تلقائيًا.": "Buy :buy and get :get free, added to your cart automatically.",
+    "مع كل قطعة تشتريها تحصل على :get مجانًا، وتُضاف إلى سلتك تلقائيًا.": "Get :get free with every one you buy, added to your cart automatically.",
+    "الكمية: :n": "Quantity: :n",
+    "العرض لفترة محدودة حتى :date، وحتى نفاد الكمية.": "Limited-time offer until :date, while stocks last.",
+    "العرض حتى نفاد الكمية.": "Offer valid while stocks last.",
+    "+ :n هدية مجانًا": "+ :n free gift"
 }

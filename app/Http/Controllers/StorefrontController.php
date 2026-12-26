@@ -465,6 +465,11 @@ class StorefrontController extends Controller
         }
         // يحل محل سعر العرض الرقمي الذي يضعه الكتالوج للبطاقات (TAS-2841) — الصفحة تحتاج {price, name}
         $variants = $variants->map(fn ($p) => array_merge($p, ['offer' => $offers[$p['id']] ?? null]))->values();
+        // الهدية (TAS-3955): «اشترِ X واحصل على Y مجانًا» تظهر قسمًا بقيمتها تحت السعر، وتُضاف قطعها تلقائيًا في السلة
+        $gifts = $this->winningGifts($store, Product::whereIn('id', $variants->pluck('id'))->get(), $sales);
+        // والعرض الذي يطبّقه الخادم هو الهدية: يُدفع السعر كاملًا وتأتي القطع المجانية، فلا يظهر خصم آخر للقطعة الواحدة
+        $variants = $variants->map(fn ($p) => array_merge($p, ($g = $gifts[$p['id']] ?? null) ? ['offer' => null, 'gift' => ['buy' => (int) $g->buy_qty, 'get' => (int) $g->get_qty, 'name' => $g->name,
+            'ends' => $g->ends_at?->timezone(config('app.display_timezone'))->translatedFormat('j F')]] : ['gift' => null]))->values();
 
         return ['model' => $model, 'head' => $head, 'source' => $head->has_variants ? $head : $model, 'variants' => $variants,
             'selected' => $variants->firstWhere('id', $selected['id']), 'models' => Product::with('modifierGroups', 'taxRate')->whereIn('id', $variants->pluck('id'))->get()->keyBy('id')];
@@ -1588,6 +1593,7 @@ class StorefrontController extends Controller
         if (! $items) {
             return response()->json(['lines' => [], 'subtotal' => 0, 'delivery' => 0, 'total' => 0, 'min_order' => $store->minOrderFor($zone), 'zone_required' => $zoned && ! $zone, 'code' => null]);
         }
+        $items = OnlineOrderService::withGifts($store, $items, $promo?->code); // قطع الهدية تُضاف تلقائيًا كما في الطلب (TAS-3955)
         $lines = $sales->priceLines($store->establishment, $items, (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id), null, $promo?->code);
         if ($promo && ! in_array($promo->id, array_column($lines, 'promotion_id'), true)) {
             $codeError = __('كود الخصم لا يشمل أصناف السلة.');
@@ -1629,7 +1635,7 @@ class StorefrontController extends Controller
             // items + eta_label: في السلة أصناف مسبقة، فالاستلام بعد وصولها لا «خلال دقائق» ولا «متوفر» (TAS-2878)
             'preorder' => $pre['preorder'] || $carDep > 0 ? ['pay' => $pre['pay'] ?? 'deposit', 'pay_now' => $payNow, 'error' => $preError, 'items' => (bool) $pre['preorder'],
                 'eta_label' => ! empty($pre['eta']) ? Preorders::etaLabel(Carbon::parse($pre['eta'])) : null] : ($preError ? ['error' => $preError] : null),
-            'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'],
+            'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'], 'gift' => $i['free_qty'] ?? 0,
                 'mods' => Modifiers::text($l['modifiers']) ?: null], $lines, $items),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),
             // الضريبة المضمّنة في الإجمالي (TAS-2789): من أسطر التسعير نفسها، فتراعي الأصناف المعفاة
@@ -1961,11 +1967,12 @@ class StorefrontController extends Controller
         $catRows = Category::where('establishment_id', $store->establishment_id)->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
         $sold = $this->soldCounts($store, $products->pluck('id')->all());
         [$offers, $offerEnds] = $this->offerPrices($store, $products->pluck('id')->all());
+        $gifts = $this->winningGifts($store, $products, app(SaleService::class)); // شارة «1+1 مجانًا» (TAS-3955)
         // بطاقة السيارة (TAS-3952): أهم مواصفاتها، و«طلب شراء» يفتح صفحتها بدل الإضافة إلى السلة
         $cars = Vehicles::on($est);
         $carReq = $cars && Vehicles::requestMode($est);
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft, $mailReady, $extras, $cars, $carReq) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $gifts, $preLeft, $mailReady, $extras, $cars, $carReq) {
             $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
             $extra = $extras[$p->id] ?? [];
             $direct = collect($p->allCategoryIds($extra))->map(fn ($id) => $catRows[$id] ?? null)->filter();
@@ -2002,7 +2009,7 @@ class StorefrontController extends Controller
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()) || OrderForms::needsInput(OrderForms::of($p)),
                 // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي
                 'img2' => $p->hoverThumbUrl(), 'rating_avg' => ($p->parent ?? $p)->rating_avg, 'rating_count' => (int) ($p->parent ?? $p)->rating_count,
-                'sold' => $sold[$p->id] ?? 0, 'offer' => $offers[$p->id] ?? null, 'offer_ends' => $offerEnds[$p->id] ?? null,
+                'sold' => $sold[$p->id] ?? 0, 'offer' => isset($gifts[$p->id]) ? null : ($offers[$p->id] ?? null), 'offer_ends' => isset($gifts[$p->id]) ? null : ($offerEnds[$p->id] ?? null), 'gift' => isset($gifts[$p->id]) ? [(int) $gifts[$p->id]->buy_qty, (int) $gifts[$p->id]->get_qty] : null,
                 'was' => $was !== null && $was > $gross + 0.004 ? $was : null,
                 'car' => $cars && Vehicles::isVehicle($p->parent ?? $p) ? ['specs' => Vehicles::cardSpecs($est, $p->parent ?? $p), 'req' => $carReq] : null,
             ];
@@ -2021,6 +2028,29 @@ class StorefrontController extends Controller
             ->whereIn('invoice_items.product_id', $ids)->groupBy('invoice_items.product_id')
             ->selectRaw("invoice_items.product_id as pid, SUM(CASE WHEN invoices.kind = 'credit_note' THEN -invoice_items.quantity ELSE invoice_items.quantity END) as qty")
             ->pluck('qty', 'pid')->map(fn ($q) => max(0, (int) floor((float) $q)))->all();
+    }
+
+    /**
+     * عروض الهدية التي يطبّقها الخادم فعلًا (TAS-3955): «اشترِ X واحصل على Y مجانًا» حين تكون الأفضل لكمية X+Y،
+     * وإلا فالعرض الآخر (مثل خصم نسبة أكبر) هو الظاهر ولا هدية.
+     *
+     * @return array<int, \App\Models\Promotion>
+     */
+    private function winningGifts(OnlineStore $store, iterable $products, SaleService $sales): array
+    {
+        $gifts = Promotions::giftsFor($store->establishment_id, (int) $store->branch_id, $products);
+        if (! $gifts) {
+            return [];
+        }
+        try {
+            $lines = $sales->priceLines($store->establishment, array_map(fn ($id) => ['product_id' => $id, 'quantity' => $gifts[$id]->buy_qty + $gifts[$id]->get_qty], array_keys($gifts)),
+                (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id));
+        } catch (ValidationException) {
+            return [];
+        }
+        $won = array_column(array_filter($lines, fn ($l) => isset($gifts[$l['product_id']]) && ($l['promotion_id'] ?? null) === $gifts[$l['product_id']]->id), 'product_id');
+
+        return array_intersect_key($gifts, array_flip($won));
     }
 
     /** سعر الوحدة بعد العروض التلقائية الجارية (لا شيء إن لم يكن هناك عرض) — للسعر المشطوب وشارة الخصم في البطاقة */
@@ -2123,6 +2153,7 @@ class StorefrontController extends Controller
                 'offer' => $g->contains(fn ($p) => $p['offer'] !== null) ? $g->min(fn ($p) => $p['offer'] ?? $p['price']) : null,
                 'was' => $g->sortBy('price')->first()['was'] ?? null, // السعر قبل الخصم للخيار الأرخص (سعر البطاقة)
                 'offer_ends' => $g->max('offer_ends'), // أي خيار عليه عرض له تاريخ انتهاء (TAS-2976)
+                'gift' => $g->first(fn ($p) => $p['gift'] ?? null)['gift'] ?? null, // «1+1 مجانًا» (TAS-3955)
                 'variants' => $first['parent_id'] ? $g->sortBy('vsort')->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'], 'was' => $p['was'],
                     'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] || ($p['car']['req'] ?? false) ? null : $p['id']])->values()->all() : [],
             ];

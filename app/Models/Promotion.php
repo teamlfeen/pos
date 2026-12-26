@@ -99,6 +99,12 @@ class Promotion extends Model
         };
     }
 
+    /** «اشترِ X واحصل على Y مجانًا» (TAS-3955): تظهر هديةً في المتجر وتُضاف قطعها المجانية تلقائيًا */
+    public function isFreeGift(): bool
+    {
+        return $this->type === 'bxgy' && $this->buy_qty > 0 && $this->get_qty > 0 && $this->get_percent >= 100;
+    }
+
     public function isOrder(): bool
     {
         return in_array($this->type, self::ORDER_TYPES, true);

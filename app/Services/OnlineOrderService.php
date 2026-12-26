@@ -146,6 +146,7 @@ class OnlineOrderService
         if ($code && ($err = Promotions::byCode($est->id, (int) $store->branch_id, $code)[1])) {
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
+        $items = self::withGifts($store, $items, $code); // قطع «اشترِ واحصل مجانًا» تُضاف تلقائيًا (TAS-3955)
         $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
         // خطوة الكمية وحدّاها كالمنيو (TAS-3072): الحبة بالعدد الصحيح، والموزون بخطوته، ولو عُدّلت السلة في المتصفح
         foreach ($lines as $l) {
@@ -1234,6 +1235,23 @@ class OnlineOrderService
         $way = OrderForms::of($p)['settings']['delivery'];
 
         return in_array($way, ['digital', 'online'], true) || ($way === null && ! $store->offersPickup() && ! $store->delivery);
+    }
+
+    /** قطع الهدية في سلة المتجر (TAS-3955) بحدود المتوفر في مواقعه، إلا إن سمحت المنشأة بالبيع بالسالب */
+    public static function withGifts(OnlineStore $store, array $items, ?string $code = null): array
+    {
+        $stock = null;
+        if (! ($store->establishment->settings['allow_negative_stock'] ?? false)) {
+            $stocked = Product::whereIn('id', array_column($items, 'product_id'))->get()->filter->isStocked()->pluck('id')->all();
+            $stock = [];
+            foreach ($stocked ? $store->stockByLocation($stocked) : [] as $loc) {
+                foreach ($loc as $id => $qty) {
+                    $stock[$id] = ($stock[$id] ?? 0) + $qty;
+                }
+            }
+        }
+
+        return Promotions::withGifts($store->establishment_id, (int) $store->branch_id, $items, $code, $stock);
     }
 
     public static function deliveryProduct(int $establishmentId): Product
