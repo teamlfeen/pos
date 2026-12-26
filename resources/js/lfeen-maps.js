@@ -301,7 +301,7 @@ function googleEngine(key) {
         init(el) {
             const g = google.maps;
             m = new g.Map(el, {
-                center: { lat: 24.2, lng: 45.1 }, zoom: 5, minZoom: 3, styles: isDark() ? DARK : LIGHT, clickableIcons: false, gestureHandling: 'greedy',
+                center: { lat: 24.2, lng: 45.1 }, zoom: 5, minZoom: 3, styles: isDark() ? DARK : LIGHT, keyboardShortcuts: false, clickableIcons: false, gestureHandling: 'greedy',
                 mapTypeControl: false, streetViewControl: false, fullscreenControl: false, zoomControl: lg(), zoomControlOptions: { position: g.ControlPosition[LANG === 'ar' ? 'LEFT_BOTTOM' : 'RIGHT_BOTTOM'] },
             });
             class Overlay extends g.OverlayView {

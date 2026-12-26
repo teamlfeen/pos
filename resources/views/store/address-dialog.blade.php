@@ -123,7 +123,7 @@ window.AddrDlg = (() => {
         return ready ??= new Promise((resolve, reject) => {
             window.addrMapInit = () => {
                 const dark = document.documentElement.classList.contains('dark');
-                map = new google.maps.Map(document.getElementById('adMap'), {center: HOME, zoom: 11, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: false, gestureHandling: 'greedy',
+                map = new google.maps.Map(document.getElementById('adMap'), {center: HOME, zoom: 11, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, keyboardShortcuts: false, clickableIcons: false, gestureHandling: 'greedy',
                     styles: dark ? [{elementType: 'geometry', stylers: [{color: '#1f2937'}]}, {elementType: 'labels.text.fill', stylers: [{color: '#cbd5e1'}]}, {elementType: 'labels.text.stroke', stylers: [{color: '#0f172a'}]}, {featureType: 'road', elementType: 'geometry', stylers: [{color: '#334155'}]}, {featureType: 'water', elementType: 'geometry', stylers: [{color: '#0f172a'}]}] : null});
                 geocoder = new google.maps.Geocoder();
                 map.addListener('dragend', () => { const c = map.getCenter(); place(c.lat(), c.lng(), true); });

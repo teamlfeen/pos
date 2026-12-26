@@ -289,7 +289,7 @@
         // نمط الخريطة (TAS-2803): خريطة، وقمر صناعي، وتضاريس، ومختلط، ويُحفظ اختيار العميل
         const TYPES = ['roadmap', 'satellite', 'terrain', 'hybrid'];
         let type = TYPES.includes(localStorage.getItem('store.mapType')) ? localStorage.getItem('store.mapType') : (TYPES.includes(MAP_TYPE) ? MAP_TYPE : 'roadmap');
-        map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, mapTypeId: type, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false});
+        map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, mapTypeId: type, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, keyboardShortcuts: false, clickableIcons: false});
         const types = document.getElementById('mapTypes').content.firstElementChild.cloneNode(true);
         const mark = () => types.querySelectorAll('[data-map-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mapType === type ? 'true' : 'false'));
         types.addEventListener('click', e => {

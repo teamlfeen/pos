@@ -122,7 +122,7 @@ function build() {
 function mapReady() {
     if (map) return;
     const dark = document.documentElement.classList.contains('dark');
-    map = new google.maps.Map($('[data-gp-map]'), { center: HOME, zoom: 11, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: false, gestureHandling: 'greedy',
+    map = new google.maps.Map($('[data-gp-map]'), { center: HOME, zoom: 11, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, keyboardShortcuts: false, clickableIcons: false, gestureHandling: 'greedy',
         styles: dark ? [{ elementType: 'geometry', stylers: [{ color: '#1f2937' }] }, { elementType: 'labels.text.fill', stylers: [{ color: '#cbd5e1' }] }, { elementType: 'labels.text.stroke', stylers: [{ color: '#0f172a' }] }, { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#334155' }] }, { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f172a' }] }] : null });
     // تحريك الخريطة يلغي نتيجة البحث المختارة، فيُقرأ العنوان من موقع الدبوس الجديد
     map.addListener('dragstart', () => { chosen = null; });

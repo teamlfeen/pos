@@ -28,7 +28,7 @@ function googleMap(box, { shop, zones, start, search }, onPick) {
     const g = google.maps, dark = document.documentElement.classList.contains('dark');
     const center = start ? { lat: start[0], lng: start[1] } : shop ? { lat: shop.lat, lng: shop.lng } : { lat: RIYADH[0], lng: RIYADH[1] };
     box.classList.add('gm-on');
-    const map = new g.Map(box, { center, zoom: start ? 15 : 12, gestureHandling: 'greedy', clickableIcons: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: false });
+    const map = new g.Map(box, { center, zoom: start ? 15 : 12, gestureHandling: 'greedy', keyboardShortcuts: false, clickableIcons: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: false });
     const ink = dark ? '#f8fafc' : '#0f172a', bounds = new g.LatLngBounds();
     (zones || []).forEach((z) => {
         const style = { map, strokeColor: '#0f172a', strokeWeight: 2, fillColor: '#0f172a', fillOpacity: 0.08, clickable: false };
