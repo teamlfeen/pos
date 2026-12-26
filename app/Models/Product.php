@@ -477,7 +477,7 @@ class Product extends Model
             'size_option' => (array) $this->variant_options ? ($this->variant_options[0]['name'] ?? null) : null,
             'multi_variants' => count((array) $this->variant_options) > 1,
             'variants_url' => $this->id && $this->has_variants ? route('products.variants', $this) : null,
-            'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public, 'material_kind' => $this->material_kind ?: 'ingredient',
+            'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public, 'material_kind' => $this->material_kind ?: 'ingredient', 'prep_minutes' => $this->prep_minutes !== null ? (float) $this->prep_minutes : null,
             'fulfilments' => $this->fulfilments ?: array_keys(self::FULFILMENTS),
             'spec_rows' => array_values((array) ($this->specs ?? [])),
             'gallery' => $this->galleryItems(),

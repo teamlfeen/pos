@@ -710,6 +710,7 @@ class ProductController extends Controller
             'specs.*.*' => ['nullable', 'string', 'max:200'],
             'storage' => ['nullable', Rule::in(array_keys(Product::STORAGE))],
             'material_kind' => ['nullable', Rule::in(array_keys(Product::MATERIAL_KINDS))],
+            'prep_minutes' => ['nullable', 'numeric', 'min:0', 'max:1440'],
             'storage_public' => ['nullable', 'boolean'],
             'fulfilments' => [Rule::requiredIf(fn () => $request->has('fulfilment_form') && in_array($request->input('type'), ['stock', 'bundle'], true)), 'nullable', 'array'],
             'fulfilments.*' => [Rule::in(array_keys(Product::FULFILMENTS))],

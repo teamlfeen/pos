@@ -1,8 +1,8 @@
 @php
     use App\Support\ReportFormat as F;
     $labels = array_map('__', ['branch' => 'الفرع', 'department' => 'القسم', 'cashier' => 'الكاشير', 'register' => 'الصندوق', 'location' => 'الموقع', 'category' => 'التصنيف',
-        'product' => 'الصنف', 'supplier' => 'المورد', 'reason' => 'نوع الحركة', 'invoice_type' => 'نوع الفاتورة', 'group_by' => 'التجميع', 'view' => 'العرض', 'pricing_view' => 'العرض', 'party_type' => 'الأرصدة', 'card_type' => 'نوع البطاقة', 'order_status' => 'الحالة', 'collector' => 'المحصّل', 'collection_channel' => 'القناة', 'collection_view' => 'العرض', 'cheque_view' => 'العرض', 'void_action' => 'الحدث', 'void_view' => 'العرض', 'free_view' => 'العرض', 'plan_view' => 'العرض', 'plan_days' => 'حسب بيع', 'plan_target' => 'يغطي', 'recall_status' => 'الحالة']);
-    $noAll = ['group_by', 'view', 'pricing_view', 'collection_view', 'cheque_view', 'void_view', 'free_view', 'plan_view', 'plan_days', 'plan_target'];
+        'product' => 'الصنف', 'supplier' => 'المورد', 'reason' => 'نوع الحركة', 'invoice_type' => 'نوع الفاتورة', 'group_by' => 'التجميع', 'view' => 'العرض', 'pricing_view' => 'العرض', 'party_type' => 'الأرصدة', 'card_type' => 'نوع البطاقة', 'order_status' => 'الحالة', 'collector' => 'المحصّل', 'collection_channel' => 'القناة', 'collection_view' => 'العرض', 'cheque_view' => 'العرض', 'void_action' => 'الحدث', 'void_view' => 'العرض', 'free_view' => 'العرض', 'alloc_basis' => 'توزيع المصروفات', 'forecast_view' => 'العرض', 'forecast_days' => 'الفترة القادمة', 'forecast_weeks' => 'حسب مبيعات', 'plan_view' => 'العرض', 'plan_days' => 'حسب بيع', 'plan_target' => 'يغطي', 'recall_status' => 'الحالة']);
+    $noAll = ['group_by', 'view', 'pricing_view', 'collection_view', 'cheque_view', 'void_view', 'free_view', 'alloc_basis', 'forecast_view', 'forecast_days', 'forecast_weeks', 'plan_view', 'plan_days', 'plan_target'];
     $exportQuery = request()->query();
 @endphp
 <x-layouts.app :title="$report->name()">

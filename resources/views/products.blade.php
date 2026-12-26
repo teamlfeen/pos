@@ -295,6 +295,8 @@
                 <span class="text-sm text-slate-500"><span class="[form:has([name=type][value=made]:checked)_&]:hidden">{{ __('تكلفة الطقم:') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline">{{ __('تكلفة الوحدة من الوصفة:') }}</span> <b class="tabular-nums" id="bundleCost">0.00</b></span>
             </div>
         </fieldset>
+        {{-- وقت التحضير (TAS-3967): أساس اختياري لتوزيع الرواتب والمصروفات في تقرير ربحية الأصناف --}}
+        <div class="hidden [form:has([name=type][value=made]:checked)_&]:block"><label class="label">{{ __('وقت التحضير (دقيقة)') }}</label><input name="prep_minutes" type="number" step="0.5" min="0" max="1440" class="input" dir="ltr" placeholder="2"><p class="mt-1 text-xs text-slate-500">{{ __('لوحدة واحدة، ويُستخدم لتوزيع الرواتب على الأصناف في تقرير ربحية الأصناف') }}</p></div>
         <div class="fd-sec">{{ __('السعر والضريبة') }}</div>
         <div><label class="label">{{ __('سعر البيع') }}{{ auth()->user()->establishment->prices_include_vat ? ' ('.__('شامل الضريبة').')' : '' }}</label><input name="price" type="number" step="0.01" min="0" class="input" required dir="ltr"></div>
         <div><label class="label">{{ __('أقل سعر بيع') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="min_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('لا يقبل البيع بسعر أقل منه عند تعديل السعر أو الخصم في نقطة البيع'), __('لا يقبل البيع بسعر أقل منه عند تعديل السعر أو الخصم')) }}</p></div>

@@ -84,4 +84,27 @@ class CafeRawMaterialsTest extends TestCase
         $est->refresh()->update(['addons' => array_values(array_diff($est->addons ?? [], ['smart_purchasing']))]);
         $this->assertSame([0, 0, 0], app(SmartReorder::class)->runDaily($est->fresh()));
     }
+
+    public function test_the_cafe_preview_shows_each_drink_with_its_share_of_salaries_and_rent(): void
+    {
+        // TAS-3967: مصروفات الشهر على فرع المقهى، ووقت التحضير للمشروبات، فيظهر نصيب كل صنف وصافي ربحه
+        $owner = User::where('email', DemoAccounts::email('cafe'))->firstOrFail();
+        $est = $owner->establishment;
+        $this->assertTrue((bool) ($est->settings['demo_overheads'] ?? false));
+        $expenses = fn () => \App\Models\CashMovement::where(['establishment_id' => $est->id, 'category' => 'expense'])->pluck('amount', 'expense_type')->map(fn ($v) => (float) $v)->all();
+        $paid = $expenses();
+        $this->assertEqualsWithDelta($paid['salaries'] * 8 / 22, $paid['rent'], 0.05); // رواتب 22% وإيجار 8% من مبيعات الشهر
+        $this->assertGreaterThan(0, $paid['utilities']);
+        $this->assertGreaterThan(0, Product::where('establishment_id', $est->id)->where('is_sellable', true)->whereNotNull('prep_minutes')->count());
+        $this->artisan('demo:accounts', ['keys' => ['cafe']])->assertSuccessful(); // التكرار لا يضاعف المصروفات
+        $this->assertSame($paid, $expenses());
+
+        $this->actingAs($owner)->get(route('reports.show', ['item-profitability', 'range' => 'month', 'alloc_basis' => 'prep']))->assertOk()
+            ->assertSee('نصيب الرواتب')->assertSee('تغليف')->assertSee('صافي الربح');
+        $request = \Illuminate\Http\Request::create('/', 'GET', ['range' => 'month']);
+        $rows = (new \App\Reports\Finance\ItemProfitability)->rows(new \App\Reports\ReportContext($request, $owner, \App\Support\DateRange::fromRequest($request)));
+        $this->assertNotEmpty($rows);
+        $this->assertEqualsWithDelta($paid['salaries'], $rows->sum('salaries'), 0.05);
+        $this->assertGreaterThan(0, $rows->sum('packaging'));
+    }
 }

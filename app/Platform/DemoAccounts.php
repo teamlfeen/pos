@@ -7,9 +7,11 @@ use App\Models\AppointmentProvider;
 use App\Models\BookableService;
 use App\Models\Branch;
 use App\Models\Brand;
+use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Establishment;
+use App\Models\FinancialAccount;
 use App\Models\GymCheckin;
 use App\Models\GymMembership;
 use App\Models\GymPlan;
@@ -110,6 +112,7 @@ class DemoAccounts
             // خامات المقهى ووصفاته (TAS-3963) تُستكمل في الحساب القائم أيضًا
             $added = $this->rawStock($owner->establishment->refresh(), $key) || $added;
             $this->rawOptions($owner->establishment, $key);
+            $added = $this->overheads($owner->establishment->refresh(), $key) || $added;
 
             return ['status' => $added ? 'completed' : 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($owner->establishment_id)];
         }
@@ -153,6 +156,7 @@ class DemoAccounts
         if (empty($p['rent']) && ! Invoice::where('establishment_id', $est->id)->exists()) {
             $this->sales($register, $owner, $customers, $products);
         }
+        $this->overheads($est->refresh(), $key);
         if (in_array($p['kind'], self::GYM_KINDS, true) && ! GymPlan::where('establishment_id', $est->id)->exists()) {
             $this->gym($est, $owner, $register, $customers);
         }
@@ -333,6 +337,43 @@ class DemoAccounts
         }
         $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['demo_raw' => true, 'smart_reorder' => ['mode' => 'send', 'target' => 30]])])->save();
         \App\Support\Addons::enableFor($est, 'smart_purchasing');
+
+        return true;
+    }
+
+    /**
+     * مصروفات المقهى التجريبي لهذا الشهر (TAS-3967): الرواتب والإيجار والكهرباء على فرعه من حساب البنك بنسب من مبيعاته، ووقت تحضير كل صنف محضَّر،
+     * فيعرض تقرير «ربحية الأصناف» نصيب كل مشروب منها وصافي ربحه الحقيقي.
+     */
+    private function overheads(Establishment $est, string $key): bool
+    {
+        $owner = User::where('establishment_id', $est->id)->where('role', 'owner')->orderBy('id')->first();
+        $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->orderBy('id')->first();
+        if (! isset((require database_path('data/demo-raw.php'))[$key]) || ! empty(((array) $est->settings)['demo_overheads']) || ! $owner || ! $register) {
+            return false;
+        }
+        // بنسب مقهى نموذجي من صافي مبيعات الشهر، فيبقى التقرير واقعيًا مهما كان حجم مبيعات المعاينة
+        $tz = config('app.display_timezone');
+        $sales = (float) DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->where(['invoices.establishment_id' => $est->id, 'invoices.branch_id' => $register->branch_id, 'invoices.status' => 'issued'])->whereIn('invoices.kind', ['sale', 'return'])
+            ->where('invoices.issued_at', '>=', now($tz)->startOfMonth()->setTimezone(config('app.timezone')))
+            ->sum(DB::raw("(CASE WHEN invoices.kind = 'sale' THEN 1 ELSE -1 END) * (invoice_items.line_total - invoice_items.vat)"));
+        if ($sales <= 0) {
+            return false;
+        }
+        $bank = FinancialAccount::where(['establishment_id' => $est->id, 'type' => 'bank', 'is_active' => true])->orderBy('id')->first()
+            ?? FinancialAccount::create(['establishment_id' => $est->id, 'type' => 'bank', 'name' => 'البنك', 'is_active' => true]);
+        $month = now($tz)->locale('ar')->translatedFormat('F Y');
+        foreach (['salaries' => [0.22, 'رواتب الموظفين'], 'rent' => [0.08, 'إيجار المحل'], 'utilities' => [0.03, 'فاتورة الكهرباء والماء']] as $type => [$ratio, $label]) {
+            CashMovement::create([
+                'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'direction' => 'out', 'method' => 'bank', 'category' => 'expense', 'expense_type' => $type,
+                'amount' => round($sales * $ratio, 2), 'financial_account_id' => $bank->id, 'description' => $label.' — '.$month, 'user_id' => $owner->id,
+            ]);
+        }
+        // وقت التحضير: المشروب بخطوات أكثر يأخذ وقتًا أطول، والجاهز (الكرواسون والكعك) نصف دقيقة
+        Product::with('components')->where('establishment_id', $est->id)->where('is_sellable', true)->whereNull('prep_minutes')->get()
+            ->each(fn ($p) => $p->update(['prep_minutes' => $p->components->isEmpty() ? 0.5 : ($p->components->count() >= 4 ? 3 : 2)]));
+        $est->refresh()->forceFill(['settings' => array_merge((array) $est->settings, ['demo_overheads' => true])])->save();
 
         return true;
     }
