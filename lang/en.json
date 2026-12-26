@@ -8481,7 +8481,7 @@
     "سُلِّم بعد الدفع، والفاتورة لم تصدر": "Delivered after payment, invoice not issued yet",
     "سُلِّمت المنتجات الرقمية في هذا الطلب، فلا يُلغى من المتجر — تواصل مع المتجر.": "The digital products in this order have been delivered, so it cannot be cancelled online — contact the store.",
     "سُلِّمت بعد تأكيد الدفع. احتفظ بها ولا تشاركها مع أحد.": "Delivered after payment was confirmed. Keep them and do not share them with anyone.",
-    "شكرًا لشرائك من :store. هذه مشترياتك الرقمية:": "Thank you for buying from :store. Here are your digital purchases:",
+    "شكرًا لشرائك من :store. هذه مشترياتك الرقمية:": "Thank you for buying from :store — here are your digital purchases.",
     "صلاحية الرابط (أيام)": "Link validity (days)",
     "طلب :n": "Order :n",
     "عرض الرمز": "Show code",
@@ -24527,5 +24527,10 @@
     "لم نصل إلى موقعك. اسمح للمتصفح بالموقع ثم أعد المحاولة.": "We couldn't get your location. Allow location in your browser and try again.",
     "مرتبة بالأقرب إليك": "Sorted by nearest to you",
     ":n سعرات": ":n kcal",
-    "ابحث عن الحي أو المكان، أو انقر الموقع على الخريطة، أو اضغط «موقعي».": "Search for a district or place, click the spot on the map, or press \"My location\"."
+    "ابحث عن الحي أو المكان، أو انقر الموقع على الخريطة، أو اضغط «موقعي».": "Search for a district or place, click the spot on the map, or press \"My location\".",
+    "شكرًا لشرائك من :store، وهذه مشترياتك الرقمية.": "Thank you for buying from :store — here are your digital purchases.",
+    "الملف مرفق بهذه الرسالة: :name": "The file is attached to this email: :name",
+    "تحميل الملف": "Download the file",
+    "احتفظ بهذه الرسالة، ولا تشارك الرمز مع أحد.": "Keep this email and do not share the code with anyone.",
+    "الملف مرفق بهذه الرسالة": "The file is attached to this email"
 }

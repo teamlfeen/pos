@@ -143,11 +143,19 @@ class MailService
         if (! $a || ! $a->is_active) {
             throw new RuntimeException(__('حساب البريد محذوف أو موقوف.'));
         }
+        $est = \App\Models\Establishment::find($m->establishment_id);
+        // مشتريات رقمية (BUG-5113): الملف مرفق بالرسالة، والرمز في بطاقة داخلها يُقرأ وقت الإرسال فلا يُحفظ في السجل
+        $digital = DigitalMail::items($m);
         $email = (new Email)
             ->from(new Address($a->from_address, $a->from_name))
             ->subject($m->subject)
-            ->text($m->body.($a->signature ? "\n\n-- \n".$a->signature : ''))
-            ->html(view('mail.outbound', ['message' => $m, 'account' => $a, 'est' => \App\Models\Establishment::find($m->establishment_id)])->render());
+            ->text($m->body.DigitalMail::text($digital).($a->signature ? "\n\n-- \n".$a->signature : ''));
+        // الشعار مضمَّن في الرسالة (cid) لا رابطًا خارجيًا، فيظهر ولو منع البريد تحميل الصور
+        $logo = self::logoPart($est);
+        if ($logo) {
+            $email->embed($logo['content'], 'logo', $logo['mime']);
+        }
+        $email->html(view('mail.outbound', ['message' => $m, 'account' => $a, 'est' => $est, 'logo' => $logo ? 'cid:logo' : null, 'digital' => $digital])->render());
         foreach ($m->recipients as $to) {
             $email->addTo($to);
         }
@@ -165,13 +173,48 @@ class MailService
             $headers->addIdHeader('References', $refs[1] ?: [$m->in_reply_to]);
         }
         foreach ($m->attachments ?? [] as $spec) {
+            if (($spec['type'] ?? null) === 'digital') {
+                continue;
+            }
             $file = Documents::render($spec);
             if (! $file) {
                 throw new RuntimeException(__('تعذّر إنشاء المرفق :name.', ['name' => $spec['name'] ?? '']));
             }
             $email->attach($file['content'], $file['name'], 'application/pdf');
         }
+        foreach ($digital as $item) {
+            if ($item['file']) {
+                $email->attach($item['file']['content'], $item['file']['name'], $item['file']['mime']);
+            }
+        }
         self::transport($a)->send($email);
+    }
+
+    /**
+     * شعار المنشأة صورةً تعرضها برامج البريد (PNG أو JPEG أو GIF، وغيرها يُحوَّل إلى PNG)، وإلا null فيظهر الاسم وحده.
+     *
+     * @return array{content: string, mime: string}|null
+     */
+    public static function logoPart(?\App\Models\Establishment $est): ?array
+    {
+        $path = $est?->settings['invoice']['logo'] ?? null;
+        if (! $path || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+            return null;
+        }
+        $raw = \Illuminate\Support\Facades\Storage::disk('local')->get($path);
+        $mime = @getimagesizefromstring($raw)['mime'] ?? null;
+        if (in_array($mime, ['image/png', 'image/jpeg', 'image/gif'], true)) {
+            return ['content' => $raw, 'mime' => $mime];
+        }
+        $img = $mime ? @imagecreatefromstring($raw) : false;
+        if (! $img) {
+            return null;
+        }
+        imagesavealpha($img, true);
+        ob_start();
+        imagepng($img);
+
+        return ['content' => (string) ob_get_clean(), 'mime' => 'image/png'];
     }
 
     /**

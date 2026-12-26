@@ -266,10 +266,11 @@ class DigitalGoodsTest extends TestCase
         $this->get(route('store.pay.result', [$order->public_token, $pay->public_id]));
         $d = DigitalDelivery::where('online_order_id', $order->id)->sole();
         $this->assertSame('sold', $d->code->status); // BUG-5113: صدرت فاتورته آليًا فور الدفع (الوردية مفتوحة)
-        // TAS-3561: البريد من بريد المتجر المربوط، فيه رابط صفحة التسليم لا الرمز نفسه
+        // TAS-3561: البريد من بريد المتجر المربوط، والرمز لا يُحفظ في نصه (BUG-5113: يُقرأ وقت الإرسال، بلا رابط)
         $m = MailMessage::where('kind', 'digital')->sole();
         $this->assertSame(['noura@example.com'], $m->recipients);
-        $this->assertStringContainsString($d->url(), $m->body);
+        $this->assertSame([['type' => 'digital', 'id' => $d->id, 'name' => $p->label()]], $m->attachments);
+        $this->assertStringNotContainsString('http', $m->body);
         $this->assertStringNotContainsString((string) $d->secret(), $m->body);
         $this->assertNotNull($d->fresh()->emailed_at);
         Bus::assertDispatched(SendMailMessage::class);
@@ -339,8 +340,55 @@ class DigitalGoodsTest extends TestCase
         $this->actingAs($this->owner)->post(route('digital.email', $d), ['email' => 'buyer@example.com'])->assertSessionHasNoErrors();
         $m = MailMessage::where('kind', 'digital')->sole();
         $this->assertSame([$box->id, ['buyer@example.com'], $this->owner->id], [$m->mail_account_id, $m->recipients, $m->user_id]);
-        $this->assertStringContainsString($d->url(), $m->body);
+        $this->assertSame('digital', $m->attachments[0]['type']);
         $this->assertStringNotContainsString((string) $d->secret(), $m->body);
+    }
+
+    public function test_digital_email_attaches_the_file_shows_the_code_and_embeds_the_logo_without_links(): void
+    {
+        // BUG-5113 (طلب حسن 26/12): الملف مرفق لا رابط، والرمز في بطاقة، والشعار مضمَّن، واتجاه عربي على كل عنصر
+        Storage::fake('local');
+        \App\Mailbox\MailService::$transport = $smtp = new class extends \Symfony\Component\Mailer\Transport\AbstractTransport
+        {
+            public array $sent = [];
+
+            protected function doSend(\Symfony\Component\Mailer\SentMessage $message): void
+            {
+                $this->sent[] = $message->getOriginalMessage();
+            }
+
+            public function __toString(): string
+            {
+                return 'fake://';
+            }
+        };
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+        Storage::disk('local')->put('logos/test.png', $png);
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/test.png']])]);
+        $this->mailbox();
+        $file = $this->product('file');
+        $this->actingAs($this->owner)->post(route('digital.upload', $file), ['file' => UploadedFile::fake()->createWithContent('شهادة.pdf', '%PDF-1.4 cert')])->assertSessionHasNoErrors();
+        $code = $this->product('license', ['digital_pattern' => 'XXXX-9999']);
+        $d1 = DigitalDelivery::where('invoice_id', $this->sell($file->fresh(), 1)->json('id'))->sole();
+        $d2 = DigitalDelivery::where('invoice_id', $this->sell($code, 1)->json('id'))->sole();
+        $this->assertTrue(app(DigitalGoods::class)->email(collect([$d1, $d2]), 'buyer@example.com', 'هاء | HAA'));
+        $m = MailMessage::where('kind', 'digital')->sole();
+        $this->assertSame('sent', $m->fresh()->status);
+        $email = $smtp->sent[0];
+        $html = $email->getHtmlBody();
+        $parts = collect($email->getAttachments());
+        $pdf = $parts->first(fn ($a) => $a->getFilename() === 'شهادة.pdf');
+        $this->assertNotNull($pdf);
+        $this->assertSame('%PDF-1.4 cert', $pdf->getBody());
+        $this->assertTrue($parts->contains(fn ($a) => $a->getFilename() === 'logo' && $a->getMediaType() === 'image'));
+        $this->assertStringContainsString('src="cid:logo"', $html);
+        $this->assertStringContainsString((string) $d2->secret(), $html);
+        $this->assertStringContainsString((string) $d2->secret(), $email->getTextBody());
+        $this->assertStringContainsString('<td dir="rtl"', $html);
+        $this->assertStringNotContainsString($d1->url(), $html);
+        $this->assertStringNotContainsString((string) $d2->secret(), $m->fresh()->body);
+        \App\Mailbox\MailService::$transport = null;
     }
 
     public function test_cancelling_a_paid_store_order_returns_unopened_codes(): void

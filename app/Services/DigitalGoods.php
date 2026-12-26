@@ -323,8 +323,8 @@ class DigitalGoods
     }
 
     /**
-     * إرسال روابط التسليم بالبريد من بريد المتجر المربوط (TAS-3561)، فتظهر في صندوق بريد التاجر بحالتها.
-     * الرسالة فيها رابط صفحة التسليم فقط، والرمز نفسه يظهر في الصفحة، فلا يُحفظ في نص الرسالة.
+     * إرسال المشتريات بالبريد من بريد المتجر المربوط (TAS-3561)، فتظهر في صندوق بريد التاجر بحالتها.
+     * الملف مرفق والرمز في بطاقة يُقرآن وقت الإرسال، فلا يُحفظ الرمز في نص الرسالة المسجّل.
      * بلا بريد مربوط لا يُرسل شيء ($strict يرمي رسالة تطلب ربطه).
      */
     public function email(Collection $deliveries, string $email, ?string $from, ?int $branchId = null, ?User $user = null, bool $strict = false): bool
@@ -341,15 +341,11 @@ class DigitalGoods
 
             return false;
         }
-        $lines = [__('شكرًا لشرائك من :store. هذه مشترياتك الرقمية:', ['store' => $from]), ''];
-        foreach ($deliveries as $d) {
-            $lines[] = '• '.$d->product->label().': '.$d->url();
-        }
-        $lines[] = '';
-        $lines[] = __('احتفظ بهذه الرسالة، ولا تشارك الرمز مع أحد. رابط التحميل مؤقت وله عدد مرات محدد.');
+        // BUG-5113: الملف مرفق والرمز في بطاقة داخل الرسالة (MailService::deliver ← DigitalMail)، بلا روابط
         app(MailService::class)->queue($account, [
             'kind' => 'digital', 'to' => [$email], 'subject' => __('مشترياتك الرقمية من :store', ['store' => $from]),
-            'body' => implode("\n", $lines), 'party_id' => $deliveries->first()->party_id,
+            'body' => __('شكرًا لشرائك من :store، وهذه مشترياتك الرقمية.', ['store' => $from]), 'party_id' => $deliveries->first()->party_id,
+            'attachments' => $deliveries->map(fn ($d) => ['type' => 'digital', 'id' => $d->id, 'name' => $d->kind === 'file' ? ($d->product->digital['file_name'] ?? $d->product->label()) : $d->product->label()])->all(),
         ], $user, $user === null);
         DigitalDelivery::whereIn('id', $deliveries->pluck('id'))->update(['emailed_at' => now()]);
 
