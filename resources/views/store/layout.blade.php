@@ -128,6 +128,8 @@
         $showCatBtn = $navCats->isNotEmpty() && ($catMenu === 'button' || ($catMenu === 'sidebar' && ! request()->routeIs('store.products')));
         // مواقع الفروع على خريطة Google حين يُضبط مفتاحها من لوحة المنصة (TAS-2777)، وإلا روابط الاتجاهات
         $mapsOn = \App\Support\GoogleMaps::enabled() && $store->showsBranches();
+        // طلب الصيانة المنزلية (TAS-3953) حين يكون مركزها مفتوحًا للطلبات
+        $homeSvc = \App\Services\HomeServices::open($store->establishment) !== null;
         $bnav = $store->designed()['bottomnav'];
         // أيقونات الرأس وعناصر الشريط العلوي من «تصميم المتجر» (TAS-2790)
         $ic = $store->designed()['icons'];
@@ -276,6 +278,7 @@
                         <span class="hidden text-sm font-medium lg:inline">{{ __('دخول') }}</span>
                     </a>
                 @endif
+                @if ($homeSvc)<a href="{{ $r('services') }}" class="btn btn-primary shrink-0 !px-3 !py-1.5 text-sm max-sm:hidden" data-services-link>{{ __('طلب صيانة') }}</a>@endif
                 @if ($mapsOn)<a href="{{ $r('branches') }}" class="icon-btn max-lg:hidden" aria-label="{{ __('مواقع الفروع') }}" title="{{ __('مواقع الفروع') }}" data-branches-link>{!! $icon('branches') !!}</a>@endif
                 <a href="{{ $r('favorites') }}" class="icon-btn relative max-sm:hidden" aria-label="{{ __('المفضلة') }}" data-fav-link>
                     {!! $icon('favorites') !!}
@@ -352,6 +355,7 @@
             @endif
             <a href="{{ $home }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('الرئيسية') }}</a>
             <a href="{{ $r('products') }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('كل المنتجات') }}</a>
+            @if ($homeSvc)<a href="{{ $r('services') }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800" data-services-link>{{ __('طلب صيانة') }}</a>@endif
             @foreach ($topBar as $t)
                 <a href="{{ $t['href'] }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800" @if ($t['external']) target="_blank" rel="noopener" @endif data-menu-top-link>@if ($t['icon'])@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-5 w-5 text-slate-500'])@endif{{ $t['label'] }}</a>
             @endforeach

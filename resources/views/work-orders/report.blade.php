@@ -13,7 +13,7 @@
             <tr><td>{{ \App\Support\WorkOrderPrint::itemLabel($order) }}</td><td>{{ $order->item }}@if ($order->identifier) — <span dir="auto">{{ $order->identifier }}</span>@endif</td></tr>
             @if ($sec['intake'] && isset($in['odometer']))<tr><td>{{ __('العداد عند الاستلام') }}</td><td class="tabular-nums">{{ number_format($in['odometer']) }} {{ __('كم') }}</td></tr>@endif
             @if ($order->technician)<tr><td>{{ $order->isTailoring() ? __('الخياط') : __('الفني') }}</td><td>{{ $order->technician->name }}</td></tr>@endif
-            <tr><td>{{ __('الحالة') }}</td><td>{{ __(\App\Models\WorkOrder::STATUSES[$order->status]) }}@if ($order->delivered_at) · {{ $order->delivered_at->timezone($tz)->format('Y-m-d H:i') }}@elseif ($order->ready_at) · {{ __('جاهز منذ') }} {{ $order->ready_at->timezone($tz)->format('Y-m-d H:i') }}@endif</td></tr>
+            <tr><td>{{ __('الحالة') }}</td><td>{{ \App\Models\WorkOrder::statusLabel($order->status, $order->kind) }}@if ($order->delivered_at) · {{ $order->delivered_at->timezone($tz)->format('Y-m-d H:i') }}@elseif ($order->ready_at) · {{ __('جاهز منذ') }} {{ $order->ready_at->timezone($tz)->format('Y-m-d H:i') }}@endif</td></tr>
             <tr><td>{{ __('طلب العميل') }}</td><td class="whitespace-pre-line">{{ $order->problem }}</td></tr>
         </table>
     </div>

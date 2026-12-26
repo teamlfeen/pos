@@ -23,12 +23,14 @@ use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Plan;
 use App\Models\Product;
+use App\Models\Promotion;
 use App\Models\Quotation;
 use App\Models\RentalItem;
 use App\Models\SerialNumber;
 use App\Models\User;
 use App\Models\VehicleLead;
 use App\Services\GymMemberships;
+use App\Services\HomeServices;
 use App\Services\Medical;
 use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
@@ -152,6 +154,9 @@ class DemoAccounts
         if ($p['kind'] === 'car_dealer') {
             $this->showroom($owner);
         }
+        if ($p['kind'] === 'home_maintenance') {
+            $this->homeServices($est);
+        }
         // حساب تجربة (TAS-3182): الدفع بوضع التجربة، ولا رسائل حقيقية، والرموز 111111
         DemoStores::make($est->refresh(), null, $withStore);
 
@@ -202,6 +207,26 @@ class DemoAccounts
         }
 
         return $out;
+    }
+
+    /**
+     * الصيانة المنزلية (TAS-3953): الأجهزة بخدمة الفحص أقلَّ خدمة، وأقل مبلغ للزيارة، ومنطقتان حول المركز في الرياض
+     * (الداخل بلا رسوم، والضواحي برسوم زيارة)، وخصم العدد على المكيفات. لا يُمس إعداد موجود.
+     */
+    private function homeServices(Establishment $est): void
+    {
+        $center = HomeServices::center($est->id);
+        if (! $center || HomeServices::settings($center)['devices']) {
+            return;
+        }
+        $cats = Category::where('establishment_id', $est->id)->whereIn('name', ['مكيفات سبليت', 'مكيفات شباك', 'غسالات', 'ثلاجات'])->orderBy('id')->get();
+        HomeServices::save($center, [
+            'devices' => $cats->map(fn ($c) => ['category_id' => $c->id, 'base_product_id' => Product::where('category_id', $c->id)->where('type', 'service')->orderBy('price')->value('id')])->all(),
+            'min_visit' => 100, 'origin' => ['lat' => 24.6907, 'lng' => 46.6855],
+            'zones' => [['name' => 'داخل الرياض', 'shape' => 'circle', 'radius' => 15, 'fee' => 0], ['name' => 'ضواحي الرياض', 'shape' => 'circle', 'radius' => 35, 'fee' => 50]],
+        ]);
+        Promotion::firstOrCreate(['establishment_id' => $est->id, 'name' => 'خصم العدد على المكيفات'], ['type' => 'qty_tiers', 'value' => 0, 'scope' => 'categories', 'is_active' => true,
+            'category_ids' => $cats->filter(fn ($c) => str_starts_with($c->name, 'مكيفات'))->pluck('id')->values()->all(), 'tiers' => [['min' => 3, 'percent' => 10], ['min' => 5, 'percent' => 15]]]);
     }
 
     private function file(string $path): UploadedFile

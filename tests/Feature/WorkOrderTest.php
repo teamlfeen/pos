@@ -134,7 +134,7 @@ class WorkOrderTest extends TestCase
             $this->get(route('invoices.print', [$invoice, 'format' => $f]))->assertOk()->assertSee('تغيير زيت المحرك والفلتر')->assertSee('يُسلَّم بعد العصر');
         }
         // نقطة البيع تحمّل سطر الأجرة مع الطلب (الصنف في قائمتها، ومستبعد من الشبكة والبحث)
-        $this->actingAs($cashier)->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee('"sku":"WO-LABOUR"', false)->assertSee("const FEE_SKUS = ['DELIVERY', 'WO-LABOUR'];", false);
+        $this->actingAs($cashier)->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee('"sku":"WO-LABOUR"', false)->assertSee("const FEE_SKUS = ['DELIVERY', 'WO-LABOUR', 'HS-VISIT', 'HS-MIN'];", false);
         $this->artisan('accounting:check', ['establishment' => $owner->establishment_id])->assertExitCode(0);
 
         // مع بنود أعمال تبقى القيمة تقديرًا فلا تُضاف أجرة

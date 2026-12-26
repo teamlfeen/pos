@@ -125,6 +125,11 @@ class StoreProvisioner
             if (in_array($kind, Tailoring::KINDS, true)) {
                 $branch->locations()->create(['type' => 'service_center', 'service_kind' => 'tailoring', 'code' => 'TL1', 'name' => 'المشغل', 'is_sellable' => false]);
             }
+            // الصيانة المنزلية (TAS-3953): مركز يخرج منه الفنيون، بأوقات زيارة جاهزة، والأجهزة والمناطق من صفحة إعداده
+            if ($kind === 'home_maintenance') {
+                $branch->locations()->create(['type' => 'service_center', 'service_kind' => 'home', 'code' => 'HS1', 'name' => 'الصيانة المنزلية', 'is_sellable' => false,
+                    'settings' => ['booking' => ['on' => true, 'from' => '09:00', 'to' => '21:00', 'slot' => 120, 'capacity' => 2, 'days' => [0, 1, 2, 3, 4, 6]]]]);
+            }
             // محل الهدايا والورد (TAS-2934): مجموعتا التغليف والإضافات جاهزتان لربطهما بالباقات
             if (in_array($kind, Gifting::KINDS, true)) {
                 self::gifting($est);

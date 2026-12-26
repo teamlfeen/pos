@@ -144,4 +144,26 @@ class PromotionTest extends TestCase
 
         $this->actingAs($this->cashier)->get(route('promotions.index'))->assertForbidden();
     }
+
+    /** خصم الكمية بشرائح (TAS-3953): أعلى شريحة بلغتها كمية السطر، ويُحفظ من الشاشة مرتبًا */
+    public function test_quantity_tiers_apply_the_highest_reached_tier(): void
+    {
+        $this->actingAs($this->owner)->post(route('promotions.store'), [
+            'name' => 'خصم العدد', 'type' => 'qty_tiers', 'scope' => 'products', 'product_ids' => [$this->product->id],
+            'tiers' => [['min' => 5, 'percent' => 15], ['min' => 3, 'percent' => 10], ['min' => '', 'percent' => '']], 'is_active' => 1,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $promo = Promotion::first();
+        $this->assertEquals([['min' => 3.0, 'percent' => 10.0], ['min' => 5.0, 'percent' => 15.0]], $promo->tiers);
+        $this->assertNull($promo->min_qty);
+        $this->get(route('promotions.index'))->assertSee('خصم 10% من 3 وحدات، 15% من 5 وحدات');
+        $this->assertSame('qty_tiers', collect($this->get(route('pos', ['register' => $this->register->id]))->viewData('promotions'))->first()['type']);
+
+        $p = $this->price();
+        $line = fn (int $qty) => (float) $this->sell([['product_id' => $this->product->id, 'quantity' => $qty]])->items->first()->promotion_discount;
+        $this->assertEqualsWithDelta(0, $line(2), 0.001);
+        $this->assertEqualsWithDelta(round(3 * $p * 0.10, 2), $line(3), 0.001);
+        $this->assertEqualsWithDelta(round(6 * $p * 0.15, 2), $line(6), 0.001);
+
+        $this->actingAs($this->owner)->put(route('promotions.update', $promo), ['name' => 'بلا شرائح', 'type' => 'qty_tiers', 'scope' => 'all', 'tiers' => [['min' => '', 'percent' => '']]])->assertSessionHasErrors('tiers');
+    }
 }

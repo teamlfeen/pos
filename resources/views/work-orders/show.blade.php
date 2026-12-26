@@ -1,7 +1,7 @@
 {{-- أمر شغل: البيانات، وتقرير الفني، والقطع والأجور، والصور، والحالة، وطلب الفاتورة، وإبلاغ العميل --}}
 @php
     $st = \App\Models\WorkOrder::STATUSES;
-    $steps = ['new', 'in_progress', 'ready', 'delivered'];
+    $steps = \App\Models\WorkOrder::stepsFor($order->kind);
     $cur = array_search($order->status, $steps, true);
     $req = $order->invoiceRequest;
     $invoice = $req?->invoice;
@@ -9,7 +9,8 @@
     $phone = $order->phone();
     $wa = $phone ? '966'.ltrim(preg_replace('/\D/', '', $phone), '0') : null;
     $tz = config('app.display_timezone');
-    $btnLabel = ['in_progress' => __('بدء العمل'), 'ready' => __('جاهز للتسليم'), 'delivered' => __('تسليم للعميل'), 'new' => __('إرجاع إلى جديد'), 'cancelled' => __('إلغاء الأمر')];
+    $btnLabel = ['in_progress' => __('بدء العمل'), 'ready' => __('جاهز للتسليم'), 'delivered' => __('تسليم للعميل'), 'new' => __('إرجاع إلى جديد'), 'cancelled' => __('إلغاء الأمر')]
+        + ($order->isHome() ? ['confirmed' => __('تأكيد الموعد'), 'on_way' => __('الفني في الطريق'), 'delivered' => __('إنجاز العمل')] : []);
 @endphp
 <x-layouts.app :title="__('أمر شغل :number', ['number' => $order->number])">
     <x-slot:actions>
@@ -30,10 +31,10 @@
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                    <span @class(['badge', 'badge-good' => in_array($order->status, ['ready', 'delivered'], true), 'badge-warn' => $order->status === 'in_progress', 'badge-bad' => $order->status === 'cancelled'])>{{ __($st[$order->status]) }}</span>
+                    <span @class(['badge', 'badge-good' => in_array($order->status, ['ready', 'delivered'], true), 'badge-warn' => in_array($order->status, ['in_progress', 'on_way'], true), 'badge-bad' => $order->status === 'cancelled'])>{{ \App\Models\WorkOrder::statusLabel($order->status, $order->kind) }}</span>
                     @if ($order->queue_no)<span class="badge">{{ __('الدور :n', ['n' => $order->queue_no]) }}</span>@endif
                     @if ($order->approved_at)<span class="badge badge-good">✓ {{ __('موافقة العميل') }}</span>@endif</div>
-                <div class="mt-1 text-sm text-slate-500">{{ __('استلمه :user في :date · :branch', ['user' => $order->user->name, 'date' => $order->created_at->timezone($tz)->format('Y-m-d H:i'), 'branch' => $order->branch->name]) }}@if ($order->location) · {{ $order->location->name }}@endif</div>
+                <div class="mt-1 text-sm text-slate-500">{{ __($order->user ? 'استلمه :user في :date · :branch' : 'طلبه العميل من المتجر في :date · :branch', ['user' => $order->user?->name, 'date' => $order->created_at->timezone($tz)->format('Y-m-d H:i'), 'branch' => $order->branch->name]) }}@if ($order->location) · {{ $order->location->name }}@endif</div>
             </div>
             <div class="text-end">
                 <div class="text-xs text-slate-500">{{ __('إجمالي الأمر') }}</div>
@@ -44,18 +45,33 @@
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('العميل') }}</dt><dd class="font-semibold">@if ($order->party)<a class="hover:underline" href="{{ route('parties.show', $order->party) }}">{{ $order->party->name }}</a>@else{{ $order->customerLabel() }}@endif</dd>@if ($phone)<dd class="text-sm text-slate-500" dir="ltr">{{ $phone }}</dd>@endif</div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __(\App\Models\WorkOrder::KINDS[$order->kind] ?? 'عام') }}</dt><dd class="font-semibold">{{ $order->item }}</dd>@if ($order->identifier)<dd class="text-sm text-slate-500" dir="auto">{{ $order->identifierLabel() }}: {{ $order->identifier }}</dd>@endif</div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ $order->isTailoring() ? __('الخياط') : __('الفني') }}</dt><dd class="font-semibold">{{ $order->technician?->name ?? '—' }}</dd></div>
+            @if ($order->isHome())
+                <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('موعد الزيارة') }}</dt><dd class="font-semibold tabular-nums">{{ $order->scheduled_at?->timezone($tz)->format('Y-m-d H:i') ?? '—' }}</dd></div>
+            @else
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('موعد التسليم المتوقع') }}</dt><dd class="font-semibold tabular-nums">{{ $order->promised_on?->format('Y-m-d') ?? '—' }}</dd></div>
+            @endif
+            {{-- الزيارة المنزلية (TAS-3953): العنوان والموقع والمنطقة، وأمر الضمان المرتبط --}}
+            @if ($home = $order->intake['home'] ?? null)
+                <div class="sm:col-span-2"><dt class="text-xs text-slate-500">{{ __('عنوان الزيارة') }}@if ($home['zone'] ?? null) · {{ $home['zone'] }}@endif</dt>
+                    <dd>{{ collect($home['address'] ?? [])->only(['city', 'district', 'street', 'building'])->filter()->join('، ') ?: '—' }}</dd>
+                    @if ($home['address']['notes'] ?? null)<dd class="text-sm text-slate-500">{{ $home['address']['notes'] }}</dd>@endif
+                    @if (($home['lat'] ?? null) && ($home['lng'] ?? null))<dd><a class="text-sm underline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query={{ $home['lat'] }},{{ $home['lng'] }}">{{ __('فتح الموقع في الخريطة') }} ↗</a></dd>@endif
+                </div>
+            @endif
+            @if ($order->warrantyOf)
+                <div class="sm:col-span-2"><dt class="text-xs text-slate-500">{{ __('ضمان على') }}</dt><dd><a class="font-semibold underline" href="{{ route('work-orders.show', $order->warrantyOf) }}" dir="ltr">{{ $order->warrantyOf->number }}</a></dd></div>
+            @endif
             <div class="sm:col-span-2 lg:col-span-4"><dt class="text-xs text-slate-500">{{ __('طلب العميل كما وصفه') }}</dt><dd class="whitespace-pre-line">{{ $order->problem }}</dd></div>
         </dl>
         <div class="border-t border-slate-200 px-5 py-4 dark:border-slate-800">
         @if ($order->status === 'cancelled')
             <div class="flex items-center gap-2 text-rose-600"><span class="badge badge-bad">{{ __('ملغي') }}</span> {{ __('أُلغي هذا الأمر.') }}</div>
         @else
-            <ol class="grid grid-cols-4 gap-2 text-center text-xs sm:text-sm">
+            <ol @class(['grid gap-2 text-center text-xs sm:text-sm', 'grid-cols-5' => count($steps) === 5, 'grid-cols-4' => count($steps) !== 5])>
                 @foreach ($steps as $i => $s)
                     <li class="flex flex-col items-center gap-1.5">
                         <span @class(['grid size-8 place-items-center rounded-full border-2 font-bold tabular-nums', 'border-brand-600 bg-brand-600 text-on-brand' => $i <= $cur, 'border-slate-300 text-slate-400 dark:border-slate-600' => $i > $cur])>{{ $i < $cur ? '✓' : $i + 1 }}</span>
-                        <span @class(['font-semibold' => $i === $cur, 'text-slate-500' => $i !== $cur])>{{ __($st[$s]) }}</span>
+                        <span @class(['font-semibold' => $i === $cur, 'text-slate-500' => $i !== $cur])>{{ \App\Models\WorkOrder::statusLabel($s, $order->kind) }}</span>
                         @if ($s === 'in_progress' && $order->started_at)<span class="text-[11px] text-slate-400">{{ $order->started_at->timezone($tz)->format('m-d H:i') }}</span>@endif
                         @if ($s === 'ready' && $order->ready_at)<span class="text-[11px] text-slate-400">{{ $order->ready_at->timezone($tz)->format('m-d H:i') }}</span>@endif
                         @if ($s === 'delivered' && $order->delivered_at)<span class="text-[11px] text-slate-400">{{ $order->delivered_at->timezone($tz)->format('m-d H:i') }}</span>@endif
@@ -63,15 +79,24 @@
                 @endforeach
             </ol>
         @endif
-        @if (\App\Models\WorkOrder::NEXT[$order->status])
+        @if (\App\Models\WorkOrder::nextFor($order->kind, $order->status))
             <div class="mt-4 flex flex-wrap justify-center gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-                @foreach (\App\Models\WorkOrder::NEXT[$order->status] as $n)
+                @foreach (\App\Models\WorkOrder::nextFor($order->kind, $order->status) as $n)
                     <form method="POST" action="{{ route('work-orders.status', $order) }}" @if ($n === 'cancelled') onsubmit="return confirm('{{ __('إلغاء أمر الشغل؟') }}')" @endif>
                         @csrf <input type="hidden" name="status" value="{{ $n }}">
-                        <button @class(['btn', 'btn-primary' => in_array($n, ['in_progress', 'ready', 'delivered'], true), 'btn-ghost' => ! in_array($n, ['in_progress', 'ready', 'delivered'], true), '!text-rose-600' => $n === 'cancelled'])>{{ $order->status === 'ready' && $n === 'in_progress' ? __('إرجاع إلى قيد العمل') : $btnLabel[$n] }}</button>
+                        <button @class(['btn', 'btn-primary' => in_array($n, ['in_progress', 'ready', 'delivered', 'confirmed', 'on_way'], true) && ! ($order->isHome() && array_search($n, $steps, true) < $cur), 'btn-ghost' => ! in_array($n, ['in_progress', 'ready', 'delivered', 'confirmed', 'on_way'], true) || ($order->isHome() && array_search($n, $steps, true) < $cur), '!text-rose-600' => $n === 'cancelled'])>{{ $order->status === 'ready' && $n === 'in_progress' ? __('إرجاع إلى قيد العمل') : $btnLabel[$n] }}</button>
                     </form>
                 @endforeach
             </div>
+        @endif
+        @if ($order->isHome() && $order->status === 'delivered' && ($until = $order->warrantyUntil()))
+            {{-- طلب ضمان مجاني خلال مدة ضمان الخدمات (TAS-3953) --}}
+            <form method="POST" action="{{ route('work-orders.home.warranty', $order) }}" class="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+                @csrf
+                <div class="min-w-0 flex-1"><label class="label" for="wProblem">{{ __('الضمان ساري حتى :date — وصف المشكلة', ['date' => $until]) }}</label><input id="wProblem" name="problem" class="input" required minlength="3" maxlength="2000"></div>
+                <button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('فتح أمر ضمان') }}</button>
+            </form>
+            @error('problem')<p class="mt-2 text-center text-sm text-rose-600">{{ $message }}</p>@enderror
         @endif
         @error('status')<p class="mt-2 text-center text-sm text-rose-600">{{ $message }}</p>@enderror
         @error('report')<p class="mt-2 text-center text-sm text-rose-600">{{ $message }}</p>@enderror

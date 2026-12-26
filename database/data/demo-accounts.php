@@ -95,6 +95,18 @@ return [
         'إضاءة وصوت' => [['نظام صوتي متكامل', 'Full sound system', 900, '🔊'], ['إضاءة ليد للمسرح', 'LED stage lights', 450, '💡']],
         'ضيافة' => [['دلة وفناجين فاخرة', 'Luxury dallah & cups', 80, '🫖'], ['سخان مياه كبير', 'Large water boiler', 70, '♨️']],
     ]],
+    // الصيانة المنزلية (TAS-3953): خدمات لكل جهاز بأسعارها ومدة ضمانها، وقطع غيار من المخزون
+    'home' => ['kind' => 'home_maintenance', 'name' => ['البرودة للصيانة المنزلية', 'Barooda Home Maintenance'], 'owner' => 'نايف السهلي', 'tone' => '#0369a1', 'items' => [
+        'مكيفات سبليت' => [['فحص عطل مكيف سبليت', 'Split AC fault check', 60, '🔍', 'service'], ['غسيل مكيف سبليت', 'Split AC cleaning', 120, '🧼', 'service', ['warranty_months' => 3]],
+            ['تعبئة فريون مكيف سبليت', 'Split AC gas refill', 180, '❄️', 'service', ['warranty_months' => 6]], ['فك وتركيب مكيف سبليت', 'Split AC removal and installation', 250, '🔧', 'service', ['warranty_months' => 6]]],
+        'مكيفات شباك' => [['فحص عطل مكيف شباك', 'Window AC fault check', 50, '🔍', 'service'], ['غسيل مكيف شباك', 'Window AC cleaning', 90, '🧼', 'service', ['warranty_months' => 3]],
+            ['تعبئة فريون مكيف شباك', 'Window AC gas refill', 150, '❄️', 'service', ['warranty_months' => 6]]],
+        'غسالات' => [['فحص عطل غسالة', 'Washing machine fault check', 70, '🔍', 'service'], ['صيانة غسالة أوتوماتيك', 'Automatic washer service', 150, '🌀', 'service', ['warranty_months' => 3]],
+            ['تغيير مضخة غسالة', 'Washer drain pump replacement', 120, '🔧', 'service', ['warranty_months' => 6]]],
+        'ثلاجات' => [['فحص عطل ثلاجة', 'Refrigerator fault check', 70, '🔍', 'service'], ['تعبئة فريون ثلاجة', 'Refrigerator gas refill', 220, '❄️', 'service', ['warranty_months' => 6]],
+            ['تغيير ثرموستات ثلاجة', 'Refrigerator thermostat replacement', 160, '🌡️', 'service', ['warranty_months' => 6]]],
+        'قطع غيار' => [['مكثف تشغيل مكيف 45 ميكرو', 'AC run capacitor 45 µF', 45, '🔋'], ['ريموت مكيف عالمي', 'Universal AC remote', 35, '📟'], ['مضخة تصريف غسالة', 'Washer drain pump', 85, '⚙️'], ['ثرموستات ثلاجة', 'Refrigerator thermostat', 65, '🌡️']],
+    ]],
     'tailoring' => ['kind' => 'tailoring', 'name' => ['خياط الإتقان', 'Al Itqan Tailor'], 'owner' => 'محمد الشهراني', 'tone' => '#475569', 'items' => [
         'تفصيل' => [['تفصيل ثوب رجالي', 'Men’s thobe tailoring', 180, '🧵', 'service'], ['تفصيل ثوب أطفال', 'Kids thobe tailoring', 110, '✂️', 'service'], ['تفصيل عباية', 'Abaya tailoring', 220, '🪡', 'service']],
         'تعديل' => [['تقصير ثوب', 'Thobe hemming', 25, '📏', 'service'], ['تضييق أكمام', 'Sleeve taking-in', 30, '🪡', 'service']],

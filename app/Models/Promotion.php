@@ -12,6 +12,7 @@ class Promotion extends Model
     use HasPublicId;
 
     public const TYPES = ['percent' => 'خصم نسبة %', 'amount' => 'خصم مبلغ لكل وحدة', 'fixed_price' => 'سعر خاص للوحدة', 'bxgy' => 'اشترِ X واحصل على Y',
+        'qty_tiers' => 'خصم بالكمية (شرائح)',
         'order_percent' => 'خصم نسبة % على الفاتورة', 'order_amount' => 'خصم مبلغ على الفاتورة'];
 
     /** خصم الفاتورة كاملة (TAS-3702): بكود فقط، ويتوزع على الأصناف المشمولة بنسبة قيمتها، بحد أدنى للفاتورة وسقف للنسبة */
@@ -27,7 +28,7 @@ class Promotion extends Model
     {
         return [
             'value' => 'float', 'max_uses' => 'integer', 'uses_count' => 'integer', 'get_percent' => 'float', 'min_qty' => 'float', 'min_total' => 'float', 'max_discount' => 'float', 'is_active' => 'boolean',
-            'product_ids' => 'array', 'category_ids' => 'array', 'branch_ids' => 'array', 'weekdays' => 'array',
+            'product_ids' => 'array', 'category_ids' => 'array', 'tiers' => 'array', 'branch_ids' => 'array', 'weekdays' => 'array',
             'starts_at' => 'datetime', 'ends_at' => 'datetime',
         ];
     }
@@ -105,6 +106,30 @@ class Promotion extends Model
         return $this->type === 'bxgy' && $this->buy_qty > 0 && $this->get_qty > 0 && $this->get_percent >= 100;
     }
 
+    /**
+     * شرائح خصم الكمية (TAS-3953) مرتبة تصاعديًا بلا تكرار: [{min, percent}]، مثل 3 وحدات 10% و5 وحدات 15%.
+     *
+     * @return list<array{min: float, percent: float}>
+     */
+    public static function cleanTiers(?array $tiers): array
+    {
+        return collect($tiers ?? [])->map(fn ($t) => ['min' => round((float) ($t['min'] ?? 0), 3), 'percent' => round(min(100, (float) ($t['percent'] ?? 0)), 2)])
+            ->filter(fn ($t) => $t['min'] > 0 && $t['percent'] > 0)->sortBy('min')->unique('min')->values()->all();
+    }
+
+    /** نسبة الشريحة التي بلغتها الكمية (0 = لم تبلغ أي شريحة) */
+    public function tierPercent(float $baseQty): float
+    {
+        $pct = 0.0;
+        foreach (self::cleanTiers($this->tiers) as $t) {
+            if ($baseQty + 0.0005 >= $t['min']) {
+                $pct = $t['percent'];
+            }
+        }
+
+        return $pct;
+    }
+
     public function isOrder(): bool
     {
         return in_array($this->type, self::ORDER_TYPES, true);
@@ -149,6 +174,7 @@ class Promotion extends Model
         }
         $d = match ($this->type) {
             'percent' => $gross * min(100, $this->value) / 100,
+            'qty_tiers' => $gross * $this->tierPercent($baseQty) / 100,
             'amount' => $this->value * $baseQty,
             'fixed_price' => $gross - $this->value * $baseQty,
             'bxgy' => ($this->buy_qty && $this->get_qty)
@@ -171,6 +197,7 @@ class Promotion extends Model
             'fixed_price' => __('السعر :value ر.س للوحدة', ['value' => $n($this->value)]),
             'order_percent' => __('خصم :value% على الفاتورة', ['value' => $n($this->value)]).($this->max_discount ? ' '.__('(حتى :max ر.س)', ['max' => $n($this->max_discount)]) : ''),
             'order_amount' => __('خصم :value ر.س على الفاتورة', ['value' => $n($this->value)]),
+            'qty_tiers' => __('خصم :tiers', ['tiers' => collect(self::cleanTiers($this->tiers))->map(fn ($t) => __(':pct% من :qty وحدات', ['pct' => $n($t['percent']), 'qty' => $n($t['min'])]))->join('، ')]),
             'bxgy' => $this->get_percent >= 100 ? __('اشترِ :buy واحصل على :get مجانًا', ['buy' => $this->buy_qty, 'get' => $this->get_qty]) : __('اشترِ :buy واحصل على :get بخصم :pct%', ['buy' => $this->buy_qty, 'get' => $this->get_qty, 'pct' => $n($this->get_percent)]),
             default => '',
         }.($this->min_qty && $this->type !== 'bxgy' && ! $this->isOrder() ? ' '.__('(من :qty وحدة)', ['qty' => $n($this->min_qty)]) : '')
@@ -183,7 +210,7 @@ class Promotion extends Model
         return [
             'id' => $this->id, 'name' => $this->name, 'code' => $this->code, 'type' => $this->type, 'value' => $this->value,
             'buy' => $this->buy_qty, 'get' => $this->get_qty, 'get_pct' => $this->get_percent, 'min_qty' => $this->min_qty,
-            'min_total' => $this->min_total, 'max_discount' => $this->max_discount,
+            'min_total' => $this->min_total, 'max_discount' => $this->max_discount, 'tiers' => self::cleanTiers($this->tiers),
             'scope' => $this->scope, 'products' => array_map('intval', $this->product_ids ?? []), 'categories' => array_map('intval', $this->category_ids ?? []),
             'summary' => $this->summary(),
             // الجدولة عشان الشاشة تشغّل/توقف العرض بنفسها (مثلًا ساعة الخصم) بدون تحديث الصفحة

@@ -46,7 +46,7 @@ final class CustomerHub
             ] : null,
             $work ? [
                 'type' => 'work', 'id' => $work->id, 'number' => $work->number, 'status' => $work->status,
-                'label' => __(WorkOrder::STATUSES[$work->status] ?? $work->status),
+                'label' => WorkOrder::statusLabel($work->status, $work->kind),
                 'open' => ! in_array($work->status, ['delivered', 'cancelled'], true), 'at' => $work->updated_at,
                 'url' => WorkOrderPrint::trackUrl($work), 'contact' => null, 'store' => null,
             ] : null,

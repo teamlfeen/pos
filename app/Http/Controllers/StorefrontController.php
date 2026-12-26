@@ -46,6 +46,7 @@ use App\Services\PriceLists;
 use App\Services\Pricing;
 use App\Services\ProductProof;
 use App\Services\ProductReviews;
+use App\Services\HomeServices;
 use App\Services\Promotions;
 use App\Services\Referrals;
 use App\Services\SaleService;
@@ -55,6 +56,7 @@ use App\Services\StoreBanners;
 use App\Services\StoreCarts;
 use App\Services\StoreCompare;
 use App\Services\StoreCustomers;
+use App\Support\WorkOrderPrint;
 use App\Services\StoreFavorites;
 use App\Services\StoreLanding;
 use App\Services\StoreLook;
@@ -911,6 +913,69 @@ class StorefrontController extends Controller
         view()->share('portal', $store);
 
         return app(BookingController::class)->show($request, (string) $store->establishment->public_id);
+    }
+
+    /** صفحة طلب الصيانة المنزلية (TAS-3953): الأجهزة والخدمات بأسعارها وعروض الكمية، والموقع على الخريطة، والموعد، ومعاينة السعر */
+    public function services(string $slug): View
+    {
+        $store = $this->store($slug);
+        $center = HomeServices::open($store->establishment) ?? abort(404);
+        $catalog = HomeServices::catalog($center);
+        $running = Promotions::running($store->establishment_id, $center->branch_id)->where('type', 'qty_tiers');
+        $products = \App\Models\Product::whereIn('id', collect($catalog)->pluck('services')->flatten(1)->pluck('id'))->get()->keyBy('id');
+        // شرائح خصم العدد لكل خدمة، لتظهر للعميل قبل أن يزيد العدد
+        $tiers = $products->map(fn ($p) => $running->first(fn ($promo) => $promo->appliesTo($p))?->summary())->filter()->all();
+
+        return view('store.services', $this->shared($store, null) + [
+            'center' => $center, 'catalog' => $catalog, 'days' => HomeServices::days($center), 'tiers' => $tiers,
+            'map' => ['shop' => ($o = HomeServices::origin($center)) ? $o + ['hidden' => true] : null, 'zones' => HomeServices::settings($center)['zones']],
+            'minVisit' => HomeServices::settings($center)['min_visit'], 'customer' => StoreCustomers::current($store->establishment_id),
+        ]);
+    }
+
+    private static function serviceRules(): array
+    {
+        return ['devices' => ['required', 'array', 'max:'.HomeServices::MAX_DEVICES], 'devices.*.id' => ['required', 'integer'], 'devices.*.units' => ['required', 'integer', 'min:1', 'max:'.HomeServices::MAX_UNITS],
+            'devices.*.services' => ['nullable', 'array'], 'devices.*.services.*' => ['integer'], 'lat' => ['nullable', 'numeric', 'between:-90,90'], 'lng' => ['nullable', 'numeric', 'between:-180,180']];
+    }
+
+    /** معاينة السعر كما سيُفتح الأمر: الخدمات وخصوماتها، ورسوم الزيارة من المنطقة، وتكملة أقل مبلغ */
+    public function servicesQuote(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $center = HomeServices::open($store->establishment) ?? abort(404);
+        $d = $request->validate(self::serviceRules());
+        $lat = isset($d['lat']) ? (float) $d['lat'] : null;
+        $lng = isset($d['lng']) ? (float) $d['lng'] : null;
+        $q = HomeServices::quote($center, $d['devices'], $lat, $lng, false);
+        $names = \App\Models\Product::withTemplates()->whereIn('id', array_column($q['lines'], 'product_id'))->get(['id', 'name', 'name_en', 'sku'])->keyBy('id');
+
+        return response()->json([
+            'lines' => array_map(fn ($l) => ['name' => $names[$l['product_id']]->label(), 'quantity' => $l['quantity'], 'price' => $l['price'], 'discount' => $l['discount'], 'total' => $l['total'],
+                'promotion' => $l['promotion'], 'kind' => match ($names[$l['product_id']]->sku) { 'HS-VISIT' => 'visit', 'HS-MIN' => 'topup', default => 'service' }], $q['lines']),
+            'discount' => $q['discount'], 'visit' => $q['visit'], 'topup' => $q['topup'], 'total' => $q['total'], 'vat' => $q['vat'],
+            'zone' => $q['zone']['name'] ?? null, 'covered' => $q['zone'] !== null, 'located' => $lat !== null,
+        ]);
+    }
+
+    /** إرسال الطلب: يُحجز الموعد ويُفتح أمر شغل منزلي، ويُحوَّل العميل إلى صفحة تتبعه */
+    public function servicesStore(Request $request, string $slug, HomeServices $home): JsonResponse
+    {
+        $store = $this->store($slug);
+        $center = HomeServices::open($store->establishment) ?? abort(404);
+        $request->merge(['phone' => strtr(preg_replace('/[\s\-()]/u', '', (string) $request->input('phone')), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9'])]);
+        $d = $request->validate(self::serviceRules() + [
+            'name' => ['required', 'string', 'min:2', 'max:120'], 'phone' => ['required', 'regex:/^(\+?966|0)?5\d{8}$/'],
+            'address.city' => ['nullable', 'string', 'max:100'], 'address.district' => ['required', 'string', 'max:100'], 'address.street' => ['nullable', 'string', 'max:150'],
+            'address.building' => ['nullable', 'string', 'max:40'], 'address.notes' => ['nullable', 'string', 'max:300'],
+            'date' => ['required', 'date_format:Y-m-d'], 'time' => ['required', 'date_format:H:i'], 'problem' => ['nullable', 'string', 'max:2000'], 'website' => ['prohibited'],
+        ], ['phone.regex' => __('اكتب رقم الجوال بصيغة 05xxxxxxxx.'), 'address.district.required' => __('اكتب الحي.'), 'time.required' => __('اختر موعد الزيارة.')]);
+        $order = $home->request($center, [
+            'name' => $d['name'], 'phone' => $d['phone'], 'devices' => $d['devices'], 'lat' => isset($d['lat']) ? (float) $d['lat'] : null, 'lng' => isset($d['lng']) ? (float) $d['lng'] : null,
+            'address' => (array) ($d['address'] ?? []), 'date' => $d['date'], 'time' => $d['time'], 'problem' => $d['problem'] ?? null,
+        ], StoreCustomers::current($store->establishment_id));
+
+        return response()->json(['number' => $order->number, 'track' => WorkOrderPrint::trackUrl($order)]);
     }
 
     private function myMembership(OnlineStore $store, string $membership): GymMembership

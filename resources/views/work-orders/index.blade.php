@@ -1,7 +1,7 @@
 {{-- أوامر الشغل: تابات بالحالة (المفتوحة افتراضيًا)، وبحث بالرقم أو الجهاز أو العميل، وأمر جديد من نافذة --}}
-@php $st = \App\Models\WorkOrder::STATUSES; $open = (int) collect($counts)->except(['delivered', 'cancelled'])->sum(); @endphp
+@php $st = collect(\App\Models\WorkOrder::STATUSES)->when(! $centers->contains('service_kind', 'home'), fn ($c) => $c->except(['confirmed', 'on_way']))->all(); $open = (int) collect($counts)->except(['delivered', 'cancelled'])->sum(); @endphp
 <x-layouts.app :title="__('أوامر الشغل')">
-    <x-slot:actions>@can('settings')<a href="{{ route('work-orders.print-settings') }}" class="btn btn-ghost">{{ __('أوراق أمر الشغل') }}</a>@endcan @if ($tailoring) @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-tpl", {}, "{{ route('work-orders.tailoring.templates') }}")'>{{ __('قوالب القطع') }}</button>@endcan @endif <a href="{{ \App\Support\Addons::on(auth()->user()->establishment, 'appointments') ? route('appointments.index') : route('work-orders.appointments') }}" class="btn btn-ghost">{{ __('المواعيد') }}</a><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
+    <x-slot:actions>@can('settings')<a href="{{ route('work-orders.home') }}" class="btn btn-ghost">{{ __('الصيانة المنزلية') }}</a><a href="{{ route('work-orders.print-settings') }}" class="btn btn-ghost">{{ __('أوراق أمر الشغل') }}</a>@endcan @if ($tailoring) @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-tpl", {}, "{{ route('work-orders.tailoring.templates') }}")'>{{ __('قوالب القطع') }}</button>@endcan @endif <a href="{{ \App\Support\Addons::on(auth()->user()->establishment, 'appointments') ? route('appointments.index') : route('work-orders.appointments') }}" class="btn btn-ghost">{{ __('المواعيد') }}</a><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <x-stat :label="__('جديد')" :value="(int) ($counts['new'] ?? 0)" :tone="($counts['new'] ?? 0) ? 'warn' : null" />
@@ -32,8 +32,8 @@
                         <td>{{ $o->customerLabel() }}@if ($o->phone())<div class="text-xs text-slate-500" dir="ltr">{{ $o->phone() }}</div>@endif</td>
                         <td>{{ $o->item }}@if ($o->identifier)<div class="text-xs text-slate-500" dir="auto">{{ $o->identifier }}</div>@endif</td>
                         <td>{{ $o->technician?->name ?? '—' }}</td>
-                        <td class="whitespace-nowrap">@if ($o->promised_on)<span @class(['text-rose-600 font-semibold' => $o->isOpen() && $o->promised_on->isPast() && ! $o->promised_on->isToday()])>{{ $o->promised_on->format('Y-m-d') }}</span>@else — @endif</td>
-                        <td><span @class(['badge whitespace-nowrap', 'badge-warn' => $o->status === 'new', 'badge-good' => $o->status === 'ready', 'badge-bad' => $o->status === 'cancelled'])>{{ __($st[$o->status]) }}</span>
+                        <td class="whitespace-nowrap">@if ($o->scheduled_at)<span class="tabular-nums">{{ $o->scheduled_at->timezone(config('app.display_timezone'))->format('m-d H:i') }}</span>@elseif ($o->promised_on)<span @class(['text-rose-600 font-semibold' => $o->isOpen() && $o->promised_on->isPast() && ! $o->promised_on->isToday()])>{{ $o->promised_on->format('Y-m-d') }}</span>@else — @endif</td>
+                        <td><span @class(['badge whitespace-nowrap', 'badge-warn' => $o->status === 'new', 'badge-good' => $o->status === 'ready', 'badge-bad' => $o->status === 'cancelled'])>{{ \App\Models\WorkOrder::statusLabel($o->status, $o->kind) }}</span>@if ($o->source === 'store')<div class="text-xs text-slate-500">{{ __('من المتجر') }}</div>@endif
                             @if ($o->invoiceRequest?->status === 'accepted')<div class="text-xs text-emerald-700 dark:text-emerald-400">{{ __('مفوتر') }}</div>@elseif ($o->invoiceRequest?->status === 'pending')<div class="text-xs text-slate-500">{{ __('بانتظار الصندوق') }}</div>@endif
                         </td>
                     </tr>

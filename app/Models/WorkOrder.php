@@ -11,12 +11,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** أمر شغل في الورشة: جديد ← قيد العمل ← جاهز ← مُسلَّم (أو ملغي) */
+/** أمر شغل في الورشة: جديد ← قيد العمل ← جاهز ← مُسلَّم (أو ملغي)، والصيانة المنزلية: جديد ← مؤكد ← في الطريق ← قيد العمل ← منجز */
 class WorkOrder extends Model
 {
     use HasPublicId;
 
-    public const STATUSES = ['new' => 'جديد', 'in_progress' => 'قيد العمل', 'ready' => 'جاهز للتسليم', 'delivered' => 'مُسلَّم', 'cancelled' => 'ملغي'];
+    public const STATUSES = ['new' => 'جديد', 'confirmed' => 'مؤكد', 'on_way' => 'في الطريق', 'in_progress' => 'قيد العمل', 'ready' => 'جاهز للتسليم', 'delivered' => 'مُسلَّم', 'cancelled' => 'ملغي'];
 
     /** الانتقالات المسموحة */
     public const NEXT = [
@@ -27,11 +27,72 @@ class WorkOrder extends Model
         'cancelled' => ['new'],
     ];
 
+    /** انتقالات الصيانة المنزلية (TAS-3953): الفني يزور العميل، فلا «جاهز للتسليم»، والإنجاز هو delivered */
+    public const HOME_NEXT = [
+        'new' => ['confirmed', 'cancelled'],
+        'confirmed' => ['on_way', 'new', 'cancelled'],
+        'on_way' => ['in_progress', 'confirmed', 'cancelled'],
+        'in_progress' => ['delivered', 'on_way', 'cancelled'],
+        'delivered' => [],
+        'cancelled' => ['new'],
+    ];
+
     /** أنواع بنود العمل (المفتاح fault للبيانات القديمة = فحص وتشخيص) */
     public const TASK_TYPES = ['fault' => 'فحص وتشخيص', 'repair' => 'إصلاح', 'addition' => 'تركيب وإضافة', 'maintenance' => 'صيانة دورية', 'other' => 'أخرى'];
 
     /** نوع مركز الخدمة: يحدد حقول الاستلام */
-    public const KINDS = ['vehicle' => 'سيارات', 'device' => 'أجهزة وجوالات', 'tailoring' => 'خياطة وتفصيل', 'general' => 'عام'];
+    public const KINDS = ['vehicle' => 'سيارات', 'device' => 'أجهزة وجوالات', 'tailoring' => 'خياطة وتفصيل', 'home' => 'صيانة منزلية', 'general' => 'عام'];
+
+    /** الانتقالات المسموحة من الحالة حسب نوع الأمر */
+    public static function nextFor(?string $kind, string $status): array
+    {
+        return ($kind === 'home' ? self::HOME_NEXT : self::NEXT)[$status] ?? [];
+    }
+
+    /** مراحل الأمر بالترتيب (لشريط التتبع) */
+    public static function stepsFor(?string $kind): array
+    {
+        return $kind === 'home' ? ['new', 'confirmed', 'on_way', 'in_progress', 'delivered'] : ['new', 'in_progress', 'ready', 'delivered'];
+    }
+
+    /** اسم الحالة مترجمًا: «مُسلَّم» في الصيانة المنزلية اسمه «منجز» */
+    public static function statusLabel(?string $status, ?string $kind = null): string
+    {
+        return $kind === 'home' && $status === 'delivered' ? __('منجز') : __(self::STATUSES[$status] ?? (string) $status);
+    }
+
+    public function isHome(): bool
+    {
+        return $this->kind === 'home';
+    }
+
+    /** أمر الضمان مرتبط بالأمر الأصلي (TAS-3953) */
+    public function warrantyOf(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'warranty_of_id');
+    }
+
+    /**
+     * أسطر فاتورة الأمر التي ما زال ضمانها ساريًا (الخدمات والقطع بمدة ضمان)، لطلب الضمان المجاني على أمر منجز.
+     *
+     * @return \Illuminate\Support\Collection<int, InvoiceItem>
+     */
+    public function warrantyItems()
+    {
+        $inv = $this->status === 'delivered' ? $this->invoice() : null;
+        if (! $inv) {
+            return collect();
+        }
+        $today = now(config('app.display_timezone'))->toDateString();
+
+        return $inv->items()->whereNotNull('warranty_ends_on')->get()->filter(fn (InvoiceItem $i) => $i->hasWarranty() && $i->warranty_ends_on->toDateString() >= $today)->values();
+    }
+
+    /** آخر يوم في ضمان الأمر (الأبعد بين أسطره)، أو null */
+    public function warrantyUntil(): ?string
+    {
+        return $this->warrantyItems()->max(fn ($i) => $i->warranty_ends_on->toDateString());
+    }
 
     /** مصدر القماش في أمر التفصيل */
     public const FABRIC_SOURCES = ['shop' => 'من المحل', 'customer' => 'من العميل'];
@@ -123,7 +184,7 @@ class WorkOrder extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'tasks' => 'array', 'intake' => 'array', 'estimate' => 'decimal:2', 'promised_on' => 'date', 'started_at' => 'datetime', 'ready_at' => 'datetime', 'delivered_at' => 'datetime',
+        return ['items' => 'array', 'tasks' => 'array', 'intake' => 'array', 'estimate' => 'decimal:2', 'promised_on' => 'date', 'scheduled_at' => 'datetime', 'started_at' => 'datetime', 'ready_at' => 'datetime', 'delivered_at' => 'datetime',
             'upload_expires_at' => 'datetime', 'approved_at' => 'datetime'];
     }
 
@@ -216,7 +277,7 @@ class WorkOrder extends Model
     public function identifierLabel(): string
     {
         return __(match ($this->kind) {
-            'vehicle' => 'رقم اللوحة', 'device' => 'الرقم التسلسلي / IMEI', default => 'الرقم المميز'
+            'vehicle' => 'رقم اللوحة', 'device' => 'الرقم التسلسلي / IMEI', 'home' => 'الطراز أو الرقم التسلسلي', default => 'الرقم المميز'
         });
     }
 
@@ -224,7 +285,7 @@ class WorkOrder extends Model
     public function itemLabel(): string
     {
         return __(match ($this->kind) {
-            'vehicle' => 'المركبة', 'device' => 'الجهاز المستلم', 'tailoring' => 'القطعة', default => 'الجهاز / المركبة'
+            'vehicle' => 'المركبة', 'device' => 'الجهاز المستلم', 'tailoring' => 'القطعة', 'home' => 'الأجهزة', default => 'الجهاز / المركبة'
         });
     }
 
@@ -315,13 +376,13 @@ class WorkOrder extends Model
         $req = $this->invoiceRequest;
         $inv = $req?->invoice;
         $events = array_filter([
-            [$this->created_at, __('استُلم وفُتح الأمر'), $this->user?->name],
+            [$this->created_at, $this->source === 'store' ? __('طلبه العميل من المتجر') : __('استُلم وفُتح الأمر'), $this->user?->name],
             $this->approved_at ? [$this->approved_at, __('وقّع العميل على الموافقة'), $this->approved_name] : null,
             $this->started_at ? [$this->started_at, __('بدأ العمل'), $this->technician?->name] : null,
             $req ? [$req->created_at, __('أُرسل طلب الفاتورة :number', ['number' => $req->number]), null] : null,
             $this->ready_at ? [$this->ready_at, __('صار جاهزًا للتسليم'), null] : null,
             $inv ? [$inv->issued_at ?? $inv->created_at, __('صدرت الفاتورة :number', ['number' => $inv->number]), null] : null,
-            $this->delivered_at ? [$this->delivered_at, __('سُلّم للعميل'), null] : null,
+            $this->delivered_at ? [$this->delivered_at, $this->isHome() ? __('أُنجز العمل') : __('سُلّم للعميل'), null] : null,
         ]);
         usort($events, fn ($a, $b) => $a[0] <=> $b[0]);
 

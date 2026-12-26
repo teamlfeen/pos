@@ -295,7 +295,7 @@ class WorkOrderController extends Controller
         $o->loadMissing('party:id,public_id,name,phone', 'branch:id,public_id,code,name', 'invoiceRequest:id,public_id,number,status,invoice_id');
         $base = [
             'id' => $o->id, 'key' => $o->public_id, 'number' => $o->number, 'queue_no' => $o->queue_no, 'kind' => $o->kind,
-            'status' => $o->status, 'status_label' => __(WorkOrder::STATUSES[$o->status] ?? $o->status), 'next' => $this->intakeOnly ? [] : (WorkOrder::NEXT[$o->status] ?? []),
+            'status' => $o->status, 'status_label' => WorkOrder::statusLabel($o->status, $o->kind), 'next' => $this->intakeOnly ? [] : WorkOrder::nextFor($o->kind, $o->status),
             'customer' => ['id' => $o->party_id, 'name' => $o->customerLabel(), 'phone' => $o->phone()],
             'branch' => $o->branch->only(['id', 'code', 'name']),
             'item' => $o->item, 'identifier' => $o->identifier, 'problem' => $o->problem,

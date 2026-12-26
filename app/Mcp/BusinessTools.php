@@ -68,9 +68,10 @@ trait BusinessTools
             // العروض والكوبونات
             'list_promotions' => ['promotions.read', true, 'العروض الترويجية وأكواد الخصم: النوع والقيمة والنطاق والفروع والأيام والساعات والمدة، والحالة (active|scheduled|expired|exhausted|paused)، والكود وعدد الاستخدامات.',
                 ['state' => ['type' => 'string', 'enum' => ['active', 'scheduled', 'expired', 'exhausted', 'paused']], 'coupons' => ['type' => 'boolean', 'description' => 'true = أكواد الخصم فقط']], []],
-            'save_promotion' => ['promotions.write', false, 'ينشئ عرضًا أو كود خصم أو يعدّله (promotion للتعديل، والمرسل فقط يتغير). type: '.implode('|', array_keys(Promotion::TYPES)).' (percent نسبة، amount مبلغ من السطر، fixed_price سعر ثابت، bxgy اشترِ buy_qty واحصل على get_qty بخصم get_percent). scope: '.implode('|', array_keys(Promotion::SCOPES)).' مع products أو categories. code يجعله كود خصم (حروف إنجليزية كبيرة وأرقام و_-)، وnull يجعله تلقائيًا. branches وweekdays (0 = الأحد) فارغة = الكل. starts_at وends_at بصيغة YYYY-MM-DD HH:MM. is_active=false يوقفه. dry_run متاح.',
+            'save_promotion' => ['promotions.write', false, 'ينشئ عرضًا أو كود خصم أو يعدّله (promotion للتعديل، والمرسل فقط يتغير). type: '.implode('|', array_keys(Promotion::TYPES)).' (percent نسبة، amount مبلغ من السطر، fixed_price سعر ثابت، bxgy اشترِ buy_qty واحصل على get_qty بخصم get_percent، qty_tiers خصم بالكمية بشرائح tiers [{min, percent}]). scope: '.implode('|', array_keys(Promotion::SCOPES)).' مع products أو categories. code يجعله كود خصم (حروف إنجليزية كبيرة وأرقام و_-)، وnull يجعله تلقائيًا. branches وweekdays (0 = الأحد) فارغة = الكل. starts_at وends_at بصيغة YYYY-MM-DD HH:MM. is_active=false يوقفه. dry_run متاح.',
                 ['promotion' => $id('معرّف العرض للتعديل'), 'name' => ['type' => 'string'], 'type' => ['type' => 'string', 'enum' => array_keys(Promotion::TYPES)], 'value' => ['type' => 'number', 'minimum' => 0],
                     'buy_qty' => ['type' => 'integer'], 'get_qty' => ['type' => 'integer'], 'get_percent' => ['type' => 'number'], 'min_qty' => ['type' => 'number'],
+                    'tiers' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['min' => ['type' => 'number'], 'percent' => ['type' => 'number']]]],
                     'scope' => ['type' => 'string', 'enum' => array_keys(Promotion::SCOPES)], 'products' => ['type' => 'array', 'items' => ['type' => 'string']], 'categories' => ['type' => 'array', 'items' => ['type' => 'string']],
                     'branches' => ['type' => 'array', 'items' => ['type' => 'string']], 'weekdays' => ['type' => 'array', 'items' => ['type' => 'integer']], 'time_from' => ['type' => ['string', 'null']], 'time_to' => ['type' => ['string', 'null']],
                     'code' => ['type' => ['string', 'null']], 'max_uses' => ['type' => ['integer', 'null']], 'starts_at' => ['type' => ['string', 'null']], 'ends_at' => ['type' => ['string', 'null']], 'is_active' => ['type' => 'boolean'],
@@ -302,7 +303,7 @@ trait BusinessTools
         $pub = fn ($model, $ids) => $ids ? $model::whereIn('id', $ids)->pluck('public_id')->all() : null;
 
         return ['id' => $p->public_id, 'name' => $p->name, 'type' => $p->type, 'value' => (float) $p->value, 'buy_qty' => $p->buy_qty, 'get_qty' => $p->get_qty, 'get_percent' => (float) $p->get_percent,
-            'min_qty' => (float) $p->min_qty, 'scope' => $p->scope, 'products' => $pub(Product::class, $p->product_ids), 'categories' => $pub(Category::class, $p->category_ids), 'branches' => $pub(Branch::class, $p->branch_ids),
+            'min_qty' => (float) $p->min_qty, 'tiers' => Promotion::cleanTiers($p->tiers) ?: null, 'scope' => $p->scope, 'products' => $pub(Product::class, $p->product_ids), 'categories' => $pub(Category::class, $p->category_ids), 'branches' => $pub(Branch::class, $p->branch_ids),
             'weekdays' => $p->weekdays, 'time_from' => $p->time_from ? substr($p->time_from, 0, 5) : null, 'time_to' => $p->time_to ? substr($p->time_to, 0, 5) : null,
             'starts_at' => $p->starts_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'), 'ends_at' => $p->ends_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'),
             'code' => $p->code, 'max_uses' => $p->max_uses, 'uses' => (int) $p->uses_count, 'is_active' => (bool) $p->is_active, 'state' => $p->state(), 'summary_text' => $p->summary()];
@@ -323,7 +324,7 @@ trait BusinessTools
         $d = $this->validate($a, [
             'name' => [$promo ? 'sometimes' : 'required', 'string', 'max:120'], 'type' => [$promo ? 'sometimes' : 'required', Rule::in(array_keys(Promotion::TYPES))],
             'value' => ['sometimes', 'numeric', 'min:0', 'max:9999999'], 'buy_qty' => ['sometimes', 'integer', 'min:1', 'max:1000'], 'get_qty' => ['sometimes', 'integer', 'min:1', 'max:1000'],
-            'get_percent' => ['sometimes', 'numeric', 'min:1', 'max:100'], 'min_qty' => ['sometimes', 'numeric', 'min:0', 'max:100000'], 'scope' => ['sometimes', Rule::in(array_keys(Promotion::SCOPES))],
+            'get_percent' => ['sometimes', 'numeric', 'min:1', 'max:100'], 'min_qty' => ['sometimes', 'numeric', 'min:0', 'max:100000'], 'tiers' => ['sometimes', 'array', 'max:10'], 'scope' => ['sometimes', Rule::in(array_keys(Promotion::SCOPES))],
             'products' => ['sometimes', 'array'], 'categories' => ['sometimes', 'array'], 'branches' => ['sometimes', 'array'], 'weekdays' => ['sometimes', 'array'], 'weekdays.*' => ['integer', 'between:0,6'],
             'time_from' => ['sometimes', 'nullable', 'date_format:H:i'], 'time_to' => ['sometimes', 'nullable', 'date_format:H:i'], 'code' => ['sometimes', 'nullable', 'string', 'max:40'],
             'max_uses' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:10000000'], 'starts_at' => ['sometimes', 'nullable', 'date'], 'ends_at' => ['sometimes', 'nullable', 'date'], 'is_active' => ['sometimes', 'boolean'],
@@ -335,6 +336,9 @@ trait BusinessTools
             if (array_key_exists($k, $d)) {
                 $after[$k] = round((float) $d[$k], 2);
             }
+        }
+        if (array_key_exists('tiers', $d)) {
+            $after['tiers'] = Promotion::cleanTiers($d['tiers']) ?: null;
         }
         if (array_key_exists('products', $d)) {
             $after['product_ids'] = $ids(Product::class, $d['products'], __('المنتج')) ?: null;
@@ -368,8 +372,13 @@ trait BusinessTools
             }
             $after['code'] = $code;
         }
-        $merged = array_merge($promo ? $promo->only(['type', 'value', 'scope', 'product_ids', 'category_ids', 'buy_qty', 'get_qty', 'time_from', 'time_to', 'starts_at', 'ends_at']) : ['scope' => 'all'], $after);
+        $merged = array_merge($promo ? $promo->only(['type', 'value', 'scope', 'product_ids', 'category_ids', 'buy_qty', 'get_qty', 'tiers', 'time_from', 'time_to', 'starts_at', 'ends_at']) : ['scope' => 'all'], $after);
         $type = $merged['type'] ?? null;
+        if ($type === 'qty_tiers') {
+            empty($merged['tiers']) && throw new RuntimeException(__('عرض الكمية يحتاج tiers: شريحة واحدة على الأقل {min, percent}.'));
+            $after['value'] ??= 0;
+            $merged['value'] = 0;
+        }
         if ($type !== 'bxgy' && ! isset($merged['value'])) {
             throw new RuntimeException(__('اكتب value لهذا النوع من العروض.'));
         }

@@ -143,7 +143,7 @@ class AddonFitTest extends TestCase
         $this->actingAs($admin, 'platform')->get(route('admin.addons.index'))->assertOk()->assertSee('data-fit="warranty"', false);
 
         $this->actingAs($admin, 'platform')->put(route('admin.addons.fit', 'warranty'), ['sectors' => ['fashion', 'nope'], 'kinds' => ['tailoring']])->assertSessionHasNoErrors();
-        $this->assertSame(['all' => false, 'sectors' => ['fashion'], 'kinds' => ['tailoring'], 'start' => ['electronics', 'mobiles', 'computers', 'appliances']], AddonFit::rule('warranty'));
+        $this->assertSame(['all' => false, 'sectors' => ['fashion'], 'kinds' => ['tailoring'], 'start' => ['electronics', 'mobiles', 'computers', 'appliances', 'home_maintenance']], AddonFit::rule('warranty'));
         $this->assertTrue(AddonFit::fits('warranty', ['clothing']));
         $this->assertFalse(AddonFit::fits('warranty', ['mobiles']));
 

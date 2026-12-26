@@ -199,6 +199,7 @@ use App\Http\Controllers\Wallet\WalletController;
 use App\Http\Controllers\WarrantyController;
 use App\Http\Controllers\WebhookController;
 use App\Http\Controllers\WorkOrderController;
+use App\Http\Controllers\HomeServiceController;
 use App\Http\Controllers\ZatcaController;
 use App\Http\Middleware\StoreGate;
 use App\Http\Middleware\StoreLocale;
@@ -737,6 +738,7 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::get('/wo/{token}', [WorkOrderController::class, 'uploadPage'])->where('token', '[A-Za-z0-9]{40}')->name('work-orders.upload');
     // تتبع أمر الشغل للعميل (رابط موقّع في رمز QR بإيصال الاستلام)
     Route::get('/wo/t/{order}', [WorkOrderController::class, 'track'])->wherePublicId('order')->middleware(['signed', 'throttle:30,1'])->name('work-orders.track');
+    Route::post('/wo/t/{order}/warranty', [WorkOrderController::class, 'trackWarranty'])->wherePublicId('order')->middleware(['signed', 'throttle:5,1'])->name('work-orders.track.warranty');
     Route::post('/wo/{token}', [WorkOrderController::class, 'uploadStore'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1')->name('work-orders.upload.store');
     // تقرير الفحص عند الاستلام للعميل (رابط يرسله موظف المعاينة، TAS-3285): الحالة والأضرار والصور والتوقيع
     Route::prefix('/wo/i/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->controller(WorkOrderController::class)->middleware('throttle:60,1')->group(function () {
@@ -915,6 +917,10 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/membership/join/{plan}', [StorefrontController::class, 'membershipJoin'])->where('plan', '[a-z0-9]{20}')->name('membership.join');
         Route::post('/membership/join/{plan}', [StorefrontController::class, 'membershipSubscribe'])->where('plan', '[a-z0-9]{20}')->middleware('throttle:10,1,store-gym')->name('membership.subscribe');
         Route::get('/book', [StorefrontController::class, 'book'])->name('book');
+        // طلب صيانة منزلية (TAS-3953): الأجهزة والخدمات، والموقع والموعد، ومعاينة السعر قبل الإرسال
+        Route::get('/services', [StorefrontController::class, 'services'])->name('services');
+        Route::post('/services/quote', [StorefrontController::class, 'servicesQuote'])->middleware('throttle:60,1,store-hs-quote')->name('services.quote');
+        Route::post('/services', [StorefrontController::class, 'servicesStore'])->middleware('throttle:6,1,store-hs')->name('services.store');
         Route::post('/balance/top-up', [StorefrontController::class, 'topUp'])->middleware('throttle:10,1,store-topup')->name('balance.top-up'); // شحن الرصيد المدفوع مسبقًا (TAS-3372)
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
         Route::get('/favorites', [StorefrontController::class, 'favorites'])->name('favorites');
@@ -1526,6 +1532,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['deliver', 'complete', 'cancel'])->name('action');
     });
     // أوامر الشغل للورش (إضافة workshop)
+    // الصيانة المنزلية (TAS-3953): الإعداد وأمر الضمان (تحت إضافة الورشة باسم work-orders.*)
+    Route::controller(HomeServiceController::class)->prefix('work-orders/home')->name('work-orders.home')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/', 'create')->name('.create');
+        Route::put('/', 'save')->name('.save');
+        Route::post('/{order}/warranty', 'warranty')->wherePublicId('order')->name('.warranty');
+    });
     Route::controller(WorkOrderController::class)->prefix('work-orders')->name('work-orders.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');

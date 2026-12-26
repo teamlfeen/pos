@@ -68,6 +68,10 @@ class WorkOrderService
                 $in['checks'] = $order->intake['checks'];
             }
             $fields['intake'] = self::intake($in, $order->kind, $order->establishment) ?: null;
+            // عنوان الزيارة المنزلية وأجهزتها من طلب العميل (TAS-3953) لا يرسلها نموذج الموقع: تبقى كما هي
+            if ($order->isHome() && ! empty($order->intake['home'])) {
+                $fields['intake'] = ['home' => $order->intake['home']] + ($fields['intake'] ?? []);
+            }
         }
         if (array_key_exists('tasks', $data)) {
             $fields['tasks'] = self::tasks($data['tasks'] ?? []);
@@ -106,14 +110,21 @@ class WorkOrderService
 
     public function setStatus(WorkOrder $order, string $status, User $user): WorkOrder
     {
-        if (! in_array($status, WorkOrder::NEXT[$order->status] ?? [], true)) {
-            throw ValidationException::withMessages(['status' => __('لا يمكن نقل الأمر من «:from» إلى «:to».', ['from' => __(WorkOrder::STATUSES[$order->status]), 'to' => __(WorkOrder::STATUSES[$status] ?? $status)])]);
+        if (! in_array($status, WorkOrder::nextFor($order->kind, $order->status), true)) {
+            throw ValidationException::withMessages(['status' => __('لا يمكن نقل الأمر من «:from» إلى «:to».', ['from' => WorkOrder::statusLabel($order->status, $order->kind), 'to' => WorkOrder::statusLabel($status, $order->kind)])]);
+        }
+        // الزيارة المنزلية (TAS-3953): لا يخرج أحد قبل إسناد الفني
+        if ($order->isHome() && in_array($status, ['on_way', 'in_progress'], true) && ! $order->technician_id) {
+            throw ValidationException::withMessages(['status' => __('أسند الأمر إلى فني قبل الخروج إلى العميل.')]);
         }
         if ($status === 'ready' && ! $order->isTailoring() && ! trim((string) $order->report)) {
             throw ValidationException::withMessages(['report' => __('اكتب تقرير الفني (ما تم إصلاحه) قبل أن يصير جاهزًا.')]);
         }
         if ($status === 'delivered' && $order->items && $order->invoiceRequest?->status !== 'accepted') {
             throw ValidationException::withMessages(['status' => __('حصّل الفاتورة من الصندوق قبل التسليم.')]);
+        }
+        if ($status === 'delivered' && $order->warranty_of_id) {
+            HomeServices::recordClaims($order, $user); // أمر الضمان أُنجز: مطالبة على أسطر فاتورة الأمر الأصلي
         }
         $order->update(['status' => $status] + match ($status) {
             'ready' => ['ready_at' => now()],

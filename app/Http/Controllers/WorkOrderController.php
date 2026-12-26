@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPhoto;
+use App\Services\HomeServices;
 use App\Services\WorkOrderService;
 use App\Support\Addons;
 use App\Support\InvoicePdf;
@@ -338,6 +339,15 @@ class WorkOrderController extends Controller
         $s = WorkOrderPrint::settings($est, false);
 
         return view('work-orders.track', ['order' => $order, 'est' => $est, 'h' => WorkOrderPrint::head($order, $est, $s)]);
+    }
+
+    /** طلب ضمان من صفحة التتبع (TAS-3953): أمر ضمان جديد بلا تكلفة على الأمر المنجز، ثم يعود العميل إلى تتبع أمر الضمان */
+    public function trackWarranty(Request $request, WorkOrder $order, HomeServices $home): RedirectResponse
+    {
+        $data = $request->validate(['problem' => ['required', 'string', 'min:3', 'max:2000']]);
+        $claim = $home->warrantyClaim($order, $data['problem']);
+
+        return redirect()->to(WorkOrderPrint::trackUrl($claim))->with('warranty', __('وصل طلب الضمان برقم :number، وسنتواصل معك لتحديد موعد الزيارة.', ['number' => $claim->number]));
     }
 
     private function byReport(string $token): WorkOrder

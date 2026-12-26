@@ -169,7 +169,7 @@ class AppServiceProvider extends ServiceProvider
         });
         \App\Models\WorkOrder::saved(function ($o) {
             if ($o->party_id && ($o->wasRecentlyCreated || $o->wasChanged('status'))) {
-                \App\Models\WalletPass::refreshFor($o->party, \App\Wallet\CustomerHub::notice($o->number, __(\App\Models\WorkOrder::STATUSES[$o->status] ?? $o->status)));
+                \App\Models\WalletPass::refreshFor($o->party, \App\Wallet\CustomerHub::notice($o->number, \App\Models\WorkOrder::statusLabel($o->status, $o->kind)));
             }
         });
 

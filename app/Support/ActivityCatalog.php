@@ -110,6 +110,8 @@ class ActivityCatalog
             'laundry' => ['مغسلة ملابس', ['غسيل وكي', 'كي فقط', 'تنظيف جاف', 'سجاد وبطانيات']],
             'key_shop' => ['مفاتيح وأقفال', ['نسخ مفاتيح', 'أقفال', 'خدمات']],
             'general_services' => ['خدمات عامة', ['خدمات', 'منتجات']],
+            // الصيانة المنزلية (TAS-3953): الفني يزور العميل، والخدمات بأسعارها لكل جهاز، وقطع الغيار من المخزون
+            'home_maintenance' => ['صيانة منزلية (مكيفات وأجهزة)', ['مكيفات سبليت', 'مكيفات شباك', 'مكيفات مركزية', 'غسالات', 'ثلاجات', 'قطع غيار']],
             'medical_lab' => ['مختبر طبي', ['تحاليل', 'باقات الفحوص']],
             'radiology' => ['مركز أشعة', ['أشعة', 'باقات الفحوص']],
             'medical_center' => ['مجمع طبي', ['خدمات طبية', 'إجراءات', 'أدوية ومستلزمات']],
@@ -162,7 +164,7 @@ class ActivityCatalog
     public const SITE_FOR = [
         'showroom' => ['sectors' => ['automotive', 'electronics', 'fashion', 'home', 'building', 'gifts', 'sports', 'rental'], 'kinds' => ['wholesale']],
         'service_center' => ['kinds' => ['auto_parts', 'tires', 'batteries', 'oils', 'car_wash', 'auto_repair', 'motorcycles', 'car_dealer', 'electronics', 'mobiles', 'computers',
-            'appliances', 'cameras', 'gaming', 'device_repair', 'optics', 'jewelry', 'watches', 'bicycles', 'key_shop', 'equipment_rental', 'tools_rental']],
+            'appliances', 'cameras', 'gaming', 'device_repair', 'optics', 'jewelry', 'watches', 'bicycles', 'key_shop', 'equipment_rental', 'tools_rental', 'home_maintenance']],
         'factory' => ['sectors' => ['food', 'food_service', 'fashion', 'home', 'building', 'beauty'], 'kinds' => ['wholesale', 'printing', 'packaging']],
     ];
 
