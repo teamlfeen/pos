@@ -152,6 +152,17 @@ class ManualStoreOrderTest extends TestCase
             ->assertSee('moScan', false)->assertSee(__('الطلب فارغ'))->assertSee(__('طريقة الاستلام'))->assertSee(__('طريقة التوصيل'))->assertSee(__('إنشاء الطلب'));
     }
 
+    public function test_payment_is_picked_from_method_buttons_like_the_pos_and_prices_carry_the_riyal_symbol(): void
+    {
+        // طلب حسن: أزرار طرق الدفع كنقطة البيع (الحقل payment يبقى later|now|link للخادم)، ورمز الريال بجانب أسعار الشحن لا «ر.س»
+        $page = $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()
+            ->assertSee('id="moPm"', false)->assertSee('id="moPayment"', false)->assertSee('\\u20C1', false)->getContent();
+        foreach (['cash', 'card', 'transfer', 'link', 'later'] as $m) {
+            $this->assertStringContainsString('name="pay_method" value="'.$m.'"', $page);
+        }
+        $this->assertStringContainsString('name="payment" id="moPayment" value="later"', $page);
+    }
+
     public function test_customer_is_one_search_field_without_separate_name_and_phone_inputs(): void
     {
         // العميل الجديد يُضاف من البحث نفسه (/parties/quick)، فلا حقلا اسم وجوال تحت الحقل

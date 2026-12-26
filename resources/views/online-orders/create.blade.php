@@ -86,10 +86,24 @@
                     {{-- الدفع --}}
                     <div class="space-y-2">
                         <div class="label">{{ __('الدفع') }}</div>
-                        <div class="{{ $seg }}" role="radiogroup" aria-label="{{ __('الدفع') }}">
-                            <label class="pk-seg"><input type="radio" name="payment" value="later" class="sr-only" required @checked(old('payment', 'later') === 'later')><span>{{ __('عند التسليم') }}</span></label>
-                            <label class="pk-seg"><input type="radio" name="payment" value="now" class="sr-only" required @checked(old('payment') === 'now')><span>{{ __('الآن') }}</span></label>
-                            <label class="pk-seg" data-mo-link><input type="radio" name="payment" value="link" class="sr-only" required @checked(old('payment') === 'link')><span>{{ __('رابط دفع') }}</span></label>
+                        {{-- طرق الدفع بأزرار كنافذة الدفع في نقطة البيع: المتاح فقط (الشبكة بجهاز الفرع، والتحويل بحساب بنكي، والرابط بـ LFEEN Pay) --}}
+                        @php
+                            $pmIcons = ['cash' => '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
+                                'card' => '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+                                'transfer' => '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+                                'link' => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+                                'later' => '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'];
+                            $pmOld = old('payment', 'later') === 'now' ? (old('payments.0.method') ?: 'cash') : old('payment', 'later');
+                        @endphp
+                        <input type="hidden" name="payment" id="moPayment" value="{{ old('payment', 'later') }}">
+                        <div class="grid grid-cols-4 gap-2" id="moPm" role="radiogroup" aria-label="{{ __('طريقة الدفع') }}">
+                            @foreach (['cash' => __('نقد'), 'card' => __('شبكة'), 'transfer' => __('تحويل'), 'link' => __('رابط دفع'), 'later' => __('عند التسليم')] as $k => $label)
+                                <label class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-slate-200 px-1 py-2.5 text-center text-sm font-semibold transition hover:border-slate-400 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-400 dark:border-slate-700 dark:hover:border-slate-500 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" data-pm="{{ $k }}">
+                                    <input type="radio" name="pay_method" value="{{ $k }}" class="sr-only" @checked($pmOld === $k)>
+                                    <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">{!! $pmIcons[$k] !!}</svg>
+                                    <span class="leading-tight">{{ $label }}</span>
+                                </label>
+                            @endforeach
                         </div>
                         <div class="space-y-2" data-mo-now hidden>
                             <div id="moPays" class="space-y-2"></div>
@@ -154,11 +168,14 @@
         const M = @json($m), OLD = @json($moOld), CUR = @js(\App\Support\Currency::text(auth()->user()->establishment?->currency));
         const form = document.getElementById('moForm'), body = document.getElementById('moLines'), $ = (id) => document.getElementById(id);
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        // رمز الريال الرسمي بجانب المبلغ (كإجمالي الطلب)، ونص العملة يبقى لخيارات القوائم لأن قائمة الجوال الأصلية بخط النظام
+        const CURH = @js(\App\Support\Currency::code(auth()->user()->establishment?->currency) === 'SAR') ? `<span class="sar text-[0.85em] opacity-70" role="img" aria-label="${__('ريال سعودي')}">\u20C1</span>` : esc(CUR);
         const money = (v) => (+v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
         const store = () => M.stores.find((s) => s.id == $('moStore').value) || M.stores[0];
         const ful = () => form.querySelector('[name=fulfilment]:checked')?.value || 'pickup';
-        const pay = () => form.querySelector('[name=payment]:checked')?.value || 'later';
+        const pm = () => form.querySelector('[name=pay_method]:checked')?.value || 'later';
+        const pay = () => ['later', 'link'].includes(pm()) ? pm() : 'now';
         let total = 0, last = null;
 
         // ── الأسطر ──
@@ -239,7 +256,7 @@
         function addPay(v = {}) {
             const terms = M.terminals.filter((t) => t.branch_id == store().branch_id), row = document.createElement('div');
             row.className = 'grid grid-cols-[1fr_7rem_auto] gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700';
-            row.innerHTML = `<select class="input !py-1" data-p="method"><option value="cash">${esc(__('نقد'))}</option>${terms.length ? `<option value="card">${esc(__('شبكة'))}</option>` : ''}${M.banks.length ? `<option value="transfer">${esc(__('تحويل بنكي'))}</option>` : ''}</select>
+            row.innerHTML = `<span class="self-center text-sm text-slate-500" data-mlabel hidden>${esc(__('المبلغ المقبوض'))}</span><select class="input !py-1" data-p="method"><option value="cash">${esc(__('نقد'))}</option>${terms.length ? `<option value="card">${esc(__('شبكة'))}</option>` : ''}${M.banks.length ? `<option value="transfer">${esc(__('تحويل بنكي'))}</option>` : ''}</select>
                 <input class="input !py-1" type="number" min="0.01" step="0.01" inputmode="decimal" dir="ltr" data-p="amount" aria-label="${esc(__('المبلغ'))}" required>
                 <button type="button" class="px-1 text-slate-400 hover:text-rose-600" data-pdel aria-label="${esc(__('حذف'))}">✕</button>
                 <select class="input col-span-3 !py-1" data-p="payment_terminal_id" hidden>${terms.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>
@@ -257,7 +274,10 @@
             sync();
         }
         function renumberPays() {
-            [...$('moPays').children].forEach((row, i) => row.querySelectorAll('[data-p]').forEach((el) => { el.name = el.hidden || el.closest('[hidden]') ? '' : `payments[${i}][${el.dataset.p}]`; }));
+            // دفعة واحدة: طريقتها هي الزر المختار فتُخفى قائمتها، وتظهر عند التقسيم
+            const rows = [...$('moPays').children], one = rows.length === 1;
+            rows.forEach((row) => { row.querySelector('[data-p="method"]').classList.toggle('hidden', one); row.querySelector('[data-mlabel]').hidden = !one; row.querySelector('[data-pdel]').classList.toggle('invisible', one); });
+            rows.forEach((row, i) => row.querySelectorAll('[data-p]').forEach((el) => { el.name = el.hidden || el.closest('[hidden]') ? '' : `payments[${i}][${el.dataset.p}]`; }));
         }
         function due() {
             const paid = [...$('moPays').querySelectorAll('[data-p="amount"]')].reduce((a, el) => a + (+el.value || 0), 0);
@@ -374,7 +394,7 @@
         // ── طريقة التوصيل: مندوب المتجر بمنطقته، وشركات الشحن المفعّلة بأسعارها (والسعر الفعلي لمدينة العنوان في شحن لفين) ──
         const ship = { carrier: OLD.carrier_id ? String(OLD.carrier_id) : null, courier: OLD.courier_id || null, data: null };
         const logo = (name, src) => `<span class="group relative grid h-9 w-[5.4rem] shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 px-1 text-center text-[11px] font-extrabold leading-tight has-[img]:bg-transparent dark:bg-slate-800 dark:has-[img]:bg-transparent" dir="auto"><span class="group-has-[img]:invisible" aria-hidden="true">${esc([...name].slice(0, 2).join(''))}</span>${src ? `<img src="${esc(src)}" alt="" class="absolute inset-0 h-full w-full object-contain" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
-        const price = (fee, base) => fee > 0 ? `${money(fee)} ${esc(CUR)}` : `${base > 0 ? `<s class="me-1 text-xs font-normal text-slate-400">${money(base)}</s>` : ''}<span class="rounded-md bg-emerald-600 px-2 py-0.5 text-xs text-white">${esc(__('مجاني'))}</span>`;
+        const price = (fee, base) => fee > 0 ? `<span class="whitespace-nowrap"><span class="tabular-nums">${money(fee)}</span> ${CURH}</span>` : `${base > 0 ? `<s class="me-1 text-xs font-normal text-slate-400">${money(base)}</s>` : ''}<span class="rounded-md bg-emerald-600 px-2 py-0.5 text-xs text-white">${esc(__('مجاني'))}</span>`;
         const opt = (on, key, inner, off = false) => `<button type="button" role="radio" aria-checked="${on}" ${off ? 'disabled' : ''} data-ship="${esc(key)}" class="flex w-full items-center gap-3 rounded-xl border p-3 text-start text-sm disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">${inner}</button>`;
         function renderShip() {
             const d = ship.data, s = store();
@@ -431,11 +451,21 @@
             const zv = $('moZone').value || OLD.zone_id;
             $('moZone').innerHTML = `<option value="">${esc(__('اختر المنطقة'))}</option>` + s.zones.map((z) => `<option value="${z.id}">${esc(z.name)} — ${z.fee ? money(z.fee) + ' ' + esc(CUR) : esc(__('مجاني'))}</option>`).join('');
             $('moZone').value = zv || '';
-            form.querySelector('[data-mo-link]').hidden = !s.link;
-            if (pay() === 'link' && !s.link) form.querySelector('[name=payment][value=later]').checked = true;
+            // الأزرار المتاحة لفرع المتجر فقط، والمختار إن لم يعد متاحًا يرجع إلى «عند التسليم»
+            const avail = { cash: true, card: M.terminals.some((t) => t.branch_id == s.branch_id), transfer: M.banks.length > 0, link: !!s.link, later: true };
+            form.querySelectorAll('[data-pm]').forEach((el) => { el.hidden = !avail[el.dataset.pm]; });
+            $('moPm').style.gridTemplateColumns = `repeat(${Object.values(avail).filter(Boolean).length}, minmax(0, 1fr))`;
+            if (!avail[pm()]) form.querySelector('[name=pay_method][value=later]').checked = true;
+            $('moPayment').value = pay();
             form.querySelector('[data-mo-now]').hidden = pay() !== 'now';
             form.querySelector('[data-mo-linkhint]').hidden = pay() !== 'link';
-            if (pay() === 'now' && !$('moPays').children.length) addPay({ amount: total ? total.toFixed(2) : '' });
+            if (pay() === 'now') {
+                // زر الطريقة يضبط الدفعة الأولى بالمبلغ كاملًا، و«+ إضافة طريقة دفع أخرى» يقسّمه
+                const first = $('moPays').firstElementChild;
+                if (!first) addPay({ method: pm(), amount: total ? total.toFixed(2) : '' });
+                else if (first.querySelector('[data-p="method"]').value !== pm()) { const sel = first.querySelector('[data-p="method"]'); sel.value = pm(); sel.onchange(); }
+                due();
+            }
             $('moPays').querySelectorAll('input,select').forEach((el) => el.disabled = pay() !== 'now');
             favs();
         }
@@ -480,7 +510,7 @@
         // ── الأحداث واختصارات لوحة المفاتيح ──
         form.addEventListener('input', (e) => { if (e.target.closest('#moLines') || ['moOdisc', 'moFee'].includes(e.target.id)) schedule(); });
         form.addEventListener('change', (e) => {
-            if (e.target.name === 'fulfilment' || e.target.name === 'payment' || e.target.id === 'moStore') { sync(); schedule(); }
+            if (e.target.name === 'fulfilment' || e.target.name === 'pay_method' || e.target.id === 'moStore') { sync(); schedule(); }
             else if (e.target.id === 'moParty') { sync(); loadAddrs(); }
             else if (e.target.closest('#moLines') || e.target.id === 'moZone') schedule();
         });
