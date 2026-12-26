@@ -121,12 +121,12 @@
                     <div class="mt-3 grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="label" for="v-dbr">{{ __('أقصى نسبة استقطاع من الراتب (%)') }}</label>
-                            <input id="v-dbr" name="dbr" type="number" min="10" max="70" step="0.5" class="input" value="{{ old('dbr', $fin['dbr']) }}" required>
+                            <input id="v-dbr" name="dbr" type="number" min="10" max="70" step="0.5" class="input" value="{{ old('dbr', $fin['dbr']) }}">
                             <p class="mt-1 text-xs text-slate-500">{{ __('تنبّه الحاسبةُ العميلَ حين يتجاوز القسط مع التزاماته هذه النسبة، وتقترح أقصى سعر يناسبه.') }}</p>
                         </div>
                         <div>
                             <label class="label" for="v-bl">{{ __('أقصى دفعة أخيرة (%)') }}</label>
-                            <input id="v-bl" name="balloon" type="number" min="0" max="50" step="1" class="input" value="{{ old('balloon', $fin['balloon']) }}" required>
+                            <input id="v-bl" name="balloon" type="number" min="0" max="50" step="1" class="input" value="{{ old('balloon', $fin['balloon']) }}">
                             <p class="mt-1 text-xs text-slate-500">{{ __('0 يخفي الدفعة الأخيرة من الحاسبة.') }}</p>
                         </div>
                     </div>
