@@ -1915,6 +1915,20 @@ class StorefrontController extends Controller
         return back()->with('status', __('تم إلغاء الطلب.'));
     }
 
+    /** طلب استرجاع المنتجات الرقمية من صفحة الطلب حين تسمح سياسة المتجر (TAS-3960)، فيصل إلى التاجر ليوافق أو يرفض */
+    public function refundRequest(Request $request, string $token): RedirectResponse
+    {
+        $order = OnlineOrder::where('public_token', $token)->firstOrFail();
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']], [], ['reason' => __('سبب الاسترجاع')]);
+        try {
+            app(\App\Services\DigitalRefunds::class)->request($order, $data['reason']);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('status', __('أرسلنا طلب الاسترجاع إلى المتجر، وسيصلك رده.'));
+    }
+
     /**
      * رجع العميل إلى إتمام الطلب من صفحة الدفع دون إتمامه (زر الرجوع في المتصفح): يُلغى الطلب غير المدفوع ونية دفعه،
      * فتعود سلته كما كانت. وإن دُفع أو كانت دفعته قيد التأكيد لا يُلغى، ويُفتح الطلب.
@@ -2077,6 +2091,7 @@ class StorefrontController extends Controller
                 'remote' => OnlineOrderService::remote($p, $store), // بلا استلام ولا توصيل: رقمي أو خدمة عن بُعد
                 'dways' => $p->isDigital() ? DigitalGoods::ways($p, $store->branch_id, $mailReady, $est) : null,
                 'dprep' => DigitalGoods::prepares($p), // يُجهَّز بعد الطلب (BUG-5113)
+                'drefund' => $p->isDigital() ? \App\Services\DigitalRefunds::text($p) : null, // سياسة الاسترجاع تُعرض عند الدفع (TAS-3960)
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()) || OrderForms::needsInput(OrderForms::of($p)),
                 // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي

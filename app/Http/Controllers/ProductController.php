@@ -24,6 +24,7 @@ use App\Services\ProductLibrary;
 use App\Services\RentalCatalog;
 use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
+use App\Services\DigitalRefunds;
 use App\Services\PriceLists;
 use App\Services\StockPlanning;
 use App\Services\StockService;
@@ -741,6 +742,8 @@ class ProductController extends Controller
             'digital_instructions' => ['nullable', 'string', 'max:1000'],
             'digital_send' => ['nullable', Rule::in(['default', ...array_keys(DigitalGoods::SENDS)])],
             'digital_prep' => ['nullable', Rule::in(array_keys(DigitalGoods::PREPS))],
+            'digital_refund' => ['nullable', Rule::in(array_keys(DigitalRefunds::POLICIES))],
+            'digital_refund_days' => ['nullable', 'required_if:digital_refund,days', 'integer', 'min:1', 'max:365'],
             // مكونات الطقم من نافذة الصنف نفسها
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
@@ -989,6 +992,9 @@ class ProductController extends Controller
             'instructions' => filled($data['digital_instructions'] ?? null) ? trim($data['digital_instructions']) : null,
             'send' => isset(DigitalGoods::SENDS[$data['digital_send'] ?? null]) ? $data['digital_send'] : null,
             'prep' => ($data['digital_prep'] ?? null) === 'prepare' ? 'prepare' : null, // الافتراضي جاهز
+            // سياسة الاسترجاع (TAS-3960): الافتراضي لا يُسترجع، والمدة مع «خلال مدة» فقط
+            'refund' => in_array($data['digital_refund'] ?? null, ['unused', 'days'], true) ? $data['digital_refund'] : null,
+            'refund_days' => ($data['digital_refund'] ?? null) === 'days' ? (int) $data['digital_refund_days'] : null,
         ], fn ($v) => $v !== null)];
     }
 

@@ -232,6 +232,8 @@
                     @if ($digital)
                     @include('store.digital-ways', ['full' => true])
                     <li>{{ __('بلا شحن ولا استلام من الفرع.') }}</li>
+                    {{-- سياسة الاسترجاع التي ضبطها المالك للصنف (TAS-3960) --}}
+                    <li data-digital-refund>{{ \App\Services\DigitalRefunds::text($head) }}@if ($store->phone) {{ __('للاستفسار:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</li>
                     @elseif ($remote)
                     <li>{{ __('خدمة تُنفَّذ عن بُعد: بلا شحن ولا استلام من الفرع، ويسلّمك المتجر العمل في صفحة الطلب.') }}</li>
                     <li>{{ __('يمكن إلغاء الطلب من صفحة تتبعه قبل أن يبدأ الفرع تجهيزه.') }}</li>

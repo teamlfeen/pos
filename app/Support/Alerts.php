@@ -109,6 +109,10 @@ class Alerts
             $held = (clone $online)->where('status', 'new')->where(fn ($w) => $w->where('holds_stock', true)->orWhereNotNull('source'))->exists();
             $add('online_new', 'bad', __('طلبات إلكترونية جديدة بانتظار القبول'), $held ? __('كميتها محجوزة، فاقبلها وابدأ التجهيز') : __('اقبلها لحجز الكمية وبدء التجهيز'), (clone $online)->where('status', 'new')->count(), route('online-orders.index', ['tab' => 'new']));
             $add('online_ready', 'info', __('طلبات إلكترونية جاهزة للتسليم'), $pos ? __('حصّلها من نقطة البيع عند الاستلام') : __('سلّمها للعميل وأصدر فاتورتها من صفحة الطلب'), (clone $online)->where('status', 'ready')->whereNull('invoice_id')->count(), route('online-orders.index', ['tab' => 'ready']));
+            // طلبات استرجاع رقمية بانتظار رد التاجر (TAS-3960)
+            $refunds = \App\Models\DigitalRefundRequest::where('establishment_id', $est)->where('status', 'pending')->whereHas('order', fn ($q) => $q->whereIn('branch_id', $branches));
+            $firstRefund = (clone $refunds)->with('order:id,public_id')->oldest('id')->first();
+            $add('digital_refunds', 'warn', __('طلبات استرجاع منتجات رقمية'), __('وافق على الاسترجاع أو ارفضه من صفحة الطلب'), (clone $refunds)->count(), $firstRefund ? route('online-orders.show', $firstRefund->order).'#refund-'.$firstRefund->id : route('online-orders.index'));
             $bd = Birthdays::upcoming($est, 0)->where('greeted', false)->count();
             $add('birthdays', 'info', __('أعياد ميلاد عملاء اليوم'), __('هنّئهم برسالة واتساب جاهزة'), $bd, route('customers', ['tab' => 'birthdays']));
             $rejected = Invoice::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('zatca_status', 'rejected');

@@ -27,6 +27,10 @@
 
     <div class="grid gap-4 xl:grid-cols-3">
         <section class="space-y-4 xl:col-span-2">
+            @if ($pendingRefund = $refunds->firstWhere('status', 'pending'))
+                {{-- على الشاشات الضيقة تأتي البطاقة بعد الأصناف، فيوصل إليها هذا التنبيه (TAS-3960) --}}
+                <a href="#refund-{{ $pendingRefund->id }}" class="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900 xl:hidden dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 print:hidden" data-refund-jump><span>{{ __('طلب العميل استرجاع الطلب، وينتظر ردك') }}</span><span aria-hidden="true">↓</span></a>
+            @endif
             <div class="card">
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <span class="{{ OnlineOrder::TONES[$order->status] }} !text-sm">{{ $order->statusLabel() }}</span>@if ($order->isLate())<span class="badge badge-bad !text-sm">{{ __('متأخر عن مدة المنطقة') }}</span>@endif
@@ -218,6 +222,40 @@
         </section>
 
         <aside class="space-y-4">
+            {{-- طلبات استرجاع المنتجات الرقمية (TAS-3960): الموافقة تصدر مرتجعًا وترد المبلغ وتلغي الوصول، والرفض بسبب يصل للعميل --}}
+            @foreach ($refunds as $rf)
+                <div @class(['card space-y-2 text-sm print:hidden', 'ring-2 ring-amber-400 dark:ring-amber-600' => $rf->status === 'pending']) id="refund-{{ $rf->id }}" data-refund-request>
+                    <div class="flex flex-wrap items-center justify-between gap-2"><span class="font-bold">{{ __('طلب استرجاع من العميل') }}</span><span class="{{ \App\Models\DigitalRefundRequest::TONES[$rf->status] }}">{{ __(\App\Models\DigitalRefundRequest::STATUSES[$rf->status]) }}</span></div>
+                    <div class="text-xs text-slate-500">{{ $rf->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</div>
+                    @if ($rf->reason)<p class="rounded-lg bg-slate-50 p-2 leading-6 dark:bg-slate-800/60"><span class="text-slate-500">{{ __('السبب:') }}</span> <bdi>{{ $rf->reason }}</bdi></p>@endif
+                    <ul class="divide-y divide-slate-100 dark:divide-slate-800">@foreach ($rf->items as $it)<li class="flex justify-between gap-2 py-1"><span class="min-w-0 truncate">{{ $it['name'] }}</span><span class="tabular-nums text-slate-500">× {{ rtrim(rtrim(number_format((float) $it['quantity'], 3, '.', ''), '0'), '.') }}</span></li>@endforeach</ul>
+                    <div class="flex justify-between font-semibold"><span>{{ __('المبلغ') }}</span><span class="tabular-nums">{{ $f($rf->creditNote?->total ?? $rf->amount) }}</span></div>
+                    @if ($rf->status === 'pending')
+                        <div class="grid grid-cols-2 gap-2 pt-1">
+                            @can('return')<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-refund-approve-{{ $rf->id }}').showModal()">{{ __('موافقة واسترداد') }}</button>@endcan
+                            <button type="button" class="btn btn-ghost text-rose-600" onclick="document.getElementById('dlg-refund-reject-{{ $rf->id }}').showModal()">{{ __('رفض') }}</button>
+                        </div>
+                        <dialog id="dlg-refund-approve-{{ $rf->id }}" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+                            <form method="POST" action="{{ route('online-orders.refunds.decide', [$order, $rf->id, 'approve']) }}" class="space-y-4 p-6">@csrf
+                                <h3 class="text-lg font-bold">{{ __('الموافقة على الاسترجاع') }} {{ $order->number }}</h3>
+                                <p class="text-sm leading-6 text-slate-600 dark:text-slate-300">{{ __('يصدر مرتجع (إشعار دائن) بمبلغ :amount، ويُرد إلى طريقة الدفع نفسها، ويُلغى وصول العميل إلى الملف أو الرمز. والرمز الذي لم يُفتح يعود إلى المخزون.', ['amount' => $f($rf->amount)]) }}</p>
+                                <div><label class="label" for="rf-note-{{ $rf->id }}">{{ __('رسالة للعميل') }}</label><input id="rf-note-{{ $rf->id }}" name="note" class="input" maxlength="500" placeholder="{{ __('اختياري') }}"></div>
+                                <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn btn-primary">{{ __('موافقة واسترداد') }}</button></div>
+                            </form>
+                        </dialog>
+                        <dialog id="dlg-refund-reject-{{ $rf->id }}" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+                            <form method="POST" action="{{ route('online-orders.refunds.decide', [$order, $rf->id, 'reject']) }}" class="space-y-4 p-6">@csrf
+                                <h3 class="text-lg font-bold">{{ __('رفض الاسترجاع') }} {{ $order->number }}</h3>
+                                <div><label class="label" for="rf-reject-{{ $rf->id }}">{{ __('السبب (يصل للعميل)') }}</label><input id="rf-reject-{{ $rf->id }}" name="note" class="input" required maxlength="500"></div>
+                                <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn btn-primary">{{ __('رفض') }}</button></div>
+                            </form>
+                        </dialog>
+                    @else
+                        <div class="text-xs text-slate-500">{{ $rf->decider?->name }} · {{ $rf->decided_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}@if ($rf->creditNote) · <a href="{{ route('invoices.show', $rf->creditNote) }}" class="underline">{{ __('المرتجع :n', ['n' => $rf->creditNote->number]) }}</a>@endif</div>
+                        @if ($rf->decision_note)<p class="text-xs leading-5">{{ $rf->decision_note }}</p>@endif
+                    @endif
+                </div>
+            @endforeach
             @if ($lfeenOn || $payRequests->isNotEmpty())
                 @php
                     $lpOpen = $payRequests->first(fn ($r) => $r->state() === 'open');
@@ -465,6 +503,13 @@
                     <button type="button" class="btn btn-ghost w-full text-rose-600" onclick="document.getElementById('dlg-cancel').showModal()">{{ __('إلغاء الطلب') }}</button>
                 </div>
             @endif
+            @if ($digitalCancel && ! $order->isOpen() && auth()->user()->can('return'))
+                {{-- الطلب الرقمي المكتمل يلغيه التاجر أيضًا (TAS-3960): مرتجع كامل ورد المبلغ وإلغاء الوصول --}}
+                <div class="card space-y-2 text-sm print:hidden" data-digital-cancel>
+                    <p class="text-xs leading-5 text-slate-500">{{ __('إلغاء الطلب المكتمل يصدر مرتجعًا كاملًا لفاتورته، ويرد المبلغ إلى طريقة الدفع نفسها، ويلغي وصول العميل إلى المنتجات الرقمية.') }}</p>
+                    <button type="button" class="btn btn-ghost w-full text-rose-600" onclick="document.getElementById('dlg-cancel').showModal()">{{ __('إلغاء الطلب') }}</button>
+                </div>
+            @endif
 
             <div class="card flex items-center gap-3 text-sm print:hidden">
                 <img src="{{ $trackQr }}" alt="" class="h-24 w-24 rounded bg-white p-1">
@@ -481,7 +526,7 @@
                 <input id="cn-reason" name="reason" class="input" required maxlength="255" placeholder="{{ __('اختر سببًا أو اكتب') }}">
                 {{-- أسباب جاهزة بأزرار بألوان الواجهة (قائمة datalist يرسمها المتصفح بلون النظام، فتظهر سوداء في الوضع الفاتح على ماك) --}}
                 <div class="mt-2 flex flex-wrap gap-1.5">@foreach (['الصنف غير متوفر حاليًا', 'العنوان خارج نطاق التوصيل', 'تعذر التواصل مع العميل', 'طلب العميل الإلغاء'] as $r)<button type="button" class="rounded-full border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" onclick="const i = document.getElementById('cn-reason'); i.value = this.textContent; i.focus()">{{ __($r) }}</button>@endforeach</div></div>
-            <p class="text-xs text-slate-500">{{ __('يُفك حجز الكمية فورًا.') }}</p>
+            <p class="text-xs text-slate-500">{{ $digitalCancel ? ($order->invoice_id ? __('يصدر مرتجع كامل لفاتورة الطلب، ويُرد المبلغ إلى طريقة الدفع نفسها، ويُلغى وصول العميل إلى المنتجات الرقمية. والرمز الذي فتحه العميل لا يعود إلى المخزون.') : __('يُلغى وصول العميل إلى المنتجات الرقمية، ويُرد المدفوع إلكترونيًا. والرمز الذي فتحه العميل لا يعود إلى المخزون.')) : __('يُفك حجز الكمية فورًا.') }}</p>
             <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn btn-primary">{{ __('إلغاء الطلب') }}</button></div>
         </form>
     </dialog>

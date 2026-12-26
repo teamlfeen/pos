@@ -1005,6 +1005,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::get('/mo/{file}', [ModifierGroupController::class, 'image'])->where('file', '[0-9]+/[a-z0-9]{16}\.webp')->name('modifier-image');
     Route::get('/o/{token}/gift-photo', [StorefrontController::class, 'giftPhoto'])->where('token', '[A-Za-z0-9]{40}')->name('store.gift-photo');
     Route::get('/o/file/{token}', [StorefrontController::class, 'deliverable'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('store.deliverable');
+    Route::post('/o/{token}/refund', [StorefrontController::class, 'refundRequest'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.refund');
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
     Route::post('/o/{token}/abandon', [StorefrontController::class, 'abandon'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.abandon');
     // تقييم المشتريات بعد اكتمال الطلب (TAS-2843)
@@ -1509,6 +1510,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/manual/preview', 'manualPreview')->middleware('throttle:120,1')->name('manual.preview');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
         Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
+        Route::post('/{order}/refunds/{refund}/{decision}', 'refundDecide')->wherePublicId('order')->whereNumber('refund')->whereIn('decision', ['approve', 'reject'])->name('refunds.decide');
         Route::post('/{order}/deliverables', 'deliverableStore')->wherePublicId('order')->name('deliverables.store');
         Route::delete('/{order}/deliverables/{deliverable}', 'deliverableDestroy')->wherePublicId('order')->whereNumber('deliverable')->name('deliverables.destroy');
         Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'complete', 'cancel', 'relocate', 'ship', 'track', 'cancel-shipment'])->name('action');

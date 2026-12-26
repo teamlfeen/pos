@@ -9,6 +9,7 @@ use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Cheque;
 use App\Models\DigitalDelivery;
+use App\Models\DigitalRefundRequest;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\Influencer;
@@ -29,6 +30,7 @@ use App\Services\CategoryTree;
 use App\Services\Influencers;
 use App\Services\LfeenPay;
 use App\Services\MessageCredits;
+use App\Services\DigitalRefunds;
 use App\Services\OnlineOrderService;
 use App\Services\OrderDeliverables;
 use App\Services\Outbox;
@@ -281,7 +283,31 @@ class OnlineOrderController extends Controller
             'lfeenOn' => $order->status === 'pending_payment' && app(LfeenPay::class)->on($order->store),
             // TAS-3561: ما سُلِّم رقميًا، وإرساله بواتساب من هنا
             'digital' => DigitalDelivery::with('product', 'code')->where('online_order_id', $order->id)->orderBy('id')->get(),
+            // TAS-3960: طلبات الاسترجاع من العميل، وإلغاء الطلب الرقمي في أي حالة
+            'refunds' => DigitalRefundRequest::with('decider:id,name', 'creditNote:id,public_id,number,total')->where('online_order_id', $order->id)->latest('id')->get(),
+            'digitalCancel' => self::digitalOrder($order) && $order->status !== 'cancelled',
         ]);
+    }
+
+    /** طلب رقمي من المتجر نفسه (لا من زد أو سلة): يلغيه التاجر في أي حالة بمرتجع ورد المبلغ (TAS-3960) */
+    private static function digitalOrder(OnlineOrder $order): bool
+    {
+        return $order->fulfilment === 'digital' && ! $order->source && Product::whereIn('id', $order->items()->pluck('product_id'))->where('type', 'digital')->exists();
+    }
+
+    /** موافقة التاجر على طلب استرجاع رقمي أو رفضه بسبب (TAS-3960) */
+    public function refundDecide(Request $request, OnlineOrder $order, DigitalRefundRequest $refund, string $decision): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($refund->online_order_id === $order->id, 404);
+        abort_if($decision === 'approve' && $request->user()->cannot('return'), 403); // الموافقة مرتجع ورد مبلغ
+        $data = $request->validate(['note' => [$decision === 'reject' ? 'required' : 'nullable', 'string', 'max:500']], [], ['note' => __('السبب')]);
+        $svc = app(DigitalRefunds::class);
+        $r = $decision === 'approve' ? $svc->approve($refund, $request->user(), $data['note'] ?? null) : $svc->reject($refund, $request->user(), $data['note']);
+
+        return back()->with('status', $decision === 'approve'
+            ? __('وافقت على الاسترجاع: صدر المرتجع :n ويُرد المبلغ للعميل، وأُلغي وصوله إلى المنتج.', ['n' => $r->creditNote?->number ?? '—'])
+            : __('رفضت طلب الاسترجاع، وأُبلغ العميل بالسبب.'));
     }
 
     /**
@@ -352,6 +378,9 @@ class OnlineOrderController extends Controller
     {
         $this->authorizeOrder($request, $order);
         $user = $request->user();
+        // الطلب الرقمي يُلغى في أي حالة (TAS-3960)، والمفوتر منه مرتجع ورد مبلغ فيحتاج صلاحية المرتجع
+        $digital = $action === 'cancel' && self::digitalOrder($order);
+        abort_if($digital && $order->invoice_id && $user->cannot('return'), 403);
         match ($action) {
             'accept' => $this->service->accept($order, $user),
             'ready' => $this->service->ready($order, $user),
@@ -359,7 +388,9 @@ class OnlineOrderController extends Controller
             'assign' => $this->service->assign($order, $user, (int) $request->validate(['driver_id' => ['required', 'integer']])['driver_id']),
             'complete' => $this->complete($request, $order, $user),
             'deliver' => $this->service->deliver($order, $user, ...array_values($request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]) + ['payment_terminal_id' => null])),
-            'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
+            'cancel' => $digital
+                ? app(DigitalRefunds::class)->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user)
+                : $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
             'relocate' => $this->service->relocate($order, $user, (int) $request->validate(['location_id' => ['required', 'integer']])['location_id']),
             'ship' => $this->service->ship($order, $user, ...$request->validate(['awb' => ['nullable', 'string', 'max:60'], 'service' => ['nullable', 'string', 'max:40']])),
             'cancel-shipment' => $this->service->cancelShipment($order, $user),

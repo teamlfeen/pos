@@ -16,6 +16,8 @@
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                     <span>{{ $d->created_at->timezone($tz)->format('Y-m-d') }}@if ($d->order) · {{ __('طلب :n', ['n' => $d->order->number]) }}@elseif ($d->invoice) · {{ __('فاتورة :n', ['n' => $d->invoice->number]) }}@endif</span>
                     {{-- BUG-5113: الملف يُحمَّل مباشرة (صفحة التسليم تحوّل إلى الرابط الموقّع على نطاقها)، والرمز يُعرض في صفحته --}}
+                    {{-- TAS-3960: المنتج الذي تسمح سياسته بالاسترجاع يُطلب استرجاعه من صفحة طلبه --}}
+                    @if ($d->order && ! $d->isRevoked() && \App\Services\DigitalRefunds::policy($d->product)['mode'] !== 'none' && ! \App\Models\DigitalRefundRequest::where('online_order_id', $d->online_order_id)->exists())<a href="{{ \App\Support\StoreDomain::route('store.track', $d->order->public_token) }}#refund" class="underline" data-refund-link>{{ __('طلب استرجاع') }}</a>@endif
                     @unless ($d->isRevoked())<a href="{{ $d->url() }}{{ $d->kind === 'file' && $d->canDownload() ? '?download=1' : '' }}" class="btn btn-primary !py-1.5 text-sm" data-open>{{ $d->kind === 'file' ? __('تحميل') : __('عرض الرمز') }}</a>@endunless
                 </div>
             @elseif ($d->isRevoked())

@@ -13,6 +13,7 @@ class OrderEvent extends Model
     public const EVENTS = [
         'accepted' => 'قُبل الطلب', 'rejected' => 'رُفض الطلب', 'kitchen_preparing' => 'بدأ التحضير', 'kitchen_ready' => 'جاهز',
         'kitchen_served' => 'قُدّم', 'kitchen_ack' => 'أقرّ المطبخ بالإلغاء', 'cancelled' => 'أُلغي الطلب', 'items_cancelled' => 'أُلغيت أصناف', 'returned' => 'مرتجع',
+        'refund_requested' => 'طلب العميل الاسترجاع', 'refund_approved' => 'وافق المتجر على الاسترجاع', 'refund_rejected' => 'رفض المتجر الاسترجاع',
     ];
 
     protected $guarded = ['id'];

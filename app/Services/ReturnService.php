@@ -69,7 +69,8 @@ class ReturnService
                 continue;
             }
             // مدة المرتجع والاستبدال من سياسة المنشأة (TAS-2769)، وقاعدة الصنف تسبقها (TAS-3606)
-            if ($reason = SalesPolicy::returnBlock($original, (bool) ($data['exchange'] ?? false), $user, $item->product)) {
+            // skip_policy: استرجاع رقمي وافق عليه المتجر أو إلغاؤه لطلبه (DigitalRefunds، TAS-3960)، فالقرار قرار المالك
+            if (empty($data['skip_policy']) && ($reason = SalesPolicy::returnBlock($original, (bool) ($data['exchange'] ?? false), $user, $item->product))) {
                 throw ValidationException::withMessages(['invoice' => $reason]);
             }
             $before = $returned[$item->id] ?? null;
@@ -166,7 +167,7 @@ class ReturnService
                 }
                 if ($item->product?->isDigital()) {
                     // المنتج الرقمي: يُلغى التسليم، والرمز لا يعود إلى المخزون إلا بقرار (restock_codes)، والملف المحمَّل لا يُرتجع
-                    app(DigitalGoods::class)->returnItem($item, $line['quantity'], (bool) ($data['restock_codes'] ?? false), $user, $note);
+                    app(DigitalGoods::class)->returnItem($item, $line['quantity'], (bool) ($data['restock_codes'] ?? false), $user, $note, (bool) ($data['digital_force'] ?? false));
                 } elseif ($item->product?->type === 'service' && DiscountCards::planFor($item->product)) {
                     // بطاقة الخصم (TAS-2984): تُلغى بطاقات الكمية المرتجعة
                     app(DiscountCards::class)->returnItem($item, (float) $line['quantity'], $user);

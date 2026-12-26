@@ -274,13 +274,16 @@ class DigitalGoods
         }
     }
 
-    /** المرتجع: يُلغى التسليم، والرمز لا يعود إلى المخزون إلا بقرار ($restock). الملف المحمَّل لا يُرتجع */
-    public function returnItem(InvoiceItem $item, float $quantity, bool $restock, ?User $user, ?Invoice $note = null): void
+    /**
+     * المرتجع: يُلغى التسليم، والرمز لا يعود إلى المخزون إلا بقرار ($restock) ولم يُفتح. الملف المحمَّل لا يُرتجع،
+     * إلا باسترجاع وافق عليه المتجر أو إلغائه للطلب ($force، TAS-3960)
+     */
+    public function returnItem(InvoiceItem $item, float $quantity, bool $restock, ?User $user, ?Invoice $note = null, bool $force = false): void
     {
         $p = $item->product;
         $qty = $this->units($p, $quantity * (float) ($item->unit_factor ?: 1));
         $rows = DigitalDelivery::with('code')->where('invoice_item_id', $item->id)->whereNull('revoked_at')->lockForUpdate()->orderByDesc('id')->get();
-        if ($p->digital_kind === 'file' && $rows->take($qty)->contains(fn ($d) => $d->downloads > 0)) {
+        if (! $force && $p->digital_kind === 'file' && $rows->take($qty)->contains(fn ($d) => $d->downloads > 0)) {
             throw ValidationException::withMessages(['items' => __('«:name» ملف حُمِّل، والمنتج الرقمي لا يُسترد بعد استعماله.', ['name' => $p->label()])]);
         }
         foreach ($rows->take($qty) as $d) {

@@ -8,7 +8,7 @@
     $steps = $order->timeline();
     $reached = array_search($order->stage(), array_column($steps, 0), true);
     $mine = $customer && $customer->id === $order->party_id;
-    $digital = \App\Models\DigitalDelivery::with('product', 'order:id,number', 'invoice:id,number')->where('online_order_id', $order->id)->orderBy('id')->get();
+    $digital = \App\Models\DigitalDelivery::with('product', 'order:id,number,public_token', 'invoice:id,number')->where('online_order_id', $order->id)->orderBy('id')->get();
     $deliveredIds = $digital->whereNull('revoked_at')->pluck('product_id')->all();
     // المنتجات الرقمية المسلَّمة كلها (BUG-5113): «تم التسليم» ولو بقيت الفاتورة للمتجر
     $digitalDone = $order->status === 'new' && $order->digitalDelivered();
@@ -286,6 +286,42 @@
             @if ($store->customer_cancel_order && in_array($order->status, ['new', 'pending_payment'], true) && ! $digital->whereNull('revoked_at')->count())
                 <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" onsubmit="return confirm(__('إلغاء الطلب؟'))" data-cancel-order>@csrf
                     <button class="btn btn-ghost w-full text-rose-600 dark:text-rose-400">{{ __('إلغاء الطلب') }}</button></form>
+            @endif
+
+            {{-- استرجاع المنتجات الرقمية حسب سياسة المتجر (TAS-3960): يُطلب من هنا، ويوافق المتجر أو يرفض --}}
+            @php
+                $rLines = $digital->isNotEmpty() && $order->status !== 'cancelled' ? \App\Services\DigitalRefunds::lines($order) : collect();
+                $rLast = \App\Models\DigitalRefundRequest::where('online_order_id', $order->id)->latest('id')->first();
+            @endphp
+            @if ($rLast || $rLines->isNotEmpty())
+                <section class="card space-y-3 text-sm" id="refund" data-track-refund>
+                    <h2 class="font-bold">{{ __('الاسترجاع') }}</h2>
+                    @if ($rLast)
+                        <div @class(['rounded-xl p-3 leading-6', 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200' => $rLast->status === 'pending', 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200' => $rLast->status === 'approved', 'bg-slate-100 dark:bg-slate-800' => $rLast->status === 'rejected']) data-refund-status="{{ $rLast->status }}">
+                            <b class="block">{{ match ($rLast->status) { 'pending' => __('طلب الاسترجاع عند المتجر'), 'approved' => __('تم الاسترجاع'), default => __('اعتذر المتجر عن الاسترجاع') } }}</b>
+                            {{ match ($rLast->status) {
+                                'pending' => __('أرسلته في :at، وسيصلك رد المتجر هنا وفي بريدك.', ['at' => $rLast->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]),
+                                'approved' => __('أُلغي الوصول إلى المنتج، ويُرد المبلغ :amount إلى طريقة الدفع نفسها.', ['amount' => number_format((float) ($rLast->creditNote?->total ?? $rLast->amount), 2).' '.$cur]),
+                                default => $rLast->decision_note,
+                            } }}
+                        </div>
+                    @endif
+                    @if (\App\Services\DigitalRefunds::requestable($order))
+                        <details class="group rounded-xl border border-slate-200 dark:border-slate-700" @if ($errors->has('reason')) open @endif>
+                            <summary class="flex cursor-pointer list-none items-center justify-between gap-2 p-3 font-semibold"><span>{{ __('طلب استرجاع') }}</span><span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
+                            <form method="POST" action="{{ route('store.refund', $order->public_token) }}" class="space-y-3 border-t border-slate-200 p-3 dark:border-slate-700" data-refund-form>@csrf
+                                <ul class="space-y-1.5">@foreach ($rLines as $l)
+                                    <li class="flex items-start justify-between gap-2"><span class="min-w-0">{{ $l['item']->name }}@unless ($l['ok'])<span class="block text-xs text-slate-500">{{ $l['why'] }}</span>@endunless</span><span @class(['shrink-0 text-xs font-semibold', 'text-emerald-700 dark:text-emerald-400' => $l['ok'], 'text-slate-400' => ! $l['ok']])>{{ $l['ok'] ? __('يُسترجع') : __('لا يُسترجع') }}</span></li>
+                                @endforeach</ul>
+                                <div><label class="label" for="rf-reason">{{ __('سبب الاسترجاع') }}</label><textarea id="rf-reason" name="reason" rows="3" class="input" required minlength="3" maxlength="500">{{ old('reason') }}</textarea>@error('reason')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror</div>
+                                <p class="text-xs leading-5 text-slate-500">{{ __('يصل طلبك إلى المتجر ليوافق عليه، وعند الموافقة يُلغى وصولك إلى المنتج ويُرد المبلغ.') }}</p>
+                                <button class="btn btn-primary w-full">{{ __('إرسال طلب الاسترجاع') }}</button>
+                            </form>
+                        </details>
+                    @elseif (! $rLast)
+                        <ul class="space-y-1 text-slate-500">@foreach ($rLines as $l)<li>{{ $l['item']->name }}: {{ $l['why'] ?? __('يُسترجع') }}</li>@endforeach</ul>
+                    @endif
+                </section>
             @endif
 
             @if (\App\Services\Messaging::customersOn($store->establishment))
