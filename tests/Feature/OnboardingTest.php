@@ -195,6 +195,11 @@ class OnboardingTest extends TestCase
             ->assertDontSee('ورقمك الضريبي')->assertDontSee('المنيو');
         $this->get(route('structure'))->assertOk()->assertSee('شارات التوثيق في تذييل متجرك الإلكتروني');
 
+        // متجر روابط الدفع الداخلي (payment_only) لا يظهر في صفحة المتاجر، فلا يُكمل الخطوة
+        \App\Models\OnlineStore::create(['establishment_id' => $this->est->id, 'branch_id' => $this->est->branches()->value('id'), 'location_id' => $this->est->locations()->value('locations.id'), 'name' => 'روابط الدفع', 'slug' => 'pay-'.$this->est->id, 'is_active' => false, 'payment_only' => true]);
+        $this->assertFalse(Onboarding::for($this->est->fresh())->steps()['channel']['done']);
+        $this->get(route('onboarding', 'channel'))->assertOk()->assertDontSee('فتح المتجر');
+
         \App\Models\OnlineStore::create(['establishment_id' => $this->est->id, 'branch_id' => $this->est->branches()->value('id'), 'location_id' => $this->est->locations()->value('locations.id'), 'name' => 'المتجر', 'slug' => 'shop-'.$this->est->id, 'is_active' => true]);
         $this->assertTrue(Onboarding::for($this->est->fresh())->steps()['channel']['done']);
     }

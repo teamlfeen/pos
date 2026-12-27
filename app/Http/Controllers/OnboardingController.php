@@ -37,7 +37,7 @@ class OnboardingController extends Controller
             'steps' => $steps, 'step' => $steps[$step], 'progress' => $flow->progress($steps),
             'prev' => $keys[$i - 1] ?? null, 'next' => $keys[$i + 1] ?? null,
             'est' => $est, 'branch' => $branch, 'restaurant' => $flow->restaurant(), 'cloud' => $flow->cloud(), 'channels' => $flow->channels(), 'firstSale' => $flow->firstSale(), 'medical' => $flow->medical(), 'places' => $flow->identityPlaces(),
-            'store' => \App\Models\OnlineStore::where('establishment_id', $est->id)->orderBy('id')->first(),
+            'store' => \App\Models\OnlineStore::shops()->where('establishment_id', $est->id)->orderBy('id')->first(),
             'activities' => Activity::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_primary')->get(),
             'register' => $branch ? CashRegister::where('branch_id', $branch->id)->orderBy('id')->first() : null,
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name']),

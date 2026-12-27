@@ -8,7 +8,7 @@
     $lgMask = fn (?string $v) => $v ? substr($v, 0, 2).str_repeat('•', max(strlen($v) - 4, 0)).substr($v, -2) : '—';
     $lgBadges = $lgEst->legalBadges();
     // شارات التذييل تخص من له متجر إلكتروني فقط (TAS-3558)، فلا تُذكر لشركة شحن أو محل بلا متجر
-    $lgStore = in_array('store', \App\Services\BranchChannels::forEstablishment($lgEst), true) || \App\Models\OnlineStore::where('establishment_id', $lgEst->id)->exists();
+    $lgStore = in_array('store', \App\Services\BranchChannels::forEstablishment($lgEst), true) || \App\Models\OnlineStore::shops()->where('establishment_id', $lgEst->id)->exists();
     $lgNafath = \App\Services\Nafath::enabled();
     $lgNafathOk = \App\Services\Nafath::verifiedFor($lgEst, $lgEst->legal_id_number);
     // موديول Lfeen Identity لا يعيد الاسم بعد (TAS-3228): يُكتب يدويًا مع نفاذ

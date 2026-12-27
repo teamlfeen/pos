@@ -258,8 +258,8 @@ class Onboarding
             'products' => Product::where('establishment_id', $est->id)->exists() || (! empty(data_get($est->settings, 'product_libraries')) && ! data_get($est->settings, 'product_libraries_auto')),
             'payments' => FinancialAccount::where('establishment_id', $est->id)->where('is_active', true)->whereIn('type', ['bank', 'wallet', 'network', 'bnpl'])->exists()
                 || PaymentTerminal::whereIn('branch_id', Branch::where('establishment_id', $est->id)->select('id'))->exists(),
-            // القناة التي اختارها التاجر فقط (TAS-3558): إعداد منيو محفوظ لا يُكمل خطوة متجر لم يُنشأ
-            'channel' => (in_array('store', $this->online(), true) && OnlineStore::where('establishment_id', $est->id)->exists())
+            // القناة التي اختارها التاجر فقط (TAS-3558): إعداد منيو محفوظ، أو متجر روابط الدفع الداخلي، لا يُكمل خطوة متجر لم يُنشأ
+            'channel' => (in_array('store', $this->online(), true) && OnlineStore::shops()->where('establishment_id', $est->id)->exists())
                 || (in_array('menu', $this->online(), true) && (filled($est->settings['menu_design'] ?? null)
                     || Branch::where('establishment_id', $est->id)->whereNotNull('menu_design')->get()->contains(fn ($b) => BranchMenu::enabled($b)))),
             'sale' => Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->exists()
