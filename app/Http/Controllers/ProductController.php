@@ -204,7 +204,7 @@ class ProductController extends Controller
             // معدات الإيجار (TAS-3019): قسم «الإيجار» في البطاقة، والملحقات من المعدات الأخرى
             'rentOn' => $rentOn,
             'rentalChoices' => $rentalChoices,
-            'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
+            'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
         ]);
 
         // البحث والفلترة الفورية (X-Live): الشرائح والصفوف والترقيم فقط، بلا إعادة تحميل الصفحة
