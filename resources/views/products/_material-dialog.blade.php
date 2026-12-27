@@ -41,7 +41,7 @@
     <div class="fd-sec" data-when="costing!=components">{{ __('الشراء') }}</div>
     <div class="sm:col-span-2"><label class="label" for="mSup">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select id="mSup" name="preferred_supplier_id" class="input"><option value="">—</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
     <div><label class="label" for="mPUnit">{{ __('وحدة الشراء') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="mPUnit" name="purchase_unit" class="input" list="mUnitList" maxlength="40" autocomplete="off" placeholder="{{ __('مثال: كرتون') }}" data-m-punit></div>
-    <div><label class="label" for="mPFactor">{{ __('تحتوي على') }}</label><div class="flex items-center gap-2"><input id="mPFactor" name="purchase_factor" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="12"><span class="shrink-0 text-sm text-slate-500" data-m-unit-name></span></div><p class="mt-1 text-xs text-slate-500" data-m-convert></p></div>
+    <div><label class="label" for="mPFactor">{{ __('تحتوي على') }}</label><div class="flex items-center gap-2"><input id="mPFactor" name="purchase_factor" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="12">{{-- وحدة المخزون نفسها تُختار هنا أيضًا (طلب حسن 27/12): الكرتون فيه 12 حبة أو 5 كجم، وتغييرها يغيّر وحدة المخزون --}}<input class="input w-32 shrink-0" list="mUnitList" maxlength="20" autocomplete="off" aria-label="{{ __('وحدة المخزون') }}" title="{{ __('وحدة المخزون') }}" data-m-unit-mirror></div><p class="mt-1 text-xs text-slate-500" data-m-convert></p></div>
 
     <div class="fd-sec">{{ __('التخزين والصلاحية') }}</div>
     <fieldset class="min-w-0 sm:col-span-2">
@@ -181,6 +181,7 @@
     function syncMaterial(f) {
         const unit = f.unit.value.trim(), pu = f.purchase_unit.value.trim(), n = +f.purchase_factor.value, made = f.costing.value === 'components';
         f.querySelectorAll('[data-m-unit-name]').forEach(el => el.textContent = unit);
+        const mirror = f.querySelector('[data-m-unit-mirror]'); if (mirror !== document.activeElement) mirror.value = unit;
         f.querySelector('[data-m-convert]').textContent = pu && n > 0 && unit ? `1 ${pu} = ${n} ${unit}` : @js(__('مثال: الكرتون فيه 12 حبة، أو الكيس فيه 1000 جرام'));
         f.purchase_factor.required = !!pu && !made;
         f.querySelector('[data-m-per]').textContent = @js(__('المكونات لكل 1 :unit')).replace(':unit', unit || '—');
@@ -196,7 +197,7 @@
     }
     addEventListener('DOMContentLoaded', () => {
         const f = document.querySelector('#dlg-material form');
-        f.addEventListener('input', e => { if (e.target.matches('[data-m-used-q]')) return filterUsed(f); syncMaterial(f); });
+        f.addEventListener('input', e => { if (e.target.matches('[data-m-used-q]')) return filterUsed(f); if (e.target.matches('[data-m-unit-mirror]')) f.unit.value = e.target.value; syncMaterial(f); });
         // كمية ناقصة لصنف مؤشر في تصنيف مطوي: يُفتح التصنيف ليصل التحقق إلى الحقل
         f.addEventListener('invalid', e => { const g = e.target.closest?.('[data-used-group]'); if (g) usedShow(g, true); }, true);
         f.addEventListener('click', e => { const t = e.target.closest('[data-used-toggle]'); if (t) { const g = t.closest('[data-used-group]'); usedOpen(g, t.getAttribute('aria-expanded') !== 'true'); } });

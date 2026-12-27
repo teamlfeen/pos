@@ -196,7 +196,9 @@ class RawMaterialsPageTest extends TestCase
         // كل تصنيف رأس فيه تأشير الكل، وأصنافه تحته، والتصنيفات بترتيب الاسم و«بلا تصنيف» أخيرًا
         $html = $this->actingAs($this->owner)->get(route('products.materials'))->assertOk()
             ->assertSeeInOrder(['data-used-group', 'حلويات للتجميع', 'data-used-row="'.$cake->id.'"', 'data-used-group', 'مشروبات ساخنة للتجميع', 'data-used-row="'.$latte->id.'"'], false)
-            ->assertSee(__('تأشير كل أصناف :name', ['name' => 'حلويات للتجميع']))->getContent();
+            ->assertSee(__('تأشير كل أصناف :name', ['name' => 'حلويات للتجميع']))
+            // وحدة المخزون تُختار أيضًا بجانب «تحتوي على» في تاب الشراء (لا نص ثابت)
+            ->assertSee('list="mUnitList" maxlength="20" autocomplete="off" aria-label="'.__('وحدة المخزون').'"', false)->getContent();
         $used = substr($html, strpos($html, 'id="mUsedRows"'));
         $this->assertGreaterThan(strpos($used, 'مشروبات ساخنة للتجميع'), strpos($used, __('بلا تصنيف')));
         $this->assertGreaterThan(strpos($used, __('بلا تصنيف')), strpos($used, 'data-used-row="'.$loose->id.'"'));
