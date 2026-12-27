@@ -100,6 +100,7 @@ class ProductController extends Controller
             ->where('p.establishment_id', $est->id)->selectRaw('COALESCE(p.parent_id, p.id)');
         $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,public_id,name', 'brand:id,name', 'wholesaleItem', 'onlineItem', 'modifierGroupLinks:id', 'extraCategories:id,name'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')->tap(fn ($q) => $raw($q))
+            ->when($materials, fn ($q) => $q->with('usedIn:id,name'))
             // نوع الخامة: غير المحدد مكوّن (Product::materialKind)
             ->when($kind, fn ($q, $v) => $v === 'ingredient' ? $q->where(fn ($w) => $w->whereNull('material_kind')->orWhere('material_kind', 'ingredient')) : $q->where('material_kind', $v))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
@@ -1099,7 +1100,7 @@ class ProductController extends Controller
     }
 
     /** باركود في كل سطر، وللكرتون: «باركود×12» */
-    private function syncBarcodes(Product $product, string $text): void
+    public function syncBarcodes(Product $product, string $text): void
     {
         $rows = collect(preg_split('/[\r\n,]+/', $text))->map(fn ($l) => trim($l))->filter()->map(function ($line) {
             [$code, $qty] = array_pad(preg_split('/\s*[x×*]\s*/u', $line), 2, 1);

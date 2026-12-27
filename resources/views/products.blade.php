@@ -8,21 +8,22 @@
             <div class="absolute end-0 z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900" role="menu">
                 <a role="menuitem" id="listExport" href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>
                 @if ($canImport)<a role="menuitem" href="{{ route('imports.index', ['type' => 'products']) }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('استيراد') }}</a>@endif
-                @if ($menuOn)<a role="menuitem" href="{{ route('products.waitlist') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-waitlist-link>{{ __('بانتظار الإتاحة') }}@if ($waitingCount)<span class="ms-auto rounded-full bg-slate-900 px-2 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ $waitingCount }}</span>@endif</a>@endif
-                @if ($canLabels)<a role="menuitem" href="{{ route('labels.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('ملصقات') }}</a>@endif
+                @if ($menuOn && ! $materials)<a role="menuitem" href="{{ route('products.waitlist') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-waitlist-link>{{ __('بانتظار الإتاحة') }}@if ($waitingCount)<span class="ms-auto rounded-full bg-slate-900 px-2 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ $waitingCount }}</span>@endif</a>@endif
+                @if ($canLabels && ! $materials)<a role="menuitem" href="{{ route('labels.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('ملصقات') }}</a>@endif
                 @if ($canStock)<button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" onclick="this.closest('details').open = false; document.getElementById('dlg-cats').showModal()">{{ __('التصنيفات') }}</button>@endif
                 {{-- خدمات المنتجات (TAS-3752، مثل قائمة «خدمات» في سلة) --}}
                 @if ($canCount && $u->canRoute('stock-counts.index'))<a role="menuitem" href="{{ route('stock-counts.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('جرد المنتجات') }}</a>@endif
                 @if ($u->can('reports'))<a role="menuitem" href="{{ route('reports.show', 'stock-movements') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('سجل الكميات') }}</a>@endif
-                @if ($u->canRoute('price-lists.index'))<a role="menuitem" href="{{ route('price-lists.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('قوائم الأسعار') }}</a>@endif
+                @if ($materials && $u->can('reports'))<a role="menuitem" href="{{ route('reports.show', 'material-usage') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-usage-report>{{ __('استهلاك الخامات') }}</a>@endif
+                @if ($u->canRoute('price-lists.index') && ! $materials)<a role="menuitem" href="{{ route('price-lists.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('قوائم الأسعار') }}</a>@endif
                 @if ($canStock)<button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" onclick="this.closest('details').open = false; bulkPickAll()" data-bulk-start>{{ __('تعديل جماعي') }}</button>@endif
-                @if ($canStock)<a role="menuitem" href="{{ route('products.pricing') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-pricing-link>{{ __('تعديل الأسعار') }}</a>@endif
+                @if ($canStock && ! $materials)<a role="menuitem" href="{{ route('products.pricing') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-pricing-link>{{ __('تعديل الأسعار') }}</a>@endif
             </div>
         </details>
-        @if ($canCreate && $materials)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('جرام')) }}, is_active: 1, is_sellable: 0, material_kind: {{ json_encode($kind ?? 'ingredient') }}})' data-add-material>+ {{ __('خامة') }}</button>
+        @if ($canCreate && $materials)<button type="button" class="btn btn-primary" onclick="openMaterial()" data-add-material>+ {{ __('خامة') }}</button>
         @elseif ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif
     </x-slot:actions>
-    @include('partials.addon-suggest', ['only' => ['scale', 'batches', 'serials', 'production', 'recalls']])
+    @include('partials.addon-suggest', ['only' => $materials ? ['batches', 'production'] : ['scale', 'batches', 'serials', 'production', 'recalls']])
     @php
         $stat = $materials ? ['products' => [__('الخامات'), $summary['products'], null], 'stock_cost' => [__('قيمة المخزون (بالتكلفة)'), $summary['stock_cost'], true], 'low' => [__('وصل حد الطلب'), $summary['low'], null], 'manufactured' => [__('تدخل في وصفات'), $summary['manufactured'], null]]
             : ['products' => [__('الأصناف'), $summary['products'], null], 'stock_cost' => [__('قيمة المخزون (بالتكلفة)'), $summary['stock_cost'], true], 'stock_retail' => [__('قيمة المخزون (بسعر البيع)'), $summary['stock_retail'], true], 'low' => [__('وصل حد الطلب'), $summary['low'], null], 'manufactured' => [__('أصناف مصنّعة'), $summary['manufactured'], null]];
@@ -54,7 +55,7 @@
             @endforeach
         </div>
         <form method="GET" class="flex flex-wrap items-center gap-2" data-live="products">
-            <label class="relative min-w-0 flex-1 basis-48 sm:max-w-md"><input name="q" value="{{ $search }}" type="search" class="input" autocomplete="off" data-cam-scan placeholder="{{ __('ابحث بالاسم أو رقم الصنف أو الباركود') }}" aria-label="{{ __('بحث') }}"></label>
+            <label class="relative min-w-0 flex-1 basis-48 sm:max-w-md"><input name="q" value="{{ $search }}" type="search" class="input" autocomplete="off" data-cam-scan placeholder="{{ $materials ? __('ابحث باسم الخامة أو رمزها أو الباركود') : __('ابحث بالاسم أو رقم الصنف أو الباركود') }}" aria-label="{{ __('بحث') }}"></label>
             <button type="button" class="btn btn-ghost sm:hidden" data-filters-toggle aria-expanded="false"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M7 12h10M10 18h4"/></svg>{{ __('الفلاتر') }} <span class="tab-count" data-filters-n hidden></span></button>
             <div class="list-filters max-sm:hidden" data-filters>
                 @if ($materials)<select name="kind" class="input w-44{{ $selStyle($kind) }}" aria-label="{{ __('نوع الخامة') }}"><option value="">{{ __('كل أنواع الخامات') }}</option>@foreach (App\Models\Product::MATERIAL_KINDS as $k => [$kl])<option value="{{ $k }}" @selected($kind === $k)>{{ __($kl) }}</option>@endforeach</select>
@@ -66,11 +67,11 @@
                 <details class="relative" data-dropdown data-more-filters>
                     <summary class="btn btn-ghost list-none max-sm:w-full">{{ __('فلاتر أخرى') }} <span class="tab-count" data-more-n @if (! $moreN) hidden @endif>{{ $moreN }}</span><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
                     <div class="list-more">
-                    @if ($brands->isNotEmpty())<select name="brand" class="input w-40{{ $selStyle(request('brand')) }}" aria-label="{{ __('الماركة') }}"><option value="">{{ __('كل الماركات') }}</option>@foreach ($brands as $b)<option value="{{ $b->id }}" @selected(request('brand') == $b->id)>{{ $b->name }} ({{ $b->products_count }})</option>@endforeach</select>@endif
+                    @if ($brands->isNotEmpty() && ! $materials)<select name="brand" class="input w-40{{ $selStyle(request('brand')) }}" aria-label="{{ __('الماركة') }}"><option value="">{{ __('كل الماركات') }}</option>@foreach ($brands as $b)<option value="{{ $b->id }}" @selected(request('brand') == $b->id)>{{ $b->name }} ({{ $b->products_count }})</option>@endforeach</select>@endif
                     @if ($suppliers->isNotEmpty())<select name="supplier" class="input w-44{{ $selStyle(request('supplier')) }}" aria-label="{{ __('المورد') }}"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select>@endif
                     <select name="storage" class="input w-44{{ $selStyle(request('storage')) }}" aria-label="{{ __('ظروف التخزين') }}"><option value="">{{ __('كل ظروف التخزين') }}</option>@foreach (App\Models\Product::STORAGE as $k => [$sLabel])<option value="{{ $k }}" @selected(request('storage') === $k)>{{ __($sLabel) }}@if ($k !== 'ambient' && ($storageCounts[$k] ?? 0)) ({{ $storageCounts[$k] }})@endif</option>@endforeach</select>
-                    <select name="tracking" class="input w-44{{ $selStyle(request('tracking')) }}" aria-label="{{ __('التتبع') }}"><option value="">{{ __('الدفعات والتسلسلي') }}</option><option value="batch" @selected(request('tracking') === 'batch')>{{ __('بالدفعات') }}</option><option value="serial" @selected(request('tracking') === 'serial')>{{ __('بالرقم التسلسلي') }}</option></select>
-                    @if ($agents->isNotEmpty() || request('agent'))<select name="agent" class="input w-44{{ $selStyle(request('agent')) }}" aria-label="{{ __('وكيل الضمان') }}"><option value="">{{ __('كل الوكلاء') }}</option>@foreach ($agents as $a)<option value="{{ $a->id }}" @selected(request('agent') == $a->id)>{{ $a->name }}</option>@endforeach</select>@endif
+                    <select name="tracking" class="input w-44{{ $selStyle(request('tracking')) }}" aria-label="{{ __('التتبع') }}"><option value="">{{ $materials ? __('كل طرق التتبع') : __('الدفعات والتسلسلي') }}</option><option value="batch" @selected(request('tracking') === 'batch')>{{ __('بالدفعات') }}</option>@unless ($materials)<option value="serial" @selected(request('tracking') === 'serial')>{{ __('بالرقم التسلسلي') }}</option>@endunless</select>
+                    @if (! $materials && ($agents->isNotEmpty() || request('agent')))<select name="agent" class="input w-44{{ $selStyle(request('agent')) }}" aria-label="{{ __('وكيل الضمان') }}"><option value="">{{ __('كل الوكلاء') }}</option>@foreach ($agents as $a)<option value="{{ $a->id }}" @selected(request('agent') == $a->id)>{{ $a->name }}</option>@endforeach</select>@endif
                     @include('partials.custom-filters', ['fields' => $cfFilters, 'selected' => $cf, 'live' => true])
                     </div>
                 </details>
@@ -127,17 +128,20 @@
         <b class="text-sm" data-bulk-n></b>
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('activate')">{{ __('تفعيل') }}</button>
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('deactivate')">{{ __('إيقاف') }}</button>
-        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('channels')">{{ __('قنوات العرض') }}</button>
+        @unless ($materials)<button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('channels')">{{ __('قنوات العرض') }}</button>@endunless
         <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('category')">{{ __('التصنيف') }}</button>
-        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('price')">{{ __('السعر') }}</button>
-        <button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('preorder')">{{ __('شراء مسبق') }}</button>
-        <button type="button" class="btn btn-ghost !py-1.5" onclick="location.href = {{ json_encode(route('products.pricing')) }} + '?ids=' + encodeURIComponent([...bulkSel].join(','))">{{ __('جدول الأسعار') }}</button>
+        @unless ($materials)<button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('price')">{{ __('السعر') }}</button>@endunless
+        @unless ($materials)<button type="button" class="btn btn-ghost !py-1.5" onclick="openBulk('preorder')">{{ __('شراء مسبق') }}</button>@endunless
+        @unless ($materials)<button type="button" class="btn btn-ghost !py-1.5" onclick="location.href = {{ json_encode(route('products.pricing')) }} + '?ids=' + encodeURIComponent([...bulkSel].join(','))">{{ __('جدول الأسعار') }}</button>@endunless
         <button type="button" class="ms-auto text-sm text-slate-600 underline underline-offset-4 dark:text-slate-300" onclick="bulkClear()">{{ __('إلغاء التحديد') }}</button>
     </div>
     @endif
     <div class="card list-scroll !p-0" data-live-busy>
-        <table class="table" data-cols="products">
+        <table class="table" data-cols="{{ $materials ? 'materials' : 'products' }}">
             <thead>
+            @if ($materials)
+                @include('products._material-head')
+            @else
             <tr>
                 @if ($canStock)<th class="w-8"><input type="checkbox" class="size-4 align-middle" data-pick-all aria-label="{{ __('تحديد كل الأصناف في الصفحة') }}"></th>@endif<th>{{ __('الصنف') }}</th><th>{{ __('التصنيف') }}</th><th>{{ __('الباركود') }}</th><th class="text-end">{{ __('السعر') }}</th>@if ($canCost)<th class="text-end">{{ __('التكلفة') }}</th>@endif
                 @foreach ($locations as $location)
@@ -145,9 +149,13 @@
                 @endforeach
                 <th class="text-center">{{ __('الإجمالي') }}</th><th></th>
             </tr>
+            @endif
             </thead>
             @fragment('rows')
             <tbody id="listRows">
+            @if ($materials)
+                @include('products._material-rows')
+            @else
             @forelse ($products as $product)
                 @php
                     $stock = $product->locations->keyBy('id');
@@ -206,6 +214,7 @@
             @empty
                 <x-empty-row :cols="7 + $locations->count() + ($canStock ? 1 : 0)">{{ __('لا توجد أصناف بعد') }}<x-slot:action>@if ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif @if ($canImport)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>@endif</x-slot:action></x-empty-row>
             @endforelse
+            @endif
             </tbody>
             @endfragment
         </table>
@@ -1061,6 +1070,7 @@
         </script>
     @endcan
 
+    @if ($materials) @include('products._material-dialog') @endif
     <x-form-dialog id="dlg-adjust" :label="__('جرد')" :action="'#'">
         <div class="sm:col-span-2 text-sm text-slate-500" id="adjName"></div>
         <input type="hidden" name="location_id">
@@ -1182,7 +1192,7 @@
             if (e.target.matches('[data-pick]')) { e.target.checked ? bulkSel.add(e.target.value) : bulkSel.delete(e.target.value); bulkSync(); }
             if (e.target.matches('[data-pick-all]')) { document.querySelectorAll('[data-pick]').forEach(b => e.target.checked ? bulkSel.add(b.value) : bulkSel.delete(b.value)); bulkSync(); }
         });
-        new MutationObserver(bulkSync).observe(document.querySelector('[data-cols=products]'), { childList: true, subtree: false });
+        new MutationObserver(bulkSync).observe(document.querySelector('#listRows').closest('table'), { childList: true, subtree: false });
         function bulkPickAll() { document.querySelectorAll('[data-pick]').forEach(b => bulkSel.add(b.value)); bulkSync(); document.getElementById('bulkBar').scrollIntoView({ block: 'nearest' }); }
         function bulkClear() { bulkSel.clear(); bulkSync(); }
         function openBulk(action) {

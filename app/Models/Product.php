@@ -532,6 +532,26 @@ class Product extends Model
         return $this->belongsToMany(Product::class, 'product_components', 'product_id', 'component_id')->withPivot('quantity');
     }
 
+    /** الأصناف التي تدخل الخامة في وصفتها أو طقمها (عكس components) */
+    public function usedIn(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'product_components', 'component_id', 'product_id')->withPivot('quantity');
+    }
+
+    /** قيم نافذة «خامة» في صفحة المواد الخام (RawMaterialController) */
+    public function materialValues(): array
+    {
+        $purchase = $this->units->firstWhere('is_default_purchase', true);
+
+        return [
+            'name' => $this->name, 'name_en' => $this->name_en, 'sku' => $this->sku, 'material_kind' => $this->materialKind(),
+            'category_id' => $this->category_id, 'unit' => self::unitLabel($this->unit), 'cost' => (float) $this->cost,
+            'purchase_unit' => $purchase?->name, 'purchase_factor' => $purchase ? (float) $purchase->factor : null,
+            'preferred_supplier_id' => $this->preferred_supplier_id, 'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
+            'storage' => $this->storage ?? 'ambient', 'track_batches' => (int) $this->track_batches, 'is_active' => (int) $this->is_active,
+        ];
+    }
+
     /** مجموعات الإضافات المفعّلة للصنف (وضع المطعم) بخياراتها المفعّلة */
     /** كل مجموعات الخيارات المربوطة (والموقوفة منها) لنافذة الصنف (TAS-2786) */
     public function modifierGroupLinks(): BelongsToMany

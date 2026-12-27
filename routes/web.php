@@ -137,6 +137,7 @@ use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductPricingController;
 use App\Http\Controllers\ProductToolsController;
+use App\Http\Controllers\RawMaterialController;
 use App\Http\Controllers\ProductLibraryController;
 use App\Http\Controllers\ProductOrderFormController;
 use App\Http\Controllers\ProductReviewController;
@@ -1172,6 +1173,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/products', [ProductController::class, 'index'])->name('products');
     // المواد الخام (طلب حسن 27/12): الأصناف المخزنية غير المعروضة للبيع في صفحة مستقلة بالنافذة والفلاتر نفسها
     Route::get('/materials', [ProductController::class, 'index'])->name('products.materials');
+    // نافذة «خامة» بحقول الخامة وحدها
+    Route::post('/materials', [RawMaterialController::class, 'store'])->name('products.materials.store');
+    Route::put('/materials/{product}', [RawMaterialController::class, 'update'])->name('products.materials.update');
     Route::get('/products/stock-options', [ProductController::class, 'stockOptions'])->name('products.stock-options');
     Route::get('/products/relation-options', [ProductController::class, 'relationOptions'])->name('products.relation-options');
     Route::get('/products/{product}/relations', [ProductController::class, 'relations'])->name('products.relations');

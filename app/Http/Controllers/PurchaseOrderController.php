@@ -81,7 +81,11 @@ class PurchaseOrderController extends Controller
             $rows = StockPlanning::suggestions($request->user()->establishment_id, $loc->id, $days, $target);
             $request->attributes->set('plan_note', __('الكميات مقترحة حسب بيع آخر :days يوم لتغطي :target يوم، بعد خصم المتوفر والمطلوب في أوامر مفتوحة — راجعها قبل الإرسال.', ['days' => $days, 'target' => $target]));
         }
-        if ($request->filled('from') && ($src = PurchaseOrder::with('items')->where('establishment_id', $request->user()->establishment_id)->find($request->integer('from')))) {
+        // من قائمة الخامة أو الصنف (⋮ «أمر شراء»): سطر واحد بوحدة الشراء الافتراضية
+        if ($request->filled('product') && ($p = Product::with('units')->where('establishment_id', $request->user()->establishment_id)->where('is_purchasable', true)->find($request->integer('product')))) {
+            $rows = [['product_id' => $p->id, 'unit_id' => $p->units->firstWhere('is_default_purchase', true)?->id, 'quantity' => 1]];
+        }
+        if ($request->filled('from') && ($src =PurchaseOrder::with('items')->where('establishment_id', $request->user()->establishment_id)->find($request->integer('from')))) {
             $po->fill($src->only(['party_id', 'supplier_branch_id', 'location_id', 'payment_terms', 'notes', 'terms']));
             $rows = $src->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost, 'description' => $i->description])->all();
         }
