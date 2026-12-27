@@ -89,12 +89,19 @@ class ProductController extends Controller
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
         $cf = CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
+        // المواد الخام (طلب حسن 27/12): الصنف المخزني غير المعروض للبيع له صفحته، و«الأصناف والمخزون» لأصناف البيع وحدها
+        $materials = $request->routeIs('products.materials');
+        $raw = fn ($q, string $t = 'products') => $materials ? $q->where("{$t}.type", 'stock')->where("{$t}.is_sellable", false)
+            : $q->where(fn ($w) => $w->where("{$t}.type", '!=', 'stock')->orWhere("{$t}.is_sellable", true));
+        $kind = $materials && array_key_exists($v = (string) $request->query('kind'), Product::MATERIAL_KINDS) ? $v : null;
         // ?low=1 القديم (رابط بطاقة «وصل حد الطلب») = stock=low
         $stockFilter = in_array($v = $request->query('stock', $request->boolean('low') ? 'low' : null), ['out', 'low', 'available'], true) ? $v : null;
         $stockRows = DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
             ->where('p.establishment_id', $est->id)->selectRaw('COALESCE(p.parent_id, p.id)');
         $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,public_id,name', 'brand:id,name', 'wholesaleItem', 'onlineItem', 'modifierGroupLinks:id', 'extraCategories:id,name'])
-            ->where('establishment_id', $est->id)->whereNull('parent_id')
+            ->where('establishment_id', $est->id)->whereNull('parent_id')->tap(fn ($q) => $raw($q))
+            // نوع الخامة: غير المحدد مكوّن (Product::materialKind)
+            ->when($kind, fn ($q, $v) => $v === 'ingredient' ? $q->where(fn ($w) => $w->whereNull('material_kind')->orWhere('material_kind', 'ingredient')) : $q->where('material_kind', $v))
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
                 ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
             // كل تصنيفات الصنف (TAS-3751)، وnone = غير المصنفة (تنبيه «لديك n أصناف غير مصنفة»، TAS-3752)
@@ -135,11 +142,11 @@ class ProductController extends Controller
         $estProducts = fn () => DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->where('has_variants', false);
         $levels = DB::table('stock_levels')->join('products', 'products.id', '=', 'stock_levels.product_id')
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
-            ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds());
+            ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds())->tap(fn ($q) => $raw($q));
 
         // عدادات الملخص في استعلام واحد: الأصناف والموقوفة والخدمات والرقمية (البريد يُفحص لمن يبيع منتجات رقمية فقط، TAS-3561)،
         // وغير المصنفة (تنبيه «لديك n أصناف غير مصنفة»، TAS-3752) من الأصناف الأساسية مع قوالب المتغيرات
-        $counts = DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->selectRaw('SUM(CASE WHEN has_variants = 0 THEN 1 ELSE 0 END) n,'
+        $counts = DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->tap(fn ($q) => $raw($q))->selectRaw('SUM(CASE WHEN has_variants = 0 THEN 1 ELSE 0 END) n,'
             .' SUM(CASE WHEN has_variants = 0 AND is_active = 0 THEN 1 ELSE 0 END) inactive,'
             ." SUM(CASE WHEN has_variants = 0 AND type = 'service' THEN 1 ELSE 0 END) services, SUM(CASE WHEN has_variants = 0 AND type = 'digital' THEN 1 ELSE 0 END) digital,"
             .' SUM(CASE WHEN parent_id IS NULL AND category_id IS NULL AND NOT EXISTS (SELECT 1 FROM category_product cp WHERE cp.product_id = products.id) THEN 1 ELSE 0 END) uncategorized')->first();
@@ -155,8 +162,14 @@ class ProductController extends Controller
                 'stock_cost' => (float) $value->cost,
                 'stock_retail' => (float) $value->retail,
                 'low' => (clone $levels)->where('products.type', 'stock')->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->count(),
-                'manufactured' => DB::table('product_components')->join('products', 'products.id', '=', 'product_components.product_id')->where('products.establishment_id', $est->id)->distinct()->count('product_components.product_id'),
+                // للخامات: ما يدخل منها في وصفة أو طقم، ولأصناف البيع: ما له وصفة مكونات
+                'manufactured' => $materials
+                    ? DB::table('product_components')->join('products', 'products.id', '=', 'product_components.component_id')->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->tap(fn ($q) => $raw($q))->distinct()->count('product_components.component_id')
+                    : DB::table('product_components')->join('products', 'products.id', '=', 'product_components.product_id')->where('products.establishment_id', $est->id)->distinct()->count('product_components.product_id'),
             ],
+            'materials' => $materials,
+            'kind' => $kind,
+            'materialCount' => $materials ? 0 : DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->where('type', 'stock')->where('is_sellable', false)->count(),
             'products' => $products,
             'uncategorized' => (int) $counts->uncategorized,
             // قائمة «المزيد» لكل صنف (TAS-3752): رابطه في المتجر، والقنوات التي تخص المنشأة

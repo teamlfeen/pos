@@ -1,5 +1,6 @@
 @php $sellsPos = \App\Platform\PosControls::sellsPos(auth()->user()->establishment); $canStock = auth()->user()->can('stock'); $u = auth()->user(); $canCreate = $u->canRoute('products.store', 'POST'); $canImport = $u->canRoute('imports.index'); $canLabels = $u->canRoute('labels.index'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); $types = \App\Models\Product::digitalFits($u->establishment) ? \App\Models\Product::TYPES : \Illuminate\Support\Arr::except(\App\Models\Product::TYPES, 'digital'); @endphp
-<x-layouts.app :title="__('الأصناف والمخزون')">
+@php $listRoute = $materials ? 'products.materials' : 'products'; @endphp
+<x-layouts.app :title="$materials ? __('المواد الخام') : __('الأصناف والمخزون')">
     {{-- الأزرار الثانوية في قائمة «الإجراءات» و«+ صنف» وحده ظاهرًا (طلب حسن 02/12) --}}
     <x-slot:actions>
         <details class="relative" data-dropdown>
@@ -18,14 +19,25 @@
                 @if ($canStock)<a role="menuitem" href="{{ route('products.pricing') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" data-pricing-link>{{ __('تعديل الأسعار') }}</a>@endif
             </div>
         </details>
-        @if ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif
+        @if ($canCreate && $materials)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('جرام')) }}, is_active: 1, is_sellable: 0, material_kind: {{ json_encode($kind ?? 'ingredient') }}})' data-add-material>+ {{ __('خامة') }}</button>
+        @elseif ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif
     </x-slot:actions>
     @include('partials.addon-suggest', ['only' => ['scale', 'batches', 'serials', 'production', 'recalls']])
     @php
-        $stat = ['products' => [__('الأصناف'), $summary['products'], null], 'stock_cost' => [__('قيمة المخزون (بالتكلفة)'), $summary['stock_cost'], true], 'stock_retail' => [__('قيمة المخزون (بسعر البيع)'), $summary['stock_retail'], true], 'low' => [__('وصل حد الطلب'), $summary['low'], null], 'manufactured' => [__('أصناف مصنّعة'), $summary['manufactured'], null]];
+        $stat = $materials ? ['products' => [__('الخامات'), $summary['products'], null], 'stock_cost' => [__('قيمة المخزون (بالتكلفة)'), $summary['stock_cost'], true], 'low' => [__('وصل حد الطلب'), $summary['low'], null], 'manufactured' => [__('تدخل في وصفات'), $summary['manufactured'], null]]
+            : ['products' => [__('الأصناف'), $summary['products'], null], 'stock_cost' => [__('قيمة المخزون (بالتكلفة)'), $summary['stock_cost'], true], 'stock_retail' => [__('قيمة المخزون (بسعر البيع)'), $summary['stock_retail'], true], 'low' => [__('وصل حد الطلب'), $summary['low'], null], 'manufactured' => [__('أصناف مصنّعة'), $summary['manufactured'], null]];
         if (! $canCost) unset($stat['stock_cost']);
         $selStyle = fn ($v) => filled($v) ? ' f-on' : '';
     @endphp
+    @if ($materials)
+    {{-- المواد الخام: العدد وقيمتها بالتكلفة وحد الطلب وما يدخل منها في الوصفات (لا سعر بيع لها) --}}
+    <div class="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-stats-full data-materials-stats>
+        <x-stat :label="__('الخامات')" :value="$summary['products']" :hint="__(':a غير مفعّل', ['a' => $summary['inactive']])" />
+        @if ($canCost)<x-stat :label="__('قيمة المخزون (بالتكلفة)')" :value="$summary['stock_cost']" money />@endif
+        <x-stat :label="__('وصل حد الطلب')" :value="$summary['low']" :tone="$summary['low'] ? 'warn' : null" :hint="__('خامة × موقع — اضغط للتصفية')" :href="route('products.materials', ['stock' => 'low'])" />
+        <x-stat :label="__('تدخل في وصفات')" :value="$summary['manufactured']" :hint="__('مكوّن في وصفة صنف أو طقم')" :href="$u->can('reports') ? route('reports.show', 'material-usage') : null" />
+    </div>
+    @else
     <div class="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-stats-full>
         <x-stat :label="__('الأصناف')" :value="$summary['products']" :hint="__(':a غير مفعّل · :b خدمة', ['a' => $summary['inactive'], 'b' => $summary['services']])" />
         @if ($canCost)<x-stat :label="__('قيمة المخزون (بالتكلفة)')" :value="$summary['stock_cost']" money />@endif
@@ -33,6 +45,7 @@
         <x-stat :label="__('وصل حد الطلب')" :value="$summary['low']" :tone="$summary['low'] ? 'warn' : null" :hint="__('صنف × موقع — اضغط للتصفية')" :href="route('products', ['stock' => 'low'])" />
         <x-stat :label="__('أصناف مصنّعة')" :value="$summary['manufactured']" :hint="__('لها وصفة مكونات')" />
     </div>
+    @endif
     {{-- شريط ثابت عند التمرير: أرقام مضغوطة (تظهر حين تختفي البطاقات)، ثم البحث والفلاتر والأعمدة، ثم شرائح الفلاتر النشطة --}}
     <div id="listBar" class="list-bar">
         <div class="list-mini" data-stats-mini hidden>
@@ -44,7 +57,8 @@
             <label class="relative min-w-0 flex-1 basis-48 sm:max-w-md"><input name="q" value="{{ $search }}" type="search" class="input" autocomplete="off" data-cam-scan placeholder="{{ __('ابحث بالاسم أو رقم الصنف أو الباركود') }}" aria-label="{{ __('بحث') }}"></label>
             <button type="button" class="btn btn-ghost sm:hidden" data-filters-toggle aria-expanded="false"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M7 12h10M10 18h4"/></svg>{{ __('الفلاتر') }} <span class="tab-count" data-filters-n hidden></span></button>
             <div class="list-filters max-sm:hidden" data-filters>
-                <select name="type" class="input w-40{{ $selStyle(request('type')) }}" aria-label="{{ __('النوع') }}"><option value="">{{ __('كل الأنواع') }}</option>@foreach ($types as $k => [$tl])<option value="{{ $k }}" @selected(request('type') === $k)>{{ __($tl) }}</option>@endforeach</select>
+                @if ($materials)<select name="kind" class="input w-44{{ $selStyle($kind) }}" aria-label="{{ __('نوع الخامة') }}"><option value="">{{ __('كل أنواع الخامات') }}</option>@foreach (App\Models\Product::MATERIAL_KINDS as $k => [$kl])<option value="{{ $k }}" @selected($kind === $k)>{{ __($kl) }}</option>@endforeach</select>
+                @else<select name="type" class="input w-40{{ $selStyle(request('type')) }}" aria-label="{{ __('النوع') }}"><option value="">{{ __('كل الأنواع') }}</option>@foreach ($types as $k => [$tl])<option value="{{ $k }}" @selected(request('type') === $k)>{{ __($tl) }}</option>@endforeach</select>@endif
                 <select name="status" class="input w-36{{ $selStyle(request('status')) }}" aria-label="{{ __('الحالة') }}"><option value="">{{ __('كل الحالات') }}</option><option value="active" @selected(request('status') === 'active')>{{ __('مفعّل') }}</option><option value="inactive" @selected(request('status') === 'inactive')>{{ __('موقوف') }}</option></select>
                 <select name="stock" class="input w-40{{ $selStyle($stockFilter) }}" aria-label="{{ __('المخزون') }}"><option value="">{{ __('كل المخزون') }}</option><option value="available" @selected($stockFilter === 'available')>{{ __('متوفر') }}</option><option value="low" @selected($stockFilter === 'low')>{{ __('وصل حد الطلب') }}</option><option value="out" @selected($stockFilter === 'out')>{{ __('نافد') }}</option></select>
                 <select name="category" class="input w-44{{ $selStyle(request('category')) }}" aria-label="{{ __('التصنيف') }}"><option value="">{{ __('كل التصنيفات') }}</option>@if ($uncategorized || request('category') === 'none')<option value="none" @selected(request('category') === 'none')>{{ __('غير مصنفة') }}</option>@endif @foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
@@ -68,6 +82,7 @@
             $chips = collect([
                 'q' => $search !== '' ? '«'.$search.'»' : null,
                 'type' => __(App\Models\Product::TYPES[request('type')][0] ?? '') ?: null,
+                'kind' => $kind ? __(App\Models\Product::MATERIAL_KINDS[$kind][0]) : null,
                 'status' => ['active' => __('مفعّل'), 'inactive' => __('موقوف')][request('status')] ?? null,
                 'stock' => ['available' => __('متوفر'), 'low' => __('وصل حد الطلب'), 'out' => __('نافد')][$stockFilter] ?? null,
                 'category' => request('category') === 'none' ? __('غير مصنفة') : $categories->firstWhere('id', request('category'))?->name,
@@ -83,7 +98,7 @@
             }
         @endphp
         <div id="listChips" class="list-chips" aria-live="polite">
-            <span class="text-xs text-slate-500">{{ __(':n صنف', ['n' => number_format($products->total())]) }}</span>
+            <span class="text-xs text-slate-500">{{ $materials ? __(':n خامة', ['n' => number_format($products->total())]) : __(':n صنف', ['n' => number_format($products->total())]) }}</span>
             @foreach ($chips as $param => $chip)
                 <button type="button" class="chip" data-clear="{{ $param }}" title="{{ __('إزالة الفلتر') }}">{{ $chip }}<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
             @endforeach
@@ -93,7 +108,14 @@
         </div>
     </div>
 
-    @if ($uncategorized && request('category') !== 'none')
+    @if (! $materials && $materialCount && $u->canRoute('products.materials'))
+        {{-- الخامات انتقلت إلى صفحتها (طلب حسن 27/12): دليل لمن يبحث عنها هنا --}}
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800/50" data-materials-hint>
+            <span>{{ __('الخامات (:n) في صفحة «المواد الخام»: مكوّنات الوصفات والتغليف ومستهلكات التشغيل.', ['n' => $materialCount]) }}</span>
+            <a href="{{ route('products.materials') }}" class="font-medium underline underline-offset-4">{{ __('فتح المواد الخام') }}</a>
+        </div>
+    @endif
+    @if (! $materials && $uncategorized && request('category') !== 'none')
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800/50" data-uncategorized>
             <span>{{ __('لديك :n صنف بلا تصنيف، فلا يظهر في أقسام المتجر والمنيو.', ['n' => $uncategorized]) }}</span>
             <a href="{{ route('products', ['category' => 'none']) }}" class="font-medium underline underline-offset-4">{{ __('عرضها') }}</a>

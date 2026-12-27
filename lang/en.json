@@ -24813,5 +24813,14 @@
     "من الاستقبال سجّل المريض بهويته وجواله، وافتح له زيارة عند الطبيب. فاتورة الزيارة تفصل حصة المريض عن حصة شركة التأمين.": "At reception, register the patient with their ID and mobile, and open a visit with the doctor. The visit invoice separates the patient share from the insurer share.",
     "افتح الاستقبال": "Open reception",
     "العيادات والأطباء": "Clinics and doctors",
-    "وكل فرع إضافي بـ :yearly ريال سنويًا (:monthly ريال شهريًا).": "Each extra branch is :yearly SAR a year (:monthly SAR a month)."
+    "وكل فرع إضافي بـ :yearly ريال سنويًا (:monthly ريال شهريًا).": "Each extra branch is :yearly SAR a year (:monthly SAR a month).",
+    "المواد الخام": "Raw materials",
+    "تدخل في وصفات": "Used in recipes",
+    ":a غير مفعّل": ":a inactive",
+    "خامة × موقع — اضغط للتصفية": "Material × location — click to filter",
+    "مكوّن في وصفة صنف أو طقم": "An ingredient in a product recipe or bundle",
+    "كل أنواع الخامات": "All material types",
+    ":n خامة": ":n materials",
+    "الخامات (:n) في صفحة «المواد الخام»: مكوّنات الوصفات والتغليف ومستهلكات التشغيل.": "Your raw materials (:n) are on the Raw materials page: recipe ingredients, packaging and operating supplies.",
+    "فتح المواد الخام": "Open raw materials"
 }

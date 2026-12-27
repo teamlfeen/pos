@@ -190,6 +190,8 @@
     /* العمود الأخير (الإجراءات وأيقونة «الأعمدة» في رأسه) ثابت عند التمرير الأفقي (طلب حسن 02/12) */
     .list-scroll .table th:last-child { inset-inline-end: 0; z-index: 6; }
     .list-scroll .table td:last-child { @apply sticky z-[1] bg-white shadow-[inset_1px_0_0_var(--color-slate-100)] dark:bg-slate-900 dark:shadow-[inset_1px_0_0_var(--color-slate-800)]; inset-inline-end: 0; }
+    /* خلية فيها قائمة مفتوحة (⋮) تعلو خلايا الصفوف التالية الثابتة، فلا تغطي القائمة ولا تقص نصها */
+    .list-scroll .table td:has(details[open]) { z-index: 30; }
     .list-scroll[aria-busy="true"] tbody { @apply opacity-50 transition-opacity; }
     /* طريقة الاستلام في سطر السلة (TAS-2903): قائمة صغيرة بحجم الشارة */
     .pos-ful { @apply cursor-pointer rounded-full border border-slate-300 bg-transparent py-0 ps-2 pe-2 text-[11px] leading-5 text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300; }

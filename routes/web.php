@@ -1170,6 +1170,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/terminal-transactions/{uuid}', [TerminalBridgeController::class, 'status'])->whereUuid('uuid')->name('terminals.bridge.status');
     Route::post('/terminal-transactions/{uuid}/cancel', [TerminalBridgeController::class, 'cancel'])->whereUuid('uuid')->name('terminals.bridge.cancel');
     Route::get('/products', [ProductController::class, 'index'])->name('products');
+    // المواد الخام (طلب حسن 27/12): الأصناف المخزنية غير المعروضة للبيع في صفحة مستقلة بالنافذة والفلاتر نفسها
+    Route::get('/materials', [ProductController::class, 'index'])->name('products.materials');
     Route::get('/products/stock-options', [ProductController::class, 'stockOptions'])->name('products.stock-options');
     Route::get('/products/relation-options', [ProductController::class, 'relationOptions'])->name('products.relation-options');
     Route::get('/products/{product}/relations', [ProductController::class, 'relations'])->name('products.relations');
