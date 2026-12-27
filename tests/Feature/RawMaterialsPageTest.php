@@ -62,8 +62,10 @@ class RawMaterialsPageTest extends TestCase
         $this->assertSame([3, 1], [$page->viewData('summary')['products'], $page->viewData('summary')['manufactured']]);
 
         // فلتر نوع الخامة: غير المحدد مكوّن
-        $this->get(route('products.materials', ['kind' => 'ingredient']))->assertOk()->assertSee('حليب الخامة')->assertDontSee('كوب الخامة')->assertDontSee('منظف الخامة');
-        $this->get(route('products.materials', ['kind' => 'packaging']))->assertOk()->assertSee('كوب الخامة')->assertDontSee('حليب الخامة');
+        // (أسماء الخامات في قائمة مكونات النافذة أيضًا، فالفحص على صفوف الجدول)
+        $names = fn (array $q) => $this->get(route('products.materials', $q))->assertOk()->viewData('products')->pluck('name')->all();
+        $this->assertSame(['حليب الخامة'], $names(['kind' => 'ingredient']));
+        $this->assertSame(['كوب الخامة'], $names(['kind' => 'packaging']));
 
         // الصنف الذي أُلغي عنه «يُباع» ينتقل إلى المواد الخام
         $water->forceFill(['is_sellable' => false])->save();
@@ -76,7 +78,7 @@ class RawMaterialsPageTest extends TestCase
         $loc = \App\Models\Location::whereIn('branch_id', $this->owner->branchIds())->firstOrFail();
         $sup = \App\Models\Party::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'مورد الألبان', 'is_supplier' => true]);
         $this->actingAs($this->owner)->post(route('products.materials.store'), [
-            'name' => 'حليب طازج', 'material_kind' => 'ingredient', 'unit' => 'مل', 'cost' => '0.01', 'purchase_unit' => 'كرتون', 'purchase_factor' => '12000',
+            'name' => 'حليب طازج', 'material_kind' => 'ingredient', 'costing' => 'manual', 'unit' => 'مل', 'cost' => '0.01', 'purchase_unit' => 'كرتون', 'purchase_factor' => '12000',
             'preferred_supplier_id' => $sup->id, 'storage' => 'chilled', 'is_active' => 1, 'opening_location_id' => $loc->id, 'opening_qty' => '24000', 'reorder_level' => '6000',
         ])->assertSessionHasNoErrors()->assertSessionHas('status');
         $milk = Product::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'حليب طازج'])->firstOrFail();
@@ -93,21 +95,46 @@ class RawMaterialsPageTest extends TestCase
         // التعديل لا يلمس ما ضُبط من نافذة الصنف الكاملة (الوصف هنا)
         $milk->forceFill(['description' => 'وصف من كل الإعدادات'])->save();
         $this->put(route('products.materials.update', $milk), [
-            'name' => 'حليب طازج كامل الدسم', 'sku' => $milk->sku, 'material_kind' => 'ingredient', 'unit' => 'مل', 'cost' => '0.012', 'purchase_unit' => '', 'storage' => 'ambient', 'is_active' => 1,
+            'name' => 'حليب طازج كامل الدسم', 'sku' => $milk->sku, 'material_kind' => 'ingredient', 'costing' => 'manual', 'unit' => 'مل', 'cost' => '0.012', 'purchase_unit' => '', 'storage' => 'ambient', 'is_active' => 1,
         ])->assertSessionHasNoErrors();
         $milk->refresh();
         $this->assertSame(['حليب طازج كامل الدسم', 'وصف من كل الإعدادات', null, 0], [$milk->name, $milk->description, $milk->storage, $milk->units()->count()]);
 
         // وحدة الشراء بلا معامل مرفوضة، وصنف البيع لا يُعدَّل من نافذة الخامة
-        $this->post(route('products.materials.store'), ['name' => 'سكر', 'material_kind' => 'ingredient', 'unit' => 'جرام', 'purchase_unit' => 'كيس'])->assertSessionHasErrors('purchase_factor');
+        $this->post(route('products.materials.store'), ['name' => 'سكر', 'material_kind' => 'ingredient', 'costing' => 'manual', 'unit' => 'جرام', 'purchase_unit' => 'كيس'])->assertSessionHasErrors('purchase_factor');
         $water = $this->add('ماء معبأ', ['type' => 'stock', 'is_sellable' => 1, 'price' => 2]);
-        $this->put(route('products.materials.update', $water), ['name' => 'ماء', 'material_kind' => 'ingredient', 'unit' => 'حبة'])->assertStatus(422);
+        $this->put(route('products.materials.update', $water), ['name' => 'ماء', 'material_kind' => 'ingredient', 'costing' => 'manual', 'unit' => 'حبة'])->assertStatus(422);
 
         // ⋮ «أمر شراء» يفتح الأمر بسطر الخامة ووحدة شرائها
         $milk->units()->create(['establishment_id' => $milk->establishment_id, 'name' => 'كرتون', 'factor' => 12000, 'is_default_purchase' => true]);
         $unit = $milk->units()->first();
         $this->get(route('purchase-orders.create', ['product' => $milk->id]))->assertOk()
             ->assertViewHas('rows', fn ($rows) => $rows === [['product_id' => $milk->id, 'unit_id' => $unit->id, 'quantity' => 1]]);
+    }
+
+    public function test_material_cost_from_components(): void
+    {
+        $m = fn (array $p) => $this->actingAs($this->owner)->post(route('products.materials.store'), $p + ['material_kind' => 'ingredient', 'is_active' => 1])->assertSessionHasNoErrors();
+        $m(['name' => 'طماطم', 'unit' => 'جرام', 'costing' => 'manual', 'cost' => '0.004']);
+        $m(['name' => 'زيت', 'unit' => 'مل', 'costing' => 'manual', 'cost' => '0.01']);
+        $find = fn ($n) => Product::where(['establishment_id' => $this->owner->establishment_id, 'name' => $n])->firstOrFail();
+        [$tomato, $oil] = [$find('طماطم'), $find('زيت')];
+        $sup = \App\Models\Party::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'مورد', 'is_supplier' => true]);
+
+        // صلصة تُحضَّر عندنا: التكلفة مجموع المكونات لكل جرام، ولا مورد ولا وحدة شراء
+        $m(['name' => 'صلصة البيتزا', 'unit' => 'جرام', 'costing' => 'components', 'cost' => '9', 'preferred_supplier_id' => $sup->id, 'purchase_unit' => 'سطل', 'purchase_factor' => '5000',
+            'components' => [['component_id' => $tomato->id, 'quantity' => '0.8'], ['component_id' => $oil->id, 'quantity' => '0.05'], ['component_id' => '', 'quantity' => '']]]);
+        $sauce = $find('صلصة البيتزا');
+        $this->assertSame([true, false, null, 0, 0.0037], [(bool) $sauce->in_house, (bool) $sauce->is_purchasable, $sauce->preferred_supplier_id, $sauce->units()->count(), round((float) $sauce->cost, 4)]);
+        $this->assertEqualsCanonicalizing([$tomato->id, $oil->id], $sauce->components()->pluck('products.id')->all());
+        $this->assertSame('components', $sauce->load('components', 'units', 'barcodes')->materialValues()['costing']);
+        $this->get(route('products.materials'))->assertSee('data-made-here', false)->assertSee('data-cost-components', false);
+
+        // بلا مكوّن مرفوض، والعودة إلى «يدوية» تفصل المكونات وتعيد الشراء
+        $this->post(route('products.materials.store'), ['name' => 'عجينة', 'material_kind' => 'ingredient', 'unit' => 'جرام', 'costing' => 'components', 'components' => [['component_id' => '', 'quantity' => '']]])->assertSessionHasErrors('components');
+        $this->put(route('products.materials.update', $sauce), ['name' => 'صلصة البيتزا', 'material_kind' => 'ingredient', 'unit' => 'جرام', 'costing' => 'manual', 'cost' => '0.005', 'is_active' => 1])->assertSessionHasNoErrors();
+        $sauce->refresh();
+        $this->assertSame([false, true, 0, 0.005], [(bool) $sauce->in_house, (bool) $sauce->is_purchasable, $sauce->components()->count(), (float) $sauce->cost]);
     }
 
     public function test_empty_materials_page_speaks_of_materials(): void

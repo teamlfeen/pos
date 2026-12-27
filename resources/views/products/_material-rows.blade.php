@@ -24,8 +24,9 @@
             </div>
         </div></td>
         <td class="whitespace-nowrap"><span class="badge" title="{{ __(App\Models\Product::MATERIAL_KINDS[$kindKey][1]) }}" data-material-badge>{{ __(App\Models\Product::MATERIAL_KINDS[$kindKey][0]) }}</span></td>
-        <td class="text-sm">{{ $product->preferredSupplier?->name ?? '—' }}</td>
-        @if ($canCost)<td class="text-end tabular-nums whitespace-nowrap">{{ number_format((float) $product->cost, 2) }}<span class="text-xs text-slate-500"> / {{ $unitName }}</span></td>@endif
+        @php $made = $product->in_house && $product->components->isNotEmpty(); @endphp
+        <td class="text-sm">@if ($made)<span class="text-slate-500" data-made-here>{{ __('تُحضَّر عندنا') }}</span>@else{{ $product->preferredSupplier?->name ?? '—' }}@endif</td>
+        @if ($canCost)<td class="text-end tabular-nums whitespace-nowrap">{{ number_format((float) $product->cost, 2) }}<span class="text-xs text-slate-500"> / {{ $unitName }}</span>@if ($made)<div class="text-xs text-slate-500" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.App\Models\Product::unitLabel($c->unit).' '.$c->name)->join(' + ') }}" data-cost-components>{{ __('حسب :n مكوّن', ['n' => $product->components->count()]) }}</div>@endif</td>@endif
         @foreach ($locations as $location)
             @php $level = $stock[$location->id]->pivot ?? null; $under = $level && (float) $level->reorder_level > 0 && $level->quantity <= $level->reorder_level; @endphp
             <td class="text-center">

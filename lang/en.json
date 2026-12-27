@@ -24864,5 +24864,20 @@
     "هذا صنف بيع، فعدّله من «الأصناف والمخزون».": "This is a sale item; edit it from “Products and stock”.",
     "وحدة الشراء غير وحدة المخزون.": "The purchase unit must differ from the stock unit.",
     "اكتب كم :unit في وحدة الشراء.": "Enter how many :unit the purchase unit holds.",
-    "للخامة وحدة بهذا الاسم.": "The material already has a unit with this name."
+    "للخامة وحدة بهذا الاسم.": "The material already has a unit with this name.",
+    "الوحدة والتكلفة": "Unit & cost",
+    "طريقة حساب التكلفة": "Costing method",
+    "يدوية": "Manual",
+    "حسب المكونات": "From components",
+    "خامة تُشترى من مورّد: تكتب تكلفتها، وتتحدث بمتوسط تكلفة المشتريات": "Bought from a supplier: you enter its cost, and purchases update it to the average cost",
+    "خامة تُحضَّر عندنا من خامات أخرى (صلصة، عجينة): تكلفتها مجموع تكلفة مكوناتها": "Prepared in-house from other materials (sauce, dough): its cost is the sum of its components",
+    "أضف الخامات التي تدخل فيها أولًا.": "Add the materials that go into it first.",
+    "الإنتاج من «التعبئة والإنتاج» يخصم هذه المكونات ويضيف الخامة بتكلفتها.": "Production in “Packing & production” deducts these components and adds the material at their cost.",
+    "الشراء": "Purchasing",
+    "المكوّن": "Component",
+    "اختر الخامة": "Choose a material",
+    "المكونات لكل 1 :unit": "Components per 1 :unit",
+    "تُحضَّر عندنا": "Made in-house",
+    "حسب :n مكوّن": "From :n components",
+    "أضف مكوّنًا واحدًا على الأقل لحساب التكلفة من المكونات.": "Add at least one component to cost it from components."
 }

@@ -170,6 +170,9 @@ class ProductController extends Controller
             ],
             'materials' => $materials,
             'kind' => $kind,
+            // مكونات الخامة التي تُحضَّر عندنا (نافذة «خامة»): الخامات التي تدخل الوصفة بتكلفتها ووحدتها
+            'componentOptions' => $materials ? Product::where('establishment_id', $est->id)->usableIn('recipe')->where('is_sellable', false)->where('has_variants', false)->orderBy('name')
+                ->get(['id', 'name', 'unit', 'cost'])->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'unit' => Product::unitLabel($p->unit), 'cost' => (float) $p->cost])->values() : collect(),
             'materialCount' => $materials ? 0 : DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->where('type', 'stock')->where('is_sellable', false)->count(),
             'products' => $products,
             'uncategorized' => (int) $counts->uncategorized,
@@ -557,7 +560,7 @@ class ProductController extends Controller
      *
      * @return Collection<int, array{quantity: float}>
      */
-    private function saveComponents(Product $product, array $components): Collection
+    public function saveComponents(Product $product, array $components): Collection
     {
         $rows = collect($components)->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)
             ->keyBy('component_id')->map(fn ($c) => ['quantity' => (float) $c['quantity']]);

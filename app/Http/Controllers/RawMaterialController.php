@@ -27,7 +27,7 @@ class RawMaterialController extends Controller
         $product = DB::transaction(function () use ($request, $data, $estId, $stock) {
             $product = Product::create($this->attributes($data) + [
                 'establishment_id' => $estId, 'sku' => ($data['sku'] ?? null) ?: $this->nextSku($estId), 'type' => 'stock',
-                'price' => 0, 'is_sellable' => false, 'is_purchasable' => true,
+                'price' => 0, 'is_sellable' => false,
             ]);
             $this->syncDetails($product, $data);
             $qty = (float) ($data['opening_qty'] ?? 0);
@@ -77,7 +77,12 @@ class RawMaterialController extends Controller
             'unit' => ['required', 'string', 'max:20'],
             'purchase_unit' => ['nullable', 'string', 'max:40', 'different:unit'],
             'purchase_factor' => ['nullable', 'required_with:purchase_unit', 'numeric', 'gt:0', 'not_in:1', 'max:100000'],
+            // التكلفة يدوية (خامة تُشترى) أو حسب المكونات (خامة تُحضَّر عندنا من خامات أخرى، مثل الصلصة والعجينة)
+            'costing' => ['required', Rule::in(['manual', 'components'])],
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'components' => ['nullable', 'required_if:costing,components', 'array', 'max:50'],
+            'components.*.component_id' => ['nullable', 'integer'],
+            'components.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'preferred_supplier_id' => ['nullable', Rule::exists('parties', 'id')->where('establishment_id', $estId)->where('is_supplier', true)],
             'barcodes' => ['nullable', 'string', 'max:1000'],
             'storage' => ['nullable', Rule::in(array_keys(Product::STORAGE))],
@@ -90,28 +95,42 @@ class RawMaterialController extends Controller
             'purchase_unit.different' => __('وحدة الشراء غير وحدة المخزون.'),
             'purchase_factor.required_with' => __('اكتب كم :unit في وحدة الشراء.', ['unit' => $request->input('unit')]),
             'purchase_factor.not_in' => __('المعامل 1 هو الوحدة الأساسية نفسها — استخدم معاملًا مختلفًا.'),
+            'components.required_if' => __('أضف مكوّنًا واحدًا على الأقل لحساب التكلفة من المكونات.'),
         ]);
     }
 
-    /** حقول الخامة وحدها: المكوّن = null كما في نافذة الصنف، والتخزين العادي = null */
+    /** حقول الخامة وحدها: المكوّن = null كما في نافذة الصنف، والتخزين العادي = null. وما يُحضَّر عندنا لا يُشترى ولا مورّد له (TAS-3602) */
     private function attributes(array $data): array
     {
+        $made = $data['costing'] === 'components';
+
         return [
             'name' => $data['name'], 'name_en' => $data['name_en'] ?? null, 'unit' => trim($data['unit']),
             'material_kind' => $data['material_kind'] === 'ingredient' ? null : $data['material_kind'],
             'category_id' => $data['category_id'] ?? null, 'cost' => $data['cost'] ?? 0,
-            'preferred_supplier_id' => $data['preferred_supplier_id'] ?? null,
+            'preferred_supplier_id' => $made ? null : ($data['preferred_supplier_id'] ?? null),
+            'in_house' => $made, 'is_purchasable' => ! $made,
             'storage' => ($data['storage'] ?? 'ambient') === 'ambient' ? null : $data['storage'],
             'track_batches' => (bool) ($data['track_batches'] ?? false), 'is_active' => (bool) ($data['is_active'] ?? false),
         ];
     }
 
-    /** الباركود ووحدة الشراء الافتراضية (كرتون = 12 حبة)، وباقي الوحدات تبقى كما هي */
+    /** الباركود، والمكونات وتكلفتها، ووحدة الشراء الافتراضية (كرتون = 12 حبة)، وباقي الوحدات تبقى كما هي */
     private function syncDetails(Product $product, array $data): void
     {
-        app(ProductController::class)->syncBarcodes($product, $data['barcodes'] ?? '');
+        $products = app(ProductController::class);
+        $products->syncBarcodes($product, $data['barcodes'] ?? '');
+        $made = $data['costing'] === 'components';
+        // المكونات لكل وحدة واحدة من الخامة، والتكلفة مجموع تكلفتها (والإنتاج يحدّثها بالمتوسط عند كل دفعة)
+        $rows = $products->saveComponents($product, $made ? ($data['components'] ?? []) : []);
+        if ($made) {
+            if ($rows->isEmpty()) {
+                throw ValidationException::withMessages(['components' => __('أضف مكوّنًا واحدًا على الأقل لحساب التكلفة من المكونات.')]);
+            }
+            $product->update(['cost' => $product->load('components')->bundleCost()]);
+        }
         $unit = $product->units()->where('is_default_purchase', true)->first();
-        $name = trim((string) ($data['purchase_unit'] ?? ''));
+        $name = $made ? '' : trim((string) ($data['purchase_unit'] ?? ''));
         if ($name === '') {
             $unit?->delete();
 
