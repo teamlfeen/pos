@@ -35,8 +35,9 @@
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div class="mx-auto max-w-sm space-y-4 py-6">
         <div class="text-center text-sm font-semibold">{{ $est->name }}</div>
-        <div class="relative flex aspect-[1.586] flex-col rounded-2xl p-5 shadow-xl ring-1 ring-black/10" style="background: {{ $bg }}; color: {{ $col['fg'] }}; font-family: {!! $font !!}">
-            @if ($d['strip'] !== 'none' && $d['bg_style'] !== 'image')
+        @php($stampStrip = isset($c['stamps']))
+        <div @class(['relative flex flex-col rounded-2xl p-5 shadow-xl ring-1 ring-black/10', 'aspect-[1.586]' => ! $stampStrip, 'min-h-52' => $stampStrip]) style="background: {{ $bg }}; color: {{ $col['fg'] }}; font-family: {!! $font !!}">
+            @if ($d['strip'] !== 'none' && $d['bg_style'] !== 'image' && ! $stampStrip)
                 <img src="{{ route('wallet.strip', [$pass->serial, 'v' => $v.(isset($c['stamps']) ? '-'.$c['stamps']['have'] : '')]) }}" alt="" class="pointer-events-none absolute inset-0 h-full w-full rounded-2xl object-cover opacity-40">
             @endif
             {{-- الرأس: الشعار في مكانه، والعنوان واسم العلامة، وحقول الرأس --}}
@@ -56,6 +57,10 @@
                         <span class="rounded-full border border-current px-2 py-0.5"><span style="color: {{ $col['label'] }}">{{ $x['label'] }}</span> <b><bdi>{{ $show($x) }}</bdi></b></span>
                     @endforeach
                 </div>
+            @endif
+            {{-- شريط الأختام يظهر كاملًا وواضحًا كما في المحفظة، لا خلفية مقصوصة (TAS-3944) --}}
+            @if ($stampStrip)
+                <img src="{{ route('wallet.strip', [$pass->serial, 'v' => $v.'-'.$c['stamps']['have']]) }}" alt="{{ $c['stamps']['have'] }}/{{ $c['stamps']['of'] }}" class="relative -mx-5 my-3 w-[calc(100%+2.5rem)] max-w-none object-contain" data-stamps>
             @endif
             {{-- الرئيسي بخط كبير، وتسميته نص الشريط إن كُتب --}}
             <div class="relative mt-auto">

@@ -471,6 +471,9 @@ class WalletPassTest extends TestCase
         $reward(2);
         $reward(3, ['cancelled_at' => now()]);
         $this->assertSame(2, ApplePass::json($pass->fresh())['storeCard']['secondaryFields'][0]['value']);
+        // صفحة البطاقة على الويب: شريط الأختام كاملًا داخل البطاقة، لا خلفية مقصوصة باهتة (TAS-3944)
+        $this->get(route('wallet.member', $pass->serial))->assertOk()->assertSee('data-stamps', false)->assertSee('alt="0/6"', false)
+            ->assertDontSee('object-cover opacity-40', false);
         $this->assertSame(['free', '2'], [GoogleWallet::objectBody($pass->fresh())['textModulesData'][0]['id'], GoogleWallet::objectBody($pass->fresh())['textModulesData'][0]['body']]);
 
         // بلا بطاقة أختام: الشعار كبيرًا بدل الأختام، فيختلف الرسم
