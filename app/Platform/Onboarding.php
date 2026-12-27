@@ -63,6 +63,9 @@ class Onboarding
 
     private ?array $channels = null;
 
+    /** الأنشطة الفعّالة (النوع والوضع) باستعلام واحد للخطوات كلها */
+    private ?\Illuminate\Support\Collection $activities = null;
+
     public function __construct(private Establishment $est) {}
 
     /** المنشأة سحابية: كل فروعها الفعّالة سحابية (بلا محل) */
@@ -138,7 +141,7 @@ class Onboarding
     /** نشاطها الفعّال طبي (المجمع والمستشفى والعيادة والمختبر والأشعة) */
     public function medical(): bool
     {
-        return Activity::where('establishment_id', $this->est->id)->where('is_active', true)->whereIn('kind', \App\Support\ActivityCatalog::MEDICAL_KINDS)->exists();
+        return $this->activities()->whereIn('kind', \App\Support\ActivityCatalog::MEDICAL_KINDS)->isNotEmpty();
     }
 
     public static function for(Establishment $est): self
@@ -210,7 +213,12 @@ class Onboarding
     /** المطعم يصمّم المنيو، والتجزئة تفتح المتجر الإلكتروني */
     public function restaurant(): bool
     {
-        return Activity::where('establishment_id', $this->est->id)->where('is_active', true)->where('mode', 'restaurant')->exists();
+        return $this->activities()->where('mode', 'restaurant')->isNotEmpty();
+    }
+
+    private function activities(): \Illuminate\Support\Collection
+    {
+        return $this->activities ??= Activity::where('establishment_id', $this->est->id)->where('is_active', true)->get(['kind', 'mode']);
     }
 
     private function done(string $key): bool
@@ -218,7 +226,7 @@ class Onboarding
         $est = $this->est;
 
         return match ($key) {
-            'activity' => Activity::where('establishment_id', $est->id)->where('is_active', true)->exists(),
+            'activity' => $this->activities()->isNotEmpty(),
             'identity' => filled($est->settings['invoice']['logo'] ?? null),
             'branch' => ($b = $this->mainBranch()) !== null && (filled($b->address['city'] ?? null) || filled($b->map_url)),
             'products' => Product::where('establishment_id', $est->id)->exists() || (! empty(data_get($est->settings, 'product_libraries')) && ! data_get($est->settings, 'product_libraries_auto')),
