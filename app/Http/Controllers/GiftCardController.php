@@ -135,7 +135,7 @@ class GiftCardController extends Controller
         return view('gift-cards.show', [
             'card' => $giftCard->load('party', 'branch', 'user', 'invoice'),
             'transactions' => $giftCard->transactions()->with('invoice:id,public_id,number,kind', 'movement.financialAccount', 'movement.terminal', 'user:id,public_id,name', 'branch:id,public_id,code')->get(),
-            'design' => GiftCardArt::of($giftCard),
+            'design' => GiftCardArt::of($giftCard, $request->user()->establishment),
             'publicUrl' => \App\Support\StoreDomain::route('gift-cards.public', $giftCard->public_token),
             ...$this->payOptions($request),
         ]);

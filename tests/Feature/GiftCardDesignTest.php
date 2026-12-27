@@ -87,6 +87,19 @@ class GiftCardDesignTest extends TestCase
         $this->actingAs($this->owner)->put(route('gift-cards.settings'), ['validity_months' => 12, 'design' => 'nope'])->assertSessionHasErrors('design');
     }
 
+    /** BUG-4694: البطاقة القديمة بلا تصميم كانت تفتح صفحة 500 لأن GiftCard بلا علاقة establishment */
+    public function test_old_card_without_design_opens_with_the_suggested_design(): void
+    {
+        $this->kind('cafe');
+        $this->sell();
+        $card = GiftCard::latest('id')->first();
+        $card->forceFill(['design' => null])->save();
+
+        $this->assertSame('coffee', GiftCardArt::of($card->fresh()));
+        $this->actingAs($this->owner)->get(route('gift-cards.show', $card))->assertOk()->assertSee('dlg-design', false);
+        $this->actingAs($this->owner)->get(route('gift-cards.print', $card))->assertOk();
+    }
+
     public function test_change_design_of_an_issued_card(): void
     {
         $this->sell(['design' => 'classic']);

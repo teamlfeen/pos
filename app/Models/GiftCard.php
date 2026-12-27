@@ -42,6 +42,11 @@ class GiftCard extends Model
         return $this->morphMany(CashMovement::class, 'source');
     }
 
+    public function establishment(): BelongsTo
+    {
+        return $this->belongsTo(Establishment::class);
+    }
+
     public function party(): BelongsTo
     {
         return $this->belongsTo(Party::class);
