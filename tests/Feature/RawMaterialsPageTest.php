@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
@@ -181,6 +182,24 @@ class RawMaterialsPageTest extends TestCase
         // مستهلكات التشغيل لا تدخل وصفة
         $this->put(route('products.materials.update', $milk), ['material_kind' => 'supplies'] + $base + ['name' => 'حليب مؤشر', 'used_in_sent' => 1, 'used_in' => [$latte->id => '5']])->assertSessionHasErrors('used_in');
         $this->assertSame(1, $milk->usedIn()->count());
+    }
+
+    public function test_used_in_list_is_grouped_by_category(): void
+    {
+        $est = $this->owner->establishment_id;
+        $hot = Category::create(['establishment_id' => $est, 'name' => 'مشروبات ساخنة للتجميع']);
+        $sweet = Category::create(['establishment_id' => $est, 'name' => 'حلويات للتجميع']);
+        $latte = $this->add('لاتيه مجمّع', ['type' => 'made', 'price' => 15, 'category_id' => $hot->id]);
+        $cake = $this->add('كيك مجمّع', ['type' => 'made', 'price' => 12, 'category_id' => $sweet->id]);
+        $loose = $this->add('صنف بلا تصنيف مجمّع', ['type' => 'made', 'price' => 3]);
+
+        // كل تصنيف رأس فيه تأشير الكل، وأصنافه تحته، والتصنيفات بترتيب الاسم و«بلا تصنيف» أخيرًا
+        $html = $this->actingAs($this->owner)->get(route('products.materials'))->assertOk()
+            ->assertSeeInOrder(['data-used-group', 'حلويات للتجميع', 'data-used-row="'.$cake->id.'"', 'data-used-group', 'مشروبات ساخنة للتجميع', 'data-used-row="'.$latte->id.'"'], false)
+            ->assertSee(__('تأشير كل أصناف :name', ['name' => 'حلويات للتجميع']))->getContent();
+        $used = substr($html, strpos($html, 'id="mUsedRows"'));
+        $this->assertGreaterThan(strpos($used, 'مشروبات ساخنة للتجميع'), strpos($used, __('بلا تصنيف')));
+        $this->assertGreaterThan(strpos($used, __('بلا تصنيف')), strpos($used, 'data-used-row="'.$loose->id.'"'));
     }
 
     public function test_empty_materials_page_speaks_of_materials(): void

@@ -69,13 +69,27 @@
                 <label class="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" data-m-used-only>{{ __('المؤشرة فقط') }}</label>
             </div>
             <div class="mt-2 flex items-center justify-between text-xs text-slate-500"><span data-m-used-count></span><span>{{ __('الكمية بوحدة المخزون') }} (<span data-m-unit-name></span>)</span></div>
-            <div class="mt-1 {{ $recipeTargets->count() > 5 ? 'h-72' : 'max-h-72' }} divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700" id="mUsedRows">
-                @foreach ($recipeTargets as $t)
-                    <label class="flex items-center gap-3 px-3 py-2 has-[:checked]:bg-slate-50 dark:has-[:checked]:bg-slate-800/60" data-used-row="{{ $t->id }}" data-q="{{ mb_strtolower($t->name.' '.$t->sku) }}">
-                        <input type="checkbox" class="shrink-0" data-used-pick>
-                        <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium"><bdi>{{ $t->name }}</bdi></span><span class="block truncate text-xs text-slate-500">{{ $t->is_sellable ? __('صنف بيع') : __('خامة تُحضَّر عندنا') }}@if ($t->category) · {{ $t->category->name }}@endif</span></span>
-                        <input name="used_in[{{ $t->id }}]" type="number" min="0" step="any" class="input w-24 shrink-0 tabular-nums" dir="ltr" placeholder="{{ __('الكمية') }}" aria-label="{{ __('الكمية في :name', ['name' => $t->name]) }}" data-used-qty>
-                    </label>
+            {{-- الأصناف مجمّعة في تصنيفاتها (طلب حسن 27/12): الفئة تُفتح لتظهر أصنافها، وتأشيرها يؤشر أصنافها كلها، والتصنيفات بترتيب اسمها و«بلا تصنيف» أخيرًا --}}
+            <div class="mt-1 {{ $recipeTargets->count() > 5 ? 'h-72' : 'max-h-72' }} divide-y divide-slate-200 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700" id="mUsedRows">
+                @foreach ($recipeTargets->groupBy(fn ($t) => $t->category?->name ?? '')->sortKeys()->sortBy(fn ($g, $k) => $k === '') as $catName => $group)
+                    <div data-used-group>
+                        <div class="sticky top-0 z-[1] flex items-center gap-3 bg-slate-50 px-3 py-2 dark:bg-slate-800">
+                            <input type="checkbox" class="shrink-0" data-used-all aria-label="{{ __('تأشير كل أصناف :name', ['name' => $catName ?: __('بلا تصنيف')]) }}">
+                            <button type="button" class="flex min-w-0 flex-1 items-center justify-between gap-2 text-start" aria-expanded="false" data-used-toggle>
+                                <span class="truncate text-sm font-semibold"><bdi>{{ $catName ?: __('بلا تصنيف') }}</bdi></span>
+                                <span class="flex shrink-0 items-center gap-2 text-xs tabular-nums text-slate-500"><span data-used-gcount></span><svg class="size-4 transition [[aria-expanded=true]_&]:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+                            </button>
+                        </div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800" hidden data-used-body>
+                            @foreach ($group as $t)
+                                <label class="flex items-center gap-3 py-2 pe-3 ps-6 has-[:checked]:bg-slate-50 dark:has-[:checked]:bg-slate-800/60" data-used-row="{{ $t->id }}" data-q="{{ mb_strtolower($t->name.' '.$t->sku) }}">
+                                    <input type="checkbox" class="shrink-0" data-used-pick>
+                                    <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium"><bdi>{{ $t->name }}</bdi></span><span class="block truncate text-xs text-slate-500">{{ $t->is_sellable ? __('صنف بيع') : __('خامة تُحضَّر عندنا') }}@if ($t->sku) · <bdi>{{ $t->sku }}</bdi>@endif</span></span>
+                                    <input name="used_in[{{ $t->id }}]" type="number" min="0" step="any" class="input w-24 shrink-0 tabular-nums" dir="ltr" placeholder="{{ __('الكمية') }}" aria-label="{{ __('الكمية في :name', ['name' => $t->name]) }}" data-used-qty>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
                 @endforeach
                 <p class="hidden px-3 py-4 text-center text-sm text-slate-500" data-m-used-none>{{ __('لا نتائج') }}</p>
             </div>
@@ -107,9 +121,14 @@
         const used = values.used_in || {}, box = document.getElementById('mUsedRows');
         if (box) {
             f.querySelector('[data-m-used-q]').value = ''; f.querySelector('[data-m-used-only]').checked = false;
-            const rows = [...box.querySelectorAll('[data-used-row]')];
-            rows.forEach(row => { const id = row.dataset.usedRow, q = used[id]; row.hidden = id == mSelf; row.dataset.self = id == mSelf ? 1 : ''; pickUsed(row, q != null, q ?? ''); });
-            rows.sort((a, b) => (b.querySelector('[data-used-pick]').checked - a.querySelector('[data-used-pick]').checked) || a.dataset.q.localeCompare(b.dataset.q)).forEach(r => box.insertBefore(r, box.lastElementChild));
+            box.querySelectorAll('[data-used-row]').forEach(row => { const id = row.dataset.usedRow, q = used[id]; row.dataset.self = id == mSelf ? 1 : ''; pickUsed(row, q != null, q ?? ''); });
+            // داخل كل فئة: المؤشر أولًا ثم بالاسم، والفئة التي فيها مؤشر مفتوحة (وكذلك الفئة الوحيدة)
+            const groups = [...box.querySelectorAll('[data-used-group]')];
+            groups.forEach(g => {
+                const body = g.querySelector('[data-used-body]'), rows = [...body.children];
+                rows.sort((a, b) => (b.querySelector('[data-used-pick]').checked - a.querySelector('[data-used-pick]').checked) || a.dataset.q.localeCompare(b.dataset.q)).forEach(r => body.append(r));
+                usedOpen(g, groups.length === 1 || rows.some(r => !r.dataset.self && r.querySelector('[data-used-pick]').checked));
+            });
             box.scrollTop = 0; filterUsed(f);
         }
         syncMaterial(f);
@@ -122,14 +141,25 @@
         if (on) { qty.value = qty.value || qty.dataset.last || ''; } else { if (qty.value) qty.dataset.last = qty.value; qty.value = ''; }
         qty.required = on; qty.classList.toggle('invisible', !on);
     }
+    // فتح الفئة وطيّها: الحالة يختارها التاجر وتُحفظ، والبحث أو «المؤشرة فقط» يفتح مؤقتًا كل فئة فيها نتيجة
+    function usedOpen(g, open) { g.dataset.open = open ? 1 : ''; usedShow(g, open); }
+    function usedShow(g, open) { g.querySelector('[data-used-body]').hidden = !open; g.querySelector('[data-used-toggle]').setAttribute('aria-expanded', open); }
     function filterUsed(f) {
         const box = document.getElementById('mUsedRows'); if (!box) return;
         const q = f.querySelector('[data-m-used-q]').value.trim().toLowerCase(), only = f.querySelector('[data-m-used-only]').checked;
         let shown = 0, picked = 0;
-        box.querySelectorAll('[data-used-row]').forEach(row => {
-            if (row.dataset.self) return;
-            const on = row.querySelector('[data-used-pick]').checked; picked += on;
-            row.hidden = (q && !row.dataset.q.includes(q)) || (only && !on); shown += !row.hidden;
+        box.querySelectorAll('[data-used-group]').forEach(g => {
+            let gShown = 0, gPicked = 0, gAll = 0;
+            g.querySelectorAll('[data-used-row]').forEach(row => {
+                if (row.dataset.self) { row.hidden = true; return; }
+                const on = row.querySelector('[data-used-pick]').checked; gPicked += on; gAll++;
+                row.hidden = (q && !row.dataset.q.includes(q)) || (only && !on); gShown += !row.hidden;
+            });
+            picked += gPicked; shown += gShown;
+            g.hidden = !gShown;
+            usedShow(g, q || only ? gShown > 0 : !!g.dataset.open);
+            const all = g.querySelector('[data-used-all]'); all.checked = gAll > 0 && gPicked === gAll; all.indeterminate = gPicked > 0 && gPicked < gAll;
+            g.querySelector('[data-used-gcount]').textContent = gPicked ? `${gPicked} / ${gAll}` : gAll;
         });
         box.querySelector('[data-m-used-none]').classList.toggle('hidden', shown > 0);
         f.querySelector('[data-m-used-count]').textContent = !picked ? @js(__('لم تؤشر أي صنف')) : picked === 1 ? @js(__('تدخل في صنف واحد')) : picked === 2 ? @js(__('تدخل في صنفين')) : (picked <= 10 ? @js(__('تدخل في :n أصناف')) : @js(__('تدخل في :n صنفًا'))).replace(':n', picked);
@@ -167,9 +197,14 @@
     addEventListener('DOMContentLoaded', () => {
         const f = document.querySelector('#dlg-material form');
         f.addEventListener('input', e => { if (e.target.matches('[data-m-used-q]')) return filterUsed(f); syncMaterial(f); });
+        // كمية ناقصة لصنف مؤشر في تصنيف مطوي: يُفتح التصنيف ليصل التحقق إلى الحقل
+        f.addEventListener('invalid', e => { const g = e.target.closest?.('[data-used-group]'); if (g) usedShow(g, true); }, true);
+        f.addEventListener('click', e => { const t = e.target.closest('[data-used-toggle]'); if (t) { const g = t.closest('[data-used-group]'); usedOpen(g, t.getAttribute('aria-expanded') !== 'true'); } });
         f.addEventListener('change', e => {
+            // تأشير الفئة يؤشر أصنافها الظاهرة كلها (أو يلغيها) ويفتحها لكتابة الكميات
+            if (e.target.matches('[data-used-all]')) { const g = e.target.closest('[data-used-group]'); g.querySelectorAll('[data-used-row]:not([hidden])').forEach(row => pickUsed(row, e.target.checked)); if (e.target.checked) usedOpen(g, true); }
             if (e.target.matches('[data-used-pick]')) { const row = e.target.closest('[data-used-row]'); pickUsed(row, e.target.checked); if (e.target.checked) row.querySelector('[data-used-qty]').focus(); }
-            if (e.target.matches('[data-used-pick], [data-m-used-only]')) filterUsed(f);
+            if (e.target.matches('[data-used-pick], [data-used-all], [data-m-used-only]')) filterUsed(f);
             syncMaterial(f);
         });
     });

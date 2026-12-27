@@ -24895,5 +24895,6 @@
     "تدخل في صنف واحد": "Used in 1 item",
     "تدخل في صنفين": "Used in 2 items",
     "تدخل في :n أصناف": "Used in :n items",
-    "تدخل في :n صنفًا": "Used in :n items"
+    "تدخل في :n صنفًا": "Used in :n items",
+    "تأشير كل أصناف :name": "Tick all items in :name"
 }

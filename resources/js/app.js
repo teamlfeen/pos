@@ -1521,3 +1521,81 @@ document.addEventListener('change', (e) => { const w = e.target.closest?.('[data
 const syncReqGroupsOf = (form) => form?.querySelectorAll('[data-req-group]').forEach(syncReqGroup);
 document.addEventListener('click', (e) => { const b = e.target.closest?.('button:not([type=button]), input[type=submit]'); if (b) syncReqGroupsOf(b.form); }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.form) syncReqGroupsOf(e.target.form); }, true);
+
+// قوائم الاقتراحات (طلب حسن 27/12): كل <input list> يعرض قائمة النظام بتصميمه (الفاتح والداكن) لا قائمة الجهاز.
+// الـ datalist يبقى مصدر الخيارات (ويُقرأ عند كل فتح، فما يُملأ بالسكربت لاحقًا يظهر)، والحقل يبقى نصًا حرًّا يُكتب فيه غير المقترح.
+(() => {
+    let input = null, opts = [], hi = -1, menu = null;
+    const convert = (el) => { if (!el.matches?.('input[list]')) return; el.dataset.dl = el.getAttribute('list'); el.removeAttribute('list'); el.classList.add('dl-input'); el.setAttribute('autocomplete', 'off'); el.setAttribute('role', 'combobox'); el.setAttribute('aria-autocomplete', 'list'); el.setAttribute('aria-expanded', 'false'); };
+    const scan = (root) => { convert(root); root.querySelectorAll?.('input[list]').forEach(convert); };
+    scan(document.documentElement);
+    new MutationObserver((ms) => ms.forEach((m) => (m.type === 'attributes' ? convert(m.target) : m.addedNodes.forEach((n) => n.nodeType === 1 && scan(n))))).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['list'] });
+    const close = () => { menu?.remove(); input?.setAttribute('aria-expanded', 'false'); input = null; hi = -1; };
+    const place = () => {
+        if (!input || !menu) return;
+        const b = input.getBoundingClientRect(), h = menu.offsetHeight;
+        const below = b.bottom + 4 + h <= innerHeight - 8 || b.top < h + 12;
+        const x = b.left, y = below ? b.bottom + 4 : b.top - h - 4;
+        menu.style.width = b.width + 'px'; menu.style.left = x + 'px'; menu.style.top = y + 'px';
+        // داخل نافذة متحركة (transform) يُقاس الموضع منها: نصحح بالفرق بين المطلوب والفعلي
+        const r = menu.getBoundingClientRect();
+        menu.style.left = x + (x - r.left) + 'px'; menu.style.top = y + (y - r.top) + 'px';
+    };
+    const mark = (i) => {
+        hi = i;
+        menu.querySelectorAll('[role=option]').forEach((o, k) => { o.setAttribute('aria-selected', k === i ? 'true' : 'false'); if (k === i) o.scrollIntoView({ block: 'nearest' }); });
+    };
+    const pick = (v) => {
+        const el = input; close();
+        el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); el.focus();
+    };
+    const open = (el, all) => {
+        const dl = document.getElementById(el.dataset.dl);
+        const list = dl ? [...dl.options].map((o) => ({ v: o.value, l: o.label && o.label !== o.value ? o.label : '' })).filter((o) => o.v) : [];
+        const q = el.value.trim().toLowerCase();
+        // فتح الحقل أو قيمة تطابق خيارًا: كل الخيارات؛ والكتابة تصفّي
+        opts = all || list.some((o) => o.v.toLowerCase() === q) ? list : list.filter((o) => (o.v + ' ' + o.l).toLowerCase().includes(q));
+        if (!opts.length) return close();
+        if (!menu) {
+            menu = document.createElement('div');
+            menu.className = 'dl-menu fixed z-[60] max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 text-sm text-slate-700 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
+            menu.setAttribute('role', 'listbox');
+            menu.addEventListener('mousedown', (e) => e.preventDefault());
+            menu.addEventListener('click', (e) => { const o = e.target.closest('[role=option]'); if (o) pick(opts[+o.dataset.i].v); });
+        }
+        if (input && input !== el) input.setAttribute('aria-expanded', 'false');
+        input = el;
+        menu.id ||= 'dlMenu';
+        el.setAttribute('aria-controls', menu.id); el.setAttribute('aria-expanded', 'true');
+        menu.replaceChildren(...opts.map((o, i) => {
+            const d = document.createElement('div');
+            d.className = 'flex cursor-pointer items-baseline justify-between gap-3 rounded-lg px-3 py-2 hover:bg-slate-100 aria-selected:bg-slate-100 dark:hover:bg-slate-800 dark:aria-selected:bg-slate-800';
+            d.setAttribute('role', 'option'); d.dataset.i = i;
+            d.innerHTML = '<bdi class="truncate"></bdi>' + (o.l ? '<span class="truncate text-xs text-slate-500"></span>' : '');
+            d.firstChild.textContent = o.v; if (o.l) d.lastChild.textContent = o.l;
+            return d;
+        }));
+        // في النافذة المنبثقة (top layer) تُلحق بها لتظهر فوقها، وإلا بالصفحة
+        const host = el.closest('dialog[open], [popover]') || document.body;
+        if (menu.parentNode !== host) host.append(menu);
+        hi = -1; place();
+    };
+    document.addEventListener('focusin', (e) => { if (e.target.dataset?.dl) open(e.target, true); else if (input && !menu?.contains(e.target)) close(); });
+    document.addEventListener('focusout', (e) => { if (e.target === input) setTimeout(() => { if (document.activeElement !== input) close(); }, 0); });
+    document.addEventListener('click', (e) => { const el = e.target.closest?.('input[data-dl]'); if (el && !menu?.isConnected) open(el, true); });
+    document.addEventListener('input', (e) => { if (e.target.dataset?.dl && e.isTrusted) open(e.target, false); });
+    document.addEventListener('keydown', (e) => {
+        const el = e.target;
+        if (!el.dataset?.dl) return;
+        const shown = el === input && menu?.isConnected;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!shown) return open(el, true);
+            mark(e.key === 'ArrowDown' ? (hi + 1) % opts.length : (hi - 1 + opts.length) % opts.length);
+        } else if (e.key === 'Enter' && shown && hi >= 0) { e.preventDefault(); e.stopPropagation(); pick(opts[hi].v); }
+        else if (e.key === 'Escape' && shown) { e.preventDefault(); e.stopPropagation(); close(); }
+        else if (e.key === 'Tab') close();
+    }, true);
+    addEventListener('resize', place);
+    addEventListener('scroll', (e) => { if (menu?.isConnected && !menu.contains(e.target)) place(); }, true);
+})();
