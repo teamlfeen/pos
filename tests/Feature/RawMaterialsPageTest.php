@@ -56,8 +56,11 @@ class RawMaterialsPageTest extends TestCase
             // جدول الخامات: لا سعر بيع ولا «+ صنف»، و«تدخل في» تذكر الصنف الذي يستخدم الحليب
             ->assertSee(__('تدخل في'))->assertSee('data-used-in', false)->assertSee('لاتيه للبيع')->assertDontSee('<th class="text-end">'.__('السعر').'</th>', false)
             ->assertSee('id="dlg-material"', false)->assertSee(__('ابحث باسم الخامة أو رمزها أو الباركود'))
+            // النافذة أقسام في تابات جانبية لا تمرير طويل، و«الشراء» للتكلفة اليدوية فقط
+            ->assertSee('data-when="costing!=components"', false)
             ->assertSee('data-add-material', false)->assertSee('data-materials-stats', false)->assertDontSee('data-materials-hint', false)
             ->assertSee('aria-current="page"', false);
+        $this->assertMatchesRegularExpression('/id="dlg-material"[^>]*data-sec-tabs\s+data-sec-side/', $this->get(route('products.materials'))->getContent());
         $this->assertMatchesRegularExpression('/href="'.preg_quote(route('products.materials'), '/').'"[^>]*class="nav-link[^"]*active/', $page->getContent());
         $this->assertSame([3, 1], [$page->viewData('summary')['products'], $page->viewData('summary')['manufactured']]);
 

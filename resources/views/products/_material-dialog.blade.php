@@ -1,6 +1,7 @@
 {{-- نافذة «خامة» (طلب حسن 27/12): حقول الخامة وحدها، لا سعر بيع ولا قنوات ولا متجر. الحفظ في RawMaterialController،
-     و«كل الإعدادات» في قائمة الصف تفتح نافذة الصنف الكاملة لما ندر (وحدات إضافية، حقول مخصصة) --}}
-<x-form-dialog id="dlg-material" :label="__('خامة')" :action="route('products.materials.store')" :hint="__('الاسم والنوع والوحدة تكفي — الباقي اختياري.')" wide>
+     و«كل الإعدادات» في قائمة الصف تفتح نافذة الصنف الكاملة لما ندر (وحدات إضافية، حقول مخصصة).
+     الأقسام تابات جانبية مثل نافذة الصنف، فلا تمرير طويل: «الشراء» للتكلفة اليدوية فقط، و«الرصيد الأول» للإضافة فقط --}}
+<x-form-dialog id="dlg-material" :label="__('خامة')" :action="route('products.materials.store')" :hint="__('الاسم والنوع والوحدة تكفي — الباقي اختياري.')" wide tabs side>
     <div class="fd-sec">{{ __('التعريف') }}</div>
     <fieldset class="min-w-0 sm:col-span-2">
         <legend class="label">{{ __('نوع الخامة') }}</legend>
@@ -14,12 +15,9 @@
     <div><label class="label" for="mNameEn">{{ __('الاسم بالإنجليزي') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="mNameEn" name="name_en" class="input" dir="ltr" maxlength="255"></div>
     <div><label class="label" for="mSku">{{ __('رمز الخامة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="mSku" name="sku" class="input" dir="ltr" maxlength="50" placeholder="{{ __('يُولَّد تلقائيًا') }}"></div>
     <div><label class="label" for="mCat">{{ __('التصنيف') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select id="mCat" name="category_id" class="input"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select></div>
-
-    <div><label class="label" for="mBarcode">{{ __('الباركود') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="mBarcode" name="barcodes" class="input" dir="ltr" maxlength="1000" data-cam-scan placeholder="{{ __('باركود عبوة المورد') }}"></div>
+    <div class="sm:col-span-2"><label class="label" for="mBarcode">{{ __('الباركود') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="mBarcode" name="barcodes" class="input" dir="ltr" maxlength="1000" data-cam-scan placeholder="{{ __('باركود عبوة المورد') }}"></div>
 
     <div class="fd-sec">{{ __('الوحدة والتكلفة') }}</div>
-    <div><label class="label" for="mUnit">{{ __('وحدة المخزون') }}</label><input id="mUnit" name="unit" class="input" required list="mUnitList" maxlength="20" autocomplete="off" data-m-unit><datalist id="mUnitList">@foreach (['جرام', 'كجم', 'مل', 'لتر', 'حبة', 'علبة', 'كرتون'] as $mu)<option value="{{ __($mu) }}">@endforeach</datalist><p class="mt-1 text-xs text-slate-500">{{ __('أصغر وحدة تُكتب بها الوصفة ويُجرد بها الرصيد') }}</p></div>
-    <div class="hidden sm:block" aria-hidden="true"></div>
     {{-- طريقة حساب التكلفة (طلب حسن 27/12، مثل الصنف): يدوية لما يُشترى، أو حسب المكونات لما يُحضَّر عندنا من خامات أخرى --}}
     <fieldset class="min-w-0 sm:col-span-2" data-cost-mode>
         <legend class="label">{{ __('طريقة حساب التكلفة') }}</legend>
@@ -28,6 +26,7 @@
             <label class="pick-card"><input type="radio" name="costing" value="components" class="sr-only"><span class="block text-sm font-semibold">{{ __('حسب المكونات') }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __('خامة تُحضَّر عندنا من خامات أخرى (صلصة، عجينة): تكلفتها مجموع تكلفة مكوناتها') }}</span></label>
         </div>
     </fieldset>
+    <div><label class="label" for="mUnit">{{ __('وحدة المخزون') }}</label><input id="mUnit" name="unit" class="input" required list="mUnitList" maxlength="20" autocomplete="off" data-m-unit><datalist id="mUnitList">@foreach (['جرام', 'كجم', 'مل', 'لتر', 'حبة', 'علبة', 'كرتون'] as $mu)<option value="{{ __($mu) }}">@endforeach</datalist><p class="mt-1 text-xs text-slate-500">{{ __('أصغر وحدة تُكتب بها الوصفة ويُجرد بها الرصيد') }}</p></div>
     @if ($canCost)<div class="[form:has([name=costing][value=components]:checked)_&]:hidden"><label class="label" for="mCost">{{ __('التكلفة لكل وحدة') }}</label><input id="mCost" name="cost" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="0.00"><p class="mt-1 text-xs text-slate-500">{{ __('تتحدث تلقائيًا بمتوسط التكلفة عند استلام المشتريات') }}</p></div>@endif
     <div class="hidden min-w-0 sm:col-span-2 [form:has([name=costing][value=components]:checked)_&]:block" data-m-components>
         <div class="rounded-xl border border-slate-200 dark:border-slate-700">
@@ -38,11 +37,11 @@
         <p class="mt-1 text-xs text-slate-500">{{ __('الإنتاج من «التعبئة والإنتاج» يخصم هذه المكونات ويضيف الخامة بتكلفتها.') }}</p>
     </div>
 
-    <div class="fd-sec [form:has([name=costing][value=components]:checked)_&]:hidden">{{ __('الشراء') }}</div>
-    <div class="[form:has([name=costing][value=components]:checked)_&]:hidden"><label class="label" for="mSup">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select id="mSup" name="preferred_supplier_id" class="input"><option value="">—</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
-    <div class="hidden sm:block [form:has([name=costing][value=components]:checked)_&]:!hidden" aria-hidden="true"></div>
-    <div class="[form:has([name=costing][value=components]:checked)_&]:hidden"><label class="label" for="mPUnit">{{ __('وحدة الشراء') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="mPUnit" name="purchase_unit" class="input" list="mUnitList" maxlength="40" autocomplete="off" placeholder="{{ __('مثال: كرتون') }}" data-m-punit></div>
-    <div class="[form:has([name=costing][value=components]:checked)_&]:hidden"><label class="label" for="mPFactor">{{ __('تحتوي على') }}</label><div class="flex items-center gap-2"><input id="mPFactor" name="purchase_factor" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="12"><span class="shrink-0 text-sm text-slate-500" data-m-unit-name></span></div><p class="mt-1 text-xs text-slate-500" data-m-convert></p></div>
+    {{-- الشراء للخامة التي تُشترى فقط: يختفي تابه وتتعطل حقوله مع «حسب المكونات» --}}
+    <div class="fd-sec" data-when="costing!=components">{{ __('الشراء') }}</div>
+    <div class="sm:col-span-2"><label class="label" for="mSup">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select id="mSup" name="preferred_supplier_id" class="input"><option value="">—</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
+    <div><label class="label" for="mPUnit">{{ __('وحدة الشراء') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="mPUnit" name="purchase_unit" class="input" list="mUnitList" maxlength="40" autocomplete="off" placeholder="{{ __('مثال: كرتون') }}" data-m-punit></div>
+    <div><label class="label" for="mPFactor">{{ __('تحتوي على') }}</label><div class="flex items-center gap-2"><input id="mPFactor" name="purchase_factor" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="12"><span class="shrink-0 text-sm text-slate-500" data-m-unit-name></span></div><p class="mt-1 text-xs text-slate-500" data-m-convert></p></div>
 
     <div class="fd-sec">{{ __('التخزين والصلاحية') }}</div>
     <fieldset class="min-w-0 sm:col-span-2">
@@ -71,6 +70,9 @@
         openForm('dlg-material', action ? values : {unit: @js(__('جرام')), material_kind: @js($kind ?? 'ingredient'), costing: 'manual', storage: 'ambient', is_active: 1, ...values}, action);
         const f = document.querySelector('#dlg-material form');
         f.querySelectorAll('[data-new-only]').forEach(el => el.hidden = !!action);
+        // تاب «الرصيد الأول» للإضافة فقط (الترقيم يُعاد عند فتح النافذة)
+        const secs = [...f.querySelectorAll('[data-fd-body] > .fd-sec')], tab = document.querySelector(`#dlg-material [role=tab][data-i="${secs.findIndex(s => s.hasAttribute('data-new-only'))}"]`);
+        if (tab) tab.hidden = !!action;
         mSelf = action ? values.id : null; mN = 0;
         document.getElementById('mCompRows').innerHTML = '';
         (values.components || []).forEach(r => addMaterialComponent(r));
