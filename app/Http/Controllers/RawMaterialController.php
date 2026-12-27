@@ -80,8 +80,15 @@ class RawMaterialController extends Controller
             'material_kind' => ['required', Rule::in(array_keys(Product::MATERIAL_KINDS))],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
             'unit' => ['required', 'string', 'max:20'],
+            // وحدات الخامة (TAS-4024): units_sent = جدول «وحدات أخرى»، ووحدة الشراء اسم من بينها (أو فارغة = الأساسية).
+            // وبدونه الطريقة السابقة: وحدة شراء واحدة بمعاملها
+            'units_sent' => ['nullable', 'boolean'],
+            'units' => ['nullable', 'array', 'max:10'],
+            'units.*.id' => ['nullable', 'integer'],
+            'units.*.name' => ['nullable', 'string', 'max:40'],
+            'units.*.factor' => ['nullable', 'numeric', 'gt:0', 'max:1000000'],
             'purchase_unit' => ['nullable', 'string', 'max:40', 'different:unit'],
-            'purchase_factor' => ['nullable', 'required_with:purchase_unit', 'numeric', 'gt:0', 'not_in:1', 'max:100000'],
+            'purchase_factor' => ['nullable', Rule::requiredIf(fn () => ! $request->boolean('units_sent') && filled($request->input('purchase_unit'))), 'numeric', 'gt:0', 'not_in:1', 'max:100000'],
             // التكلفة يدوية (خامة تُشترى) أو حسب المكونات (خامة تُحضَّر عندنا من خامات أخرى، مثل الصلصة والعجينة)
             'costing' => ['required', Rule::in(['manual', 'components'])],
             'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
@@ -160,6 +167,11 @@ class RawMaterialController extends Controller
             $this->syncUsedIn($product, $data['used_in'] ?? []);
         }
         $this->syncBatchUnit($product, $data);
+        if (! empty($data['units_sent'])) {
+            $made ? $product->units()->update(['is_default_purchase' => false]) : $this->syncUnits($product, $data);
+
+            return;
+        }
         $unit = $product->units()->where('is_default_purchase', true)->first();
         $name = $made ? '' : trim((string) ($data['purchase_unit'] ?? ''));
         if ($name === '') {
@@ -172,6 +184,44 @@ class RawMaterialController extends Controller
         }
         $attrs = ['name' => $name, 'factor' => (float) $data['purchase_factor'], 'is_default_purchase' => true];
         $unit ? $unit->update($attrs) : $product->units()->create($attrs + ['establishment_id' => $product->establishment_id, 'sort' => 0]);
+    }
+
+    /**
+     * جدول «وحدات أخرى» (TAS-4024): كل وحدة باسمها ومعاملها بالوحدة الأساسية (علبة = 500 جرام، كرتون = 6000 جرام).
+     * السطر برقمه يُحدَّث فيبقى سعره وباركوده من «كل الإعدادات»، والمحذوف يُحذف، ووحدة الشراء الافتراضية ما اختاره التاجر منها.
+     */
+    private function syncUnits(Product $product, array $data): void
+    {
+        $base = Product::unitLabel($product->unit);
+        $rows = collect($data['units'] ?? [])->map(fn ($u) => ['id' => $u['id'] ?? null, 'name' => trim((string) ($u['name'] ?? '')), 'factor' => $u['factor'] ?? null])->filter(fn ($u) => $u['name'] !== '')->values();
+        foreach ($rows as $u) {
+            if ($u['factor'] === null || $u['factor'] === '') {
+                throw ValidationException::withMessages(['units' => __('اكتب كم :base في «:name».', ['base' => $base, 'name' => $u['name']])]);
+            }
+            if (abs((float) $u['factor'] - 1) < 0.000001 || $u['name'] === $base || $u['name'] === $product->batch_unit) {
+                throw ValidationException::withMessages(['units' => __('«:name» هي الوحدة الأساسية نفسها، فاكتب وحدة أخرى أو معاملًا غير 1.', ['name' => $u['name']])]);
+            }
+        }
+        if ($dup = $rows->pluck('name')->duplicates()->first()) {
+            throw ValidationException::withMessages(['units' => __('الوحدة «:name» مكررة.', ['name' => $dup])]);
+        }
+        $purchase = trim((string) ($data['purchase_unit'] ?? ''));
+        if ($purchase !== '' && ! $rows->contains('name', $purchase)) {
+            throw ValidationException::withMessages(['purchase_unit' => __('اختر وحدة الشراء من وحدات الخامة.')]);
+        }
+        $existing = $product->units()->when($product->batch_unit, fn ($q) => $q->where('name', '!=', $product->batch_unit))->get()->keyBy('id');
+        $keep = [];
+        foreach ($rows as $i => $u) {
+            $attrs = ['name' => $u['name'], 'factor' => (float) $u['factor'], 'is_default_purchase' => $u['name'] === $purchase, 'sort' => $i];
+            $row = $existing[(int) $u['id']] ?? $existing->firstWhere('name', $u['name']);
+            if ($row) {
+                $row->update($attrs);
+            } else {
+                $row = $product->units()->create($attrs + ['establishment_id' => $product->establishment_id]);
+            }
+            $keep[] = $row->id;
+        }
+        $existing->except($keep)->each->delete();
     }
 
     /**

@@ -572,7 +572,7 @@ class Product extends Model
     }
 
     /** وحدات تحويل قياسية من وحدة المخزون (جرام من الكيلو، ومل من اللتر)، والاسم بالعربية كما تُحفظ الوحدة */
-    private const SUB_UNITS = ['كجم' => ['جرام', 0.001], 'جرام' => ['كجم', 1000], 'لتر' => ['مل', 0.001], 'مل' => ['لتر', 1000]];
+    private const SUB_UNITS = ['كجم' => ['جرام', 0.001], 'جرام' => ['كجم', 1000.0], 'لتر' => ['مل', 0.001], 'مل' => ['لتر', 1000.0]];
 
     /**
      * الوحدات التي يُكتب بها الصنف مكوّنًا في وصفة (TAS-4024) [اسم => كم وحدة مخزون]: وحدة المخزون، ووحداته (كرتون = 12، والكيكة الكاملة = 8 قطع)،
@@ -609,6 +609,8 @@ class Product extends Model
             'sale' => $this->is_sellable ? 'sell' : 'prep', 'price' => $this->is_sellable ? (float) $this->price : null,
             'batch_price' => $this->portions ? $this->units->firstWhere('name', $this->batch_unit)?->price : null,
             'purchase_unit' => $purchase?->name, 'purchase_factor' => $purchase ? (float) $purchase->factor : null,
+            // وحدات الخامة الأخرى بمعاملها (TAS-4024)، بلا الوحدة الكاملة للمُحضَّر المقسَّم (يديرها التقسيم)
+            'units' => $this->units->reject(fn ($u) => $this->portions && $u->name === $this->batch_unit)->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor]),
             'preferred_supplier_id' => $this->preferred_supplier_id, 'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'storage' => $this->storage ?? 'ambient', 'track_batches' => (int) $this->track_batches, 'is_active' => (int) $this->is_active,
         ];

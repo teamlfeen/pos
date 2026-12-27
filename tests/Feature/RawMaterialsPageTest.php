@@ -197,8 +197,9 @@ class RawMaterialsPageTest extends TestCase
         $html = $this->actingAs($this->owner)->get(route('products.materials'))->assertOk()
             ->assertSeeInOrder(['data-used-group', 'حلويات للتجميع', 'data-used-row="'.$cake->id.'"', 'data-used-group', 'مشروبات ساخنة للتجميع', 'data-used-row="'.$latte->id.'"'], false)
             ->assertSee(__('تأشير كل أصناف :name', ['name' => 'حلويات للتجميع']))
-            // وحدة المخزون تُختار أيضًا بجانب «تحتوي على» في تاب الشراء (لا نص ثابت)
-            ->assertSee('list="mUnitList" maxlength="20" autocomplete="off" aria-label="'.__('وحدة المخزون').'"', false)->getContent();
+            // وحدة المخزون في مكان واحد، وتحتها «وحدات أخرى» بمعاملها، ووحدة الشراء تُختار منها (TAS-4024، لا تكرار في تاب الشراء)
+            ->assertSee('id="mUnitRows"', false)->assertSee('name="units_sent"', false)->assertSee('<select id="mPUnit" name="purchase_unit"', false)
+            ->assertDontSee('data-m-unit-mirror', false)->getContent();
         $used = substr($html, strpos($html, 'id="mUsedRows"'));
         $this->assertGreaterThan(strpos($used, 'مشروبات ساخنة للتجميع'), strpos($used, __('بلا تصنيف')));
         $this->assertGreaterThan(strpos($used, __('بلا تصنيف')), strpos($used, 'data-used-row="'.$loose->id.'"'));

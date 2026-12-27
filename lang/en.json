@@ -24920,5 +24920,14 @@
     "1 :whole = :n × :portion": "1 :whole = :n × :portion",
     "وحدة الإنتاج": "Production unit",
     "ما تُنتجه الوصفة الواحدة: كيكة، قدر، عجينة، لتر": "What one recipe makes: a cake, a pot, a dough batch, a litre",
-    ":n :unit = :q :portion": ":n :unit = :q :portion"
+    ":n :unit = :q :portion": ":n :unit = :q :portion",
+    "وحدات أخرى": "Other units",
+    "كم وحدة أساسية في كل وحدة": "How many base units in each",
+    "مثال: العلبة 500 جرام والكرتون 6000 جرام، أو الكرتون 12 حبة. تُكتب الوصفة وأوامر الشراء بأي منها، والرصيد بالوحدة الأساسية.": "Example: a box is 500 g and a carton 6000 g, or a carton is 12 pieces. Recipes and purchase orders can use any of them; stock is kept in the base unit.",
+    "المعامل": "Factor",
+    "أضف الكرتون أو الكيس في «وحدات أخرى» لتختاره هنا.": "Add the carton or bag under «Other units» to choose it here.",
+    "اكتب كم :base في «:name».": "Enter how many :base are in «:name».",
+    "«:name» هي الوحدة الأساسية نفسها، فاكتب وحدة أخرى أو معاملًا غير 1.": "«:name» is the base unit itself; enter another unit or a factor other than 1.",
+    "الوحدة «:name» مكررة.": "The unit «:name» is repeated.",
+    "اختر وحدة الشراء من وحدات الخامة.": "Choose the purchase unit from the material's units."
 }

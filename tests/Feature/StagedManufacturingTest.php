@@ -150,6 +150,31 @@ class StagedManufacturingTest extends TestCase
         $this->assertEqualsWithDelta(12, (float) $cake->units()->where('name', 'كيكة')->value('factor'), 0.001);
     }
 
+    public function test_material_units_table_sets_several_units_and_the_purchase_unit(): void
+    {
+        $milk = $this->material('حليب الوحدات', ['unit' => 'مل', 'cost' => 0.01, 'units_sent' => 1, 'purchase_unit' => 'كرتون',
+            'units' => [['name' => 'علبة', 'factor' => 1000], ['name' => 'كرتون', 'factor' => 12000]]]);
+        $units = $milk->units()->orderBy('sort')->get();
+        $this->assertSame([['علبة', 1000.0, false], ['كرتون', 12000.0, true]], $units->map(fn ($u) => [$u->name, (float) $u->factor, $u->is_default_purchase])->all());
+        // الوصفة تكتب الحليب بالعلبة أو باللتر (التحويل القياسي من المل)
+        $this->assertSame(['مل' => 1.0, 'علبة' => 1000.0, 'كرتون' => 12000.0, 'لتر' => 1000.0], $milk->load('units')->recipeUnits());
+        $values = $milk->load('components', 'usedIn')->materialValues();
+        $this->assertSame('كرتون', $values['purchase_unit']);
+        $this->assertCount(2, $values['units']);
+
+        // التعديل: يبقى سطر العلبة برقمه (وسعره)، وتُحذف الوحدة المزالة، ووحدة الشراء تتغير
+        $box = $units->first();
+        $box->update(['price' => 9]);
+        $base = ['name' => 'حليب الوحدات', 'material_kind' => 'ingredient', 'costing' => 'manual', 'unit' => 'مل', 'cost' => 0.01, 'is_active' => 1, 'units_sent' => 1];
+        $this->put(route('products.materials.update', $milk), $base + ['purchase_unit' => 'علبة', 'units' => [['id' => $box->id, 'name' => 'علبة', 'factor' => 1000]]])->assertSessionHasNoErrors();
+        $this->assertSame([[$box->id, 'علبة', true, 9.0]], $milk->units()->get()->map(fn ($u) => [$u->id, $u->name, $u->is_default_purchase, (float) $u->price])->all());
+
+        // أخطاء: معامل 1، وتكرار، ووحدة شراء ليست من الوحدات
+        $this->put(route('products.materials.update', $milk), $base + ['units' => [['name' => 'كوب', 'factor' => 1]]])->assertSessionHasErrors('units');
+        $this->put(route('products.materials.update', $milk), $base + ['units' => [['name' => 'علبة', 'factor' => 1000], ['name' => 'علبة', 'factor' => 500]]])->assertSessionHasErrors('units');
+        $this->put(route('products.materials.update', $milk), $base + ['purchase_unit' => 'كيس', 'units' => [['name' => 'علبة', 'factor' => 1000]]])->assertSessionHasErrors('purchase_unit');
+    }
+
     public function test_dough_split_into_thirds_converts_without_rounding_error(): void
     {
         $flour = $this->material('دقيق العجين', ['unit' => 'كجم', 'cost' => 3]);
