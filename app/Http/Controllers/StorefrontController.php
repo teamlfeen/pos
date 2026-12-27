@@ -2357,7 +2357,7 @@ class StorefrontController extends Controller
             'lead_url' => StoreDomain::route('store.vehicle-lead', $store->slug),
             // «طلب شراء» بدل السلة، وتفصيل السعر قبل الضريبة وبعدها، وملاحظة السعر، وروابط صفحات المعرض (TAS-3952)
             'request' => Vehicles::requestMode($est),
-            'vat' => filled($est->vat_number) ? (float) Tax::forSale($head, $est)['vat_rate'] : 0.0,
+            'vat' => $est->chargesVat() ? (float) Tax::forSale($head, $est)['vat_rate'] : 0.0,
             'price_note' => Vehicles::priceNote($est),
             'links' => self::vehicleLinks($store),
             'inspection' => ($ins = Vehicles::inspectionReport($head)) ? $ins + ['url' => StoreDomain::route('store.vehicle-report', [$store->slug, $head->public_id])] : null,

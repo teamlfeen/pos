@@ -17,7 +17,7 @@
                 <span id="was" class="text-base text-slate-400 line-through tabular-nums {{ $sel['offer'] || ($sel['was'] ?? null) ? '' : 'hidden' }}">{{ $f($sel['offer'] ? $sel['price'] : ($sel['was'] ?? $sel['price'])) }}</span>
             </div>
             <div id="bbSum" class="hidden text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400" data-bb-sum></div>
-            <div class="text-xs text-slate-500"><span id="offerName" dir="auto" class="font-medium text-accent-600 {{ $sel['offer'] ? '' : 'hidden' }}">{{ $sel['offer']['name'] ?? '' }}</span>@if (filled($store->establishment->vat_number)) {{ __('شامل الضريبة') }}@endif</div>
+            <div class="text-xs text-slate-500"><span id="offerName" dir="auto" class="font-medium text-accent-600 {{ $sel['offer'] ? '' : 'hidden' }}">{{ $sel['offer']['name'] ?? '' }}</span>@if ($store->establishment->chargesVat()) {{ __('شامل الضريبة') }}@endif</div>
             @if ($vReq && $vehicle['vat'] > 0)<div class="text-xs text-slate-500 tabular-nums" id="vatBreak" data-vat="{{ $vehicle['vat'] }}"></div>@endif
         </div>
         @if ($buyBar['qty'])

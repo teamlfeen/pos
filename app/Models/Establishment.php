@@ -299,6 +299,15 @@ class Establishment extends Model
         return $this->hasMany(FinancialAccount::class);
     }
 
+    /**
+     * هل تحصّل المنشأة ضريبة القيمة المضافة: المسجلة برقم ضريبي، أو المعاينة التي أُخفي رقمها لأنه غير حقيقي (preview_vat، TAS-3952)
+     * فتبقى أسعارها شاملة الضريبة بتفصيلها كمعرض حقيقي، بلا رقم ظاهر
+     */
+    public function chargesVat(): bool
+    {
+        return filled($this->vat_number) || ! empty($this->settings['preview_vat']);
+    }
+
     public function subscription(): HasOne
     {
         return $this->hasOne(Subscription::class);

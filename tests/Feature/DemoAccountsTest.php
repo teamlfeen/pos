@@ -184,6 +184,12 @@ class DemoAccountsTest extends TestCase
         $this->assertStringNotContainsString('الرقم الضريبي', $html);
         $this->assertStringNotContainsString('ضمان الوكيل', $html);
         $this->assertSame(['تمويل بنكي', 'تمويل تأجيري'], array_column(Vehicles::settings($est->fresh())['finance']['providers'], 'name'));
+        // TAS-3952: بلا رقم ظاهر يبقى المعرض مسجلًا في الضريبة، فصفحة السيارة تعرض «شامل الضريبة» وتفصيل السعر قبل الضريبة
+        $this->assertTrue($est->fresh()->chargesVat());
+        $car = Product::where('establishment_id', $est->id)->where('sku', 'FLEET-MODELY')->firstOrFail();
+        $page = $this->get(route('store.product', [$store->slug, $car->public_id]))->assertOk()
+            ->assertSee('id="vatBreak" data-vat="15"', false)->assertSee('شامل الضريبة')->getContent();
+        $this->assertStringNotContainsString('الرقم الضريبي', $page);
     }
 
     /** TAS-3174: الرابط الموقّع يفتح لوحة تحكم حساب المعاينة بلا كلمة مرور، ولا يفتح حسابًا آخر */

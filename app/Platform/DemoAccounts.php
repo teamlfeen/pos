@@ -946,6 +946,11 @@ class DemoAccounts
             $est->update(['vat_number' => null, 'cr_number' => null]);
             $n++;
         }
+        // الرقم الضريبي مخفي لأنه غير حقيقي، لكن المعرض يبقى مسجلًا في الضريبة: أسعار شاملة وتفصيل السعر قبل الضريبة (TAS-3952)
+        if (empty($est->settings['preview_vat'])) {
+            $est->update(['settings' => ['preview_vat' => true] + ($est->settings ?? [])]);
+            $n++;
+        }
         // حاسبة التمويل: جهات التمويل الافتراضية بنوك حقيقية بنسب تقديرية، فتُستبدل في المعاينة بأسماء عامة
         if (! isset($est->settings['vehicles']['finance']['providers'])) {
             $s = $est->settings ?? [];
