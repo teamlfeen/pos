@@ -191,6 +191,26 @@ class ActivityCatalog
         return array_filter(self::SECTORS, fn ($s) => $mode === null || $s['mode'] === $mode);
     }
 
+    /** أنشطة بوابة لفين الطبي (TAS-3064) */
+    public const MEDICAL_KINDS = ['medical_center', 'hospital', 'clinic', 'medical_lab', 'radiology'];
+
+    /**
+     * القطاعات كما تُعرض في قائمة اختيار النشاط: على نطاق بوابة لفين الطبي تأتي الأنشطة الطبية أولًا في «الرعاية الصحية»
+     * بدل أن تُدفن في آخر «الخدمات» (BUG-4572). المفاتيح والفئة (retail) كما هي، فالتحقق والتجهيز لا يتغيران.
+     */
+    public static function pickerSectors(?string $mode = null): array
+    {
+        $sectors = self::sectors($mode);
+        if (! Brand::onMed() || ! isset($sectors['services'])) {
+            return $sectors;
+        }
+        $kinds = $sectors['services']['kinds'];
+        $health = array_map(fn ($k) => $kinds[$k], array_combine(self::MEDICAL_KINDS, self::MEDICAL_KINDS));
+        $sectors['services']['kinds'] = array_diff_key($kinds, $health);
+
+        return ['health' => ['label' => 'الرعاية الصحية', 'kinds' => $health] + $sectors['services']] + $sectors;
+    }
+
     /** [kind => label] لأنشطة طريقة بيع واحدة (أو كل الأنشطة) */
     public static function kinds(?string $mode = null): array
     {

@@ -88,4 +88,37 @@ class MedPortalTest extends TestCase
         $this->assertFalse(Brand::onMed());
         $this->assertSame('https://pos.lfeen.com/pos', Brand::posUrl('https://pos.lfeen.com/pos'));
     }
+
+    public function test_signup_on_med_host_puts_medical_facilities_first_and_speaks_of_the_facility(): void
+    {
+        config(['platform.signup_enabled' => true]);
+        $this->get('https://med.lfeen.com/signup')->assertOk()
+            ->assertSee('سجّل منشأتك الطبية')->assertSee('اسم المنشأة')->assertDontSee('سجّل متجرك')->assertDontSee('اسم المتجر</label>', false);
+        $this->post('https://med.lfeen.com/signup', ['store_name' => 'مجمع الشفاء', 'owner_name' => 'سعد', 'email' => 'saad@shifa.test', 'phone' => '0551234599', 'terms' => '1'])->assertRedirect();
+        \App\Models\SignupRequest::query()->latest('id')->firstOrFail()
+            ->forceFill(['phone_verified_at' => now(), 'email_verified_at' => now(), 'password' => 'Secret123', 'setup_method' => 'manual'])->save();
+
+        // الخطوة 5: «مجمع طبي» مختار، والأنشطة الطبية أول مجموعة، ولا سؤال عن القناة والفئة (BUG-4572)
+        $html = $this->get('https://med.lfeen.com/signup/setup')->assertOk()
+            ->assertSee('إعداد المنشأة')->assertSee('نوع المنشأة')->assertSee('إنشاء المنشأة')->assertDontSee('إعداد المتجر')
+            ->assertSee('<fieldset class="sm:col-span-2" data-channels  hidden', false)->getContent();
+        $this->assertMatchesRegularExpression('/<option value="medical_center"\s+selected/', $html);
+        $this->assertSame(strpos($html, '<optgroup label='), strpos($html, '<optgroup label="الرعاية الصحية">'));
+
+        // على pos يبقى التسجيل كما هو
+        app()->instance('request', \Illuminate\Http\Request::create('https://pos.lfeen.com/signup'));
+        $this->assertArrayNotHasKey('health', \App\Support\ActivityCatalog::pickerSectors('retail'));
+    }
+
+    public function test_medical_onboarding_has_services_and_first_visit_without_store_step(): void
+    {
+        $est = $this->owner->establishment;
+        \App\Models\Activity::where('establishment_id', $est->id)->update(['is_active' => false]);
+        \App\Models\Activity::create(['establishment_id' => $est->id, 'name' => 'مجمع طبي', 'mode' => 'retail', 'kind' => 'medical_center', 'is_active' => true]);
+
+        $steps = \App\Platform\Onboarding::for($est->fresh())->definitions();
+        $this->assertArrayNotHasKey('channel', $steps);
+        $this->assertSame(['الخدمات والأسعار', 'أول زيارة'], [$steps['products'][0], $steps['sale'][0]]);
+        $this->actingAs($this->owner)->get('https://pos.lfeen.com/getting-started/sale')->assertOk()->assertSee('افتح الاستقبال');
+    }
 }

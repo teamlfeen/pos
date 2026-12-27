@@ -53,6 +53,12 @@ class Onboarding
         'menu' => ['أول طلب', 'شارك رابط منيوك واستقبل أول طلب من عملائك.', 'receipt'],
     ];
 
+    /** المنشأة الطبية (BUG-4572): خدماتها ورسومها بدل المنتجات، ولا متجر ولا منيو، وأول بيع زيارة مريض */
+    private const MEDICAL = [
+        'products' => ['الخدمات والأسعار', 'رسوم الكشف والإجراءات، والأدوية والمستلزمات، وتحاليل المختبر إن كانت عندك.', 'box'],
+        'sale' => ['أول زيارة', 'سجّل أول مريض من الاستقبال، وافتح له زيارة، وأصدر فاتورتها.', 'receipt'],
+    ];
+
     private ?bool $cloud = null;
 
     private ?array $channels = null;
@@ -121,8 +127,18 @@ class Onboarding
         if (($first = $this->firstSale()) !== 'pos') {
             $steps['sale'] = self::FIRST[$first];
         }
+        if ($this->medical()) {
+            unset($steps['channel']);
+            $steps = array_replace($steps, self::MEDICAL);
+        }
 
         return $steps;
+    }
+
+    /** نشاطها الفعّال طبي (المجمع والمستشفى والعيادة والمختبر والأشعة) */
+    public function medical(): bool
+    {
+        return Activity::where('establishment_id', $this->est->id)->where('is_active', true)->whereIn('kind', \App\Support\ActivityCatalog::MEDICAL_KINDS)->exists();
     }
 
     public static function for(Establishment $est): self

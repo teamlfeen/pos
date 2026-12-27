@@ -1,8 +1,10 @@
 @php
     $en = app()->getLocale() === 'en';
     $otherOpen = filled(old('store_name_other', $req?->store_name_other)) || $errors->has('store_name_other');
+    // بوابة لفين الطبي (BUG-4572): «المنشأة» بدل «المتجر»
+    $med = \App\Support\Brand::onMed();
 @endphp
-<x-signup-shell step="details" :req="$req" :heading="__('سجّل متجرك')" :subheading="__('ابدأ ببياناتك، ثم نتحقق من جوالك وبريدك، وبعدها تجهّز متجرك.')">
+<x-signup-shell step="details" :req="$req" :heading="$med ? __('سجّل منشأتك الطبية') : __('سجّل متجرك')" :subheading="$med ? __('ابدأ ببياناتك، ثم نتحقق من جوالك وبريدك، وبعدها تجهّز منشأتك.') : __('ابدأ ببياناتك، ثم نتحقق من جوالك وبريدك، وبعدها تجهّز متجرك.')">
     {{-- إحالة التاجر (TAS-3951): العلامة التجارية للمتجر المحيل فقط، ولا يُذكر شيء إن لم تكن له علامة --}}
     @if (! empty($referrer))
         <p class="mb-5 rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-800" data-referrer>{!! __('دعاك :brand إلى نظام لفين', ['brand' => '<strong>'.e($referrer).'</strong>']) !!}</p>
@@ -17,8 +19,8 @@
             <div class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700 sm:col-span-2 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" role="alert">{{ __('راجع الحقول المظللة ثم أعد المحاولة.') }}</div>
         @endif
         @foreach ([
-            ['store_name', 'اسم المتجر', 'text', 'organization', false, true],
-            ['store_name_other', 'اسم المتجر بالإنجليزية (اختياري)', 'text', 'off', false, true],
+            ['store_name', $med ? 'اسم المنشأة' : 'اسم المتجر', 'text', 'organization', false, true],
+            ['store_name_other', $med ? 'اسم المنشأة بالإنجليزية (اختياري)' : 'اسم المتجر بالإنجليزية (اختياري)', 'text', 'off', false, true],
             ['owner_name', 'اسم المالك', 'text', 'name', false, true],
             ['phone', 'رقم الجوال', 'tel', 'tel', true, false],
             ['email', 'البريد الإلكتروني', 'email', 'email', true, false],
@@ -32,7 +34,7 @@
                     @unless ($name === 'store_name_other') required @endunless
                     @class(['input py-2.5', 'border-red-500' => $errors->has($name)])>
                 @if ($name === 'store_name')
-                    <p class="mt-1 text-xs text-slate-500">{{ __('الاسم الذي يعرفك به عملاؤك (العلامة التجارية)، ويظهر في الفواتير والمتجر.') }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ $med ? __('الاسم الذي يعرفك به مرضاك، ويظهر في الفواتير والتقارير.') : __('الاسم الذي يعرفك به عملاؤك (العلامة التجارية)، ويظهر في الفواتير والمتجر.') }}</p>
                     {{-- الاسم باللغة الأخرى عند الطلب فقط (#130) --}}
                     <button type="button" class="mt-2 inline-flex items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline" data-other-add @if ($otherOpen) hidden @endif>
                         <span aria-hidden="true">+</span><span data-other-add-label>{{ __('إضافة الاسم بالإنجليزية') }}</span>
@@ -58,7 +60,7 @@
             if (!first || !other) return;
             const label = document.querySelector('label[for="store_name_other"]'), wrap = document.querySelector('[data-other-wrap]');
             const add = document.querySelector('[data-other-add]'), addLabel = document.querySelector('[data-other-add-label]');
-            const text = {{ \Illuminate\Support\Js::from(['ar' => __('اسم المتجر بالعربية (اختياري)'), 'en' => __('اسم المتجر بالإنجليزية (اختياري)'), 'addAr' => __('إضافة الاسم بالعربية'), 'addEn' => __('إضافة الاسم بالإنجليزية')]) }};
+            const text = {{ \Illuminate\Support\Js::from(['ar' => $med ? __('اسم المنشأة بالعربية (اختياري)') : __('اسم المتجر بالعربية (اختياري)'), 'en' => $med ? __('اسم المنشأة بالإنجليزية (اختياري)') : __('اسم المتجر بالإنجليزية (اختياري)'), 'addAr' => __('إضافة الاسم بالعربية'), 'addEn' => __('إضافة الاسم بالإنجليزية')]) }};
             const sync = () => {
                 const latin = first.value.trim() !== '' && !/\p{Script=Arabic}/u.test(first.value);
                 label.textContent = latin ? text.ar : text.en;

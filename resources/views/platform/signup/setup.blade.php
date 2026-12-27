@@ -1,19 +1,21 @@
 @php
     $ai = $req->setup_method === 'ai';
-    $mode = old('business_mode', $suggestion['mode'] ?? $req->business_mode);
-    $kind = old('business_kind', $suggestion['kind'] ?? null);
+    // بوابة لفين الطبي (BUG-4572): المنشأة الطبية تعمل من مقرها بالتجزئة، و«مجمع طبي» مختار مسبقًا، فلا يُسأل عن القناة والفئة
+    $med = \App\Support\Brand::onMed();
+    $mode = old('business_mode', $suggestion['mode'] ?? $req->business_mode ?? ($med ? 'retail' : null));
+    $kind = old('business_kind', $suggestion['kind'] ?? ($med ? 'medical_center' : null));
     $sells = old('sells_at', $suggestion['sells'] ?? (($suggestion['site'] ?? null) === 'cloud' ? 'online' : 'shop'));
     // «أين تبيع؟» باختيار متعدد (TAS-3921)، والمقترح من المساعد أو من مكان البيع القديم
-    $chosen = (array) old('channels', \App\Platform\ServicePricing::channelsFromSells($sells, $mode));
+    $chosen = $med ? ['shop'] : (array) old('channels', \App\Platform\ServicePricing::channelsFromSells($sells, $mode));
 @endphp
-<x-signup-shell step="setup" :req="$req" :heading="__('إعداد المتجر')" :subheading="$ai ? __('صف نشاطك ونقترح الإعداد المناسب، ثم راجعه وأكمل.') : __('اختر نوع نشاطك وطريقة عملك، ثم أكمل لتجهيز متجرك.')">
+<x-signup-shell step="setup" :req="$req" :heading="$med ? __('إعداد المنشأة') : __('إعداد المتجر')" :subheading="$med ? __('اختر نوع منشأتك الطبية، ثم أكمل لتجهيز العيادات والاستقبال والمختبر.') : ($ai ? __('صف نشاطك ونقترح الإعداد المناسب، ثم راجعه وأكمل.') : __('اختر نوع نشاطك وطريقة عملك، ثم أكمل لتجهيز متجرك.'))">
     <form method="POST" action="{{ route('signup.complete') }}" class="grid gap-x-4 gap-y-6 sm:grid-cols-2" novalidate data-signup-setup>
         @csrf
         @if ($errors->any())
             <div class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700 sm:col-span-2 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" role="alert">{{ $errors->first() }}</div>
         @endif
 
-        @if ($ai)
+        @if ($ai && ! $med)
             {{-- الإعداد بالذكاء الاصطناعي: الوصف يقترح الفئة والنشاط ونوع الفرع، والمالك يراجع قبل الإكمال --}}
             <div class="rounded-2xl border border-slate-200 p-4 sm:col-span-2 dark:border-slate-700" data-ai-box>
                 <label class="label" for="description">{{ __('صف نشاطك بجملة أو جملتين') }}</label>
@@ -27,7 +29,7 @@
         @endif
 
         {{-- «أين تبيع؟» أول سؤال (TAS-3921، القرار أ في TAS-3919): قناة أو أكثر، ومنها الفروع والقائمة ولوحة التحكم والخدمات --}}
-        <fieldset class="sm:col-span-2" data-channels>
+        <fieldset class="sm:col-span-2" data-channels @if ($med) hidden @endif>
             <legend class="label">{{ __('أين تبيع؟') }}</legend>
             <p class="-mt-1 mb-2 text-xs text-slate-500">{{ __('اختر كل ما ينطبق عليك، ونجهّز لك النظام بحسبه. تُضاف قناة أخرى لاحقًا من الفروع.') }}</p>
             <div class="grid gap-2 sm:grid-cols-3">
@@ -48,8 +50,8 @@
         </fieldset>
 
         <fieldset class="sm:col-span-2" data-business-mode>
-            <legend class="label">{{ __('فئة النشاط') }}</legend>
-            <div class="grid gap-2 sm:grid-cols-3">
+            <legend class="label" @if ($med) hidden @endif>{{ __('فئة النشاط') }}</legend>
+            <div class="grid gap-2 sm:grid-cols-3" @if ($med) hidden @endif>
                 @foreach ([
                     'retail' => ['التجزئة', 'بقالة، سوبر ماركت، قطع غيار، إلكترونيات، ملابس…', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5'],
                     'restaurant' => ['المطاعم والمقاهي', 'مطعم، مقهى، مخبز… بالطاولات والمطبخ والسفري والتوصيل.', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4'],
@@ -63,7 +65,7 @@
                 @endforeach
             </div>
             @error('business_mode')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-            <div class="mt-3"><label class="label">{{ __('النشاط') }}</label>
+            <div @class(['mt-3' => ! $med])><label class="label">{{ $med ? __('نوع المنشأة') : __('النشاط') }}</label>
                 @include('partials.business-kind', ['mode' => $mode, 'kind' => $kind])
                 @error('business_kind')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
         </fieldset>
@@ -84,8 +86,9 @@
             <fieldset class="sm:col-span-2" data-services data-calc="{{ json_encode($calc) }}">
                 <legend class="label">{{ __('الخدمات التي تحتاجها') }}</legend>
                 <p class="-mt-1 mb-2 text-xs text-slate-500">{{ __('اخترنا لك ما يناسب نشاطك، وغيّره كما تشاء. تُضاف خدمة أو فرع لاحقًا من صفحة الاشتراك.') }}</p>
-                <div class="grid gap-2 sm:grid-cols-3">
+                <div @class(['grid gap-2', 'sm:grid-cols-3' => ! $med])>
                     @foreach ($coreServices as $svc)
+                        @continue($med && in_array($svc->key, ['store', 'menu'], true)) {{-- المنشأة الطبية بلا متجر ولا منيو (BUG-4572) --}}
                         <label class="flex cursor-pointer flex-col rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
                             <span class="flex items-center gap-2 font-bold"><input type="checkbox" name="services[]" value="{{ $svc->key }}" @checked(in_array($svc->key, (array) $picked, true))> {{ $svc->label() }}</span>
                             <span class="mt-1 text-xs text-slate-500">{{ $svc->label('description') }}</span>
@@ -112,13 +115,13 @@
                 @error('cycle')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 @if ($u)
                     <p class="mt-2 text-xs text-slate-500" data-unified-note>{{ __('سعر واحد لكل الأنشطة لقناة بيع واحدة وفرع واحد فيه :registers و:users. السنوي :yearly ريال للسنة الأولى (:month ريال شهريًا بدل :monthly)، ثم :renewal ريال لكل تجديد. وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.', ['registers' => trans_choice(\App\Models\CoreService::REGISTERS, $u['registers'], ['count' => $u['registers']]), 'users' => trans_choice(\App\Models\CoreService::USERS, $u['users'], ['count' => $u['users']]), 'yearly' => $fmtN($u['yearly']), 'month' => $fmtN($u['yearly'] / 12), 'monthly' => $fmtN($u['monthly']), 'renewal' => $fmtN($u['renewal'])]) }}</p>
-                    <p class="mt-1 text-xs text-slate-500" data-branch-note>{{ __('وكل قناة بيع إضافية (محل، أو متجر إلكتروني، أو منيو) بالسعر الأساسي نفسه بخصم :pct%، وكل فرع إضافي بـ :yearly ريال سنويًا (:monthly ريال شهريًا).', ['pct' => \App\Platform\ServicePricing::pctLabel($u['channel_pct']), 'yearly' => $fmtN($u['branch_yearly']), 'monthly' => $fmtN($u['branch_monthly'])]) }}</p>
+                    <p class="mt-1 text-xs text-slate-500" data-branch-note>{{ $med ? __('وكل فرع إضافي بـ :yearly ريال سنويًا (:monthly ريال شهريًا).', ['yearly' => $fmtN($u['branch_yearly']), 'monthly' => $fmtN($u['branch_monthly'])]) : __('وكل قناة بيع إضافية (محل، أو متجر إلكتروني، أو منيو) بالسعر الأساسي نفسه بخصم :pct%، وكل فرع إضافي بـ :yearly ريال سنويًا (:monthly ريال شهريًا).', ['pct' => \App\Platform\ServicePricing::pctLabel($u['channel_pct']), 'yearly' => $fmtN($u['branch_yearly']), 'monthly' => $fmtN($u['branch_monthly'])]) }}</p>
                 @else
                 <p class="mt-2 text-xs text-slate-500">{{ __('السعر لفرع واحد. نقطة البيع تشمل صندوقين و5 مستخدمين لكل فرع، وما يزيد يُضاف تلقائيًا إلى فاتورتك القادمة.') }}</p>
                 @endif
                 <p class="mt-1 text-xs text-slate-500">{{ $trialDays > 0
-                    ? __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText])
-                    : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
+                    ? ($med ? __('منشأتك جاهزة فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText]) : __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText]))
+                    : ($med ? __('منشأتك جاهزة فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays])) }}</p>
             </fieldset>
         @elseif ($plans->count() === 1 && $plan)
             <input type="hidden" name="plan" value="{{ $plan->code }}">
@@ -140,8 +143,8 @@
                     <p class="mt-2 text-xs text-slate-500" data-extra-activity>{{ __('السعر يشمل نشاطًا واحدًا، وكل نشاط تضيفه لاحقًا بـ :monthly ريال شهريًا أو :yearly ريال سنويًا.', ['monthly' => $fmtN(\App\Platform\PlanPricing::extraUnit($plan, 'monthly')), 'yearly' => $fmtN(\App\Platform\PlanPricing::extraUnit($plan, 'yearly'))]) }}</p>
                 @endif
                 <p class="mt-2 text-xs text-slate-500">{{ $trialDays > 0
-                    ? __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText])
-                    : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
+                    ? ($med ? __('منشأتك جاهزة فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText]) : __('متجرك جاهز فور التسجيل بتجربة مجانية :days دون دفع، وعند نهايتها تدفع إلكترونيًا بمدى أو فيزا أو ماستركارد لتستمر. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $trialText]))
+                    : ($med ? __('منشأتك جاهزة فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) : __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays])) }}</p>
             </div>
         @else
             <div class="sm:col-span-2">
@@ -167,7 +170,7 @@
 
         <div class="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
             <a href="{{ route('signup.method') }}" class="text-center text-sm text-slate-500 underline underline-offset-4">{{ __('تغيير طريقة الإعداد') }}</a>
-            <button class="btn btn-primary w-full py-3 sm:w-auto sm:px-10">{{ $trialDays > 0 ? __('إنشاء المتجر وبدء التجربة المجانية') : __('إنشاء المتجر') }}</button>
+            <button class="btn btn-primary w-full py-3 sm:w-auto sm:px-10">{{ $med ? ($trialDays > 0 ? __('إنشاء المنشأة وبدء التجربة المجانية') : __('إنشاء المنشأة')) : ($trialDays > 0 ? __('إنشاء المتجر وبدء التجربة المجانية') : __('إنشاء المتجر')) }}</button>
         </div>
     </form>
     <script>

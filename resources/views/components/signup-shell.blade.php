@@ -8,7 +8,7 @@
         ? route($en ? 'signup' : 'signup.en', request()->only('plan', 'cycle', 'type'))
         : request()->fullUrlWithQuery(['lang' => $en ? 'ar' : 'en']);
 @endphp
-<x-auth-shell :title="__('تسجيل متجر جديد')" :heading="$heading" :subheading="$subheading" :wide="$step === 'details' || $step === 'setup'">
+<x-auth-shell :title="\App\Support\Brand::onMed() ? __('تسجيل منشأة طبية') : __('تسجيل متجر جديد')" :heading="$heading" :subheading="$subheading" :wide="$step === 'details' || $step === 'setup'">
     <x-slot:langSwitch>
         <a href="{{ $langUrl }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="rounded-full border border-slate-200 px-4 py-1.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">{{ $en ? 'العربية' : 'English' }}</a>
     </x-slot:langSwitch>
