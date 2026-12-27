@@ -400,14 +400,38 @@ class DigitalGoodsTest extends TestCase
         $this->assertStringContainsString('<html lang="ar" dir="rtl">', $html('شكرًا لشرائك من HAA، وهذه مشترياتك الرقمية.'));
     }
 
+    /** BUG-5129: لا استلام للمنتج الرقمي، فلا يُقبل له الدفع عند الاستلام ولو لم تبقَ طريقة غيره */
+    public function test_a_digital_goods_cart_cannot_be_paid_on_delivery(): void
+    {
+        $p = $this->product('codes');
+        $this->import($p, "AAAA-1111\nBBBB-2222");
+        $store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+            'slug' => 'digi-cod', 'name' => 'متجر', 'require_login' => false, 'is_active' => true, 'pickup' => true, 'delivery' => false]);
+        $order = ['name' => 'ليان', 'phone' => '0551112277', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]]];
+
+        $this->get(route('store.checkout', $store->slug))->assertOk()->assertSee('data-digital-nopay', false)->assertSee('DIGITAL_NOPAY', false);
+        $this->postJson(route('store.order', $store->slug), $order)->assertUnprocessable()
+            ->assertJsonValidationErrors(['payment' => 'المنتجات الرقمية تُدفع إلكترونيًا']);
+        $this->postJson(route('store.order', $store->slug), [...$order, 'payment' => 'on_delivery'])->assertUnprocessable()->assertJsonValidationErrors('payment');
+        $this->assertSame(0, OnlineOrder::where('online_store_id', $store->id)->count());
+
+        // مع الدفع الإلكتروني يُقبل الطلب وينتظر الدفع
+        $store->update(['addons' => ['store_online_payment'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->where('addon_key', 'store_online_payment')->delete();
+        $this->postJson(route('store.order', $store->slug), [...$order, 'payment' => 'card'])->assertCreated();
+        $this->assertSame('pending_payment', OnlineOrder::where('online_store_id', $store->id)->sole()->status);
+    }
+
     public function test_cancelling_a_paid_store_order_returns_unopened_codes(): void
     {
         $p = $this->product('codes');
         $this->import($p, 'AAAA-1111');
         $store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
-            'slug' => 'digi-two', 'name' => 'متجر', 'require_login' => false, 'is_active' => true, 'pickup' => true, 'delivery' => false]);
-        $this->postJson(route('store.order', $store->slug), ['name' => 'ليان', 'phone' => '0551112277', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]]])->assertCreated();
+            'slug' => 'digi-two', 'name' => 'متجر', 'require_login' => false, 'is_active' => true, 'pickup' => true, 'delivery' => false, 'addons' => ['store_online_payment'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->where('addon_key', 'store_online_payment')->delete();
+        $this->postJson(route('store.order', $store->slug), ['name' => 'ليان', 'phone' => '0551112277', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
         $order = OnlineOrder::latest('id')->first();
+        $order->forceFill(['status' => 'new', 'payment_method' => null])->save(); // سُدِّد في الفرع
         app(DigitalGoods::class)->deliverOrder($order);
         $this->assertSame(0, DigitalGoods::stockOf($p));
         $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'cancel']), ['reason' => 'طلب العميل'])->assertSessionHasNoErrors();

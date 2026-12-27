@@ -104,9 +104,13 @@ class OnlineOrderService
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
         // الدفع عند الاستلام يوقفه التاجر من «الدفع» في المتجر (TAS-3007)، إلا إن غطّى الرصيد المدفوع مسبقًا الطلب كله (يُفحص بعد الإجمالي)
-        $noCod = ! $pay && ! app(StorePayments::class)->cod($store);
+        // وسلة المنتجات الرقمية لا استلام لها، فتُدفع إلكترونيًا أو من الرصيد (BUG-5129). أما خدمات «عن بُعد» فيبقى لها الدفع بعد التنفيذ
+        $digitalGoods = $fulfilment === 'digital' && self::digitalGoodsOnly($store, $data['items'] ?? []);
+        $noCod = ! $pay && ($digitalGoods || ! app(StorePayments::class)->cod($store));
         if ($noCod && empty($data['use_balance'])) {
-            throw ValidationException::withMessages(['payment' => __('الدفع عند الاستلام غير متاح في هذا المتجر. اختر طريقة دفع أخرى.')]);
+            throw ValidationException::withMessages(['payment' => $digitalGoods
+                ? __('المنتجات الرقمية تُدفع إلكترونيًا، فلا يتوفر لها الدفع عند الاستلام. اختر طريقة دفع إلكترونية.')
+                : __('الدفع عند الاستلام غير متاح في هذا المتجر. اختر طريقة دفع أخرى.')]);
         }
 
         // السطر = المنتج بخياراته وملاحظته (TAS-2786): المنتج نفسه بخيارات مختلفة سطران، والخيارات تُفرض بحدودها (Modifiers::resolve)
@@ -1307,6 +1311,15 @@ class OnlineOrderService
         $products = $ids ? Product::with('parent')->where('establishment_id', $store->establishment_id)->whereIn('id', $ids)->get() : collect();
 
         return $ids && $products->count() === count($ids) && $products->every(fn (Product $p) => self::remote($p, $store));
+    }
+
+    /** السلة كلها منتجات رقمية (ملفات ورموز وتراخيص)، بلا خدمات تُنفَّذ عن بُعد */
+    public static function digitalGoodsOnly(OnlineStore $store, array $items): bool
+    {
+        $ids = array_unique(array_filter(array_map(fn ($i) => (int) ($i['product_id'] ?? 0), $items)));
+        $products = $ids ? Product::with('parent')->where('establishment_id', $store->establishment_id)->whereIn('id', $ids)->get() : collect();
+
+        return $ids && $products->count() === count($ids) && $products->every(fn (Product $p) => $p->isDigital());
     }
 
     /**

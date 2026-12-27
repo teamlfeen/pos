@@ -418,9 +418,13 @@ const CO = (() => {
         document.querySelector('[data-step=fulfilment] .co-step-title').lastChild.textContent = title;
         const pt = document.querySelector('[data-progress=fulfilment] [data-progress-title]'); if (pt) pt.textContent = title;
         document.querySelector('[data-step=fulfilment] .co-step-sub')?.remove();
+        // لا استلام للسلة الرقمية، فلا دفع عند الاستلام. ولسلة المنتجات الرقمية حتى لو لم تبقَ طريقة غيره (BUG-5129)، أما الخدمات عن بُعد فيبقى لها إن كان وحده
         const cod = document.querySelector('[name=payment][value=on_delivery]'), other = document.querySelector('[name=payment]:not([value=on_delivery])');
-        if (cod && other) { cod.closest('label')?.classList.add('hidden'); if (cod.checked) other.checked = true; }
+        if (cod && (other || !SERVICES)) { cod.closest('label')?.classList.add('hidden'); cod.checked = false; cod.disabled = true; }
+        if (other && !document.querySelector('[name=payment]:checked')) other.checked = true;
+        if (!other && !SERVICES) document.querySelector('[data-pay-options]')?.insertAdjacentHTML('beforeend', `<p class="rounded-xl bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-800/60 dark:text-slate-200" data-digital-nopay>${__('المنتجات الرقمية تُدفع إلكترونيًا، ولا تتوفر الآن طريقة دفع إلكترونية في هذا المتجر.')}</p>`);
     }
+    const DIGITAL_NOPAY = DIGITAL && !SERVICES && !document.querySelector('[name=payment]:not([value=on_delivery])');
     // الشراء المسبق (TAS-2878): الدفع الكامل أو العربون يحتاج دفعًا إلكترونيًا، والطلب يُجهَّز عند وصول المنتج
     const PRE = (() => {
         const list = Cart.lines().map(r => products.find(p => p.id === r.id)?.pre).filter(Boolean);
@@ -538,8 +542,9 @@ const CO = (() => {
         if (quote && quote.min_order > sub) hints.push(__('أقل طلب :min — أضف :amount').replace(':min', money(quote.min_order) + ' ' + CUR).replace(':amount', money(quote.min_order - sub)));
         if (del && quote?.free_over && quote.delivery > 0) hints.push(__('أضف :amount والتوصيل مجاني').replace(':amount', money(quote.free_over - sub)));
         if (quote?.preorder?.error) hints.push(quote.preorder.error);
+        if (DIGITAL_NOPAY && !all) hints.push(__('المنتجات الرقمية تُدفع إلكترونيًا، ولا تتوفر الآن طريقة دفع إلكترونية في هذا المتجر.'));
         $('tHint').textContent = hints.join(' · '); $('tHint').classList.toggle('hidden', !hints.length);
-        blocked = !ids.length || !!(quote && quote.min_order > sub) || needZone || !!quote?.preorder?.error;
+        blocked = !ids.length || !!(quote && quote.min_order > sub) || needZone || !!quote?.preorder?.error || (DIGITAL_NOPAY && !all);
         const m = $('codeMsg'), cm = quote?.code;
         if (m) { m.classList.toggle('hidden', !cm); if (cm) { m.textContent = cm.message; m.className = 'mt-1 text-xs ' + (cm.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'); } }
         document.querySelectorAll('[data-code-applied]').forEach(el => el.textContent = cm?.ok ? promo : '');

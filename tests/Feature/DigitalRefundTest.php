@@ -74,11 +74,14 @@ class DigitalRefundTest extends TestCase
         return $p;
     }
 
-    /** طلب متجر سُلِّم ثم صدرت فاتورته من الصندوق (نقدًا) */
+    /** طلب متجر سُلِّم ثم صدرت فاتورته من الصندوق (نقدًا). السلة الرقمية لا دفع عند الاستلام لها (BUG-5129)، فيُطلب ببطاقة ثم يُسدَّد في الفرع */
     private function order(Product $p, bool $invoice = true): OnlineOrder
     {
-        $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]]])->assertCreated();
+        $this->store->update(['addons' => ['store_online_payment'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->where('addon_key', 'store_online_payment')->delete();
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
         $order = OnlineOrder::latest('id')->first();
+        $order->forceFill(['status' => 'new', 'payment_method' => null])->save();
         app(DigitalGoods::class)->deliverOrder($order);
         if ($invoice) {
             app(OnlineOrderService::class)->invoice($order->fresh(), $this->register, [['method' => 'cash', 'amount' => (float) $order->total]], $this->owner);

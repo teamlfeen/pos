@@ -24787,5 +24787,7 @@
     "متوسط الدوران": "Medium-moving",
     "بطيء الدوران": "Slow-moving",
     "في مسودة أمر شراء": "In a draft purchase order",
-    "اختر قناة أو أكثر للفرع نفسه. وكل فرع يُحسب في اشتراكك أيًّا كانت قنواته.": "Choose one or more channels for the same branch. Every branch counts in your subscription, whatever its channels."
+    "اختر قناة أو أكثر للفرع نفسه. وكل فرع يُحسب في اشتراكك أيًّا كانت قنواته.": "Choose one or more channels for the same branch. Every branch counts in your subscription, whatever its channels.",
+    "المنتجات الرقمية تُدفع إلكترونيًا، فلا يتوفر لها الدفع عند الاستلام. اختر طريقة دفع إلكترونية.": "Digital products are paid online, so cash on delivery is not available for them. Choose an online payment method.",
+    "المنتجات الرقمية تُدفع إلكترونيًا، ولا تتوفر الآن طريقة دفع إلكترونية في هذا المتجر.": "Digital products are paid online, and no online payment method is available in this store right now."
 }
