@@ -2064,5 +2064,14 @@
     "تظهر هنا الخامات الأكثر إضافة في هذا الفرع.": "The materials added most often in this branch appear here.",
     "أضف صنفًا إلى الفاتورة أولًا.": "Add an item to the invoice first.",
     "إضافة مجانية": "Free extra",
-    "المنتجات الرقمية تُدفع إلكترونيًا، ولا تتوفر الآن طريقة دفع إلكترونية في هذا المتجر.": "Digital products are paid online, and no online payment method is available in this store right now."
+    "المنتجات الرقمية تُدفع إلكترونيًا، ولا تتوفر الآن طريقة دفع إلكترونية في هذا المتجر.": "Digital products are paid online, and no online payment method is available in this store right now.",
+    "كرتون": "Carton",
+    "الوحدة الافتراضية في الشراء": "Default purchase unit",
+    "الفرع": "Branch",
+    "عام": "General",
+    "وحدة": "Unit",
+    "مكونات الطقم": "Bundle components",
+    "وصفة التصنيع": "Manufacturing recipe",
+    "مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.": "Components of one bundle. A sale deducts them from the selling location's stock and a return restores them; available = the fewest bundles the components can cover. Bundle cost = total cost of its components.",
+    "مكونات وحدة واحدة من الصنف. أمر الإنتاج يخصمها من المخزون ويحسب تكلفة الصنف منها. احذف كل المكونات ليعود صنفًا عاديًا.": "Components of one unit of the item. A production order deducts them from stock and calculates the item cost from them. Remove all components to make it a regular item again."
 }
