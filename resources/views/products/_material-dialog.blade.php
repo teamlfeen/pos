@@ -69,7 +69,7 @@
                 <label class="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" data-m-used-only>{{ __('المؤشرة فقط') }}</label>
             </div>
             <div class="mt-2 flex items-center justify-between text-xs text-slate-500"><span data-m-used-count></span><span>{{ __('الكمية بوحدة المخزون') }} (<span data-m-unit-name></span>)</span></div>
-            <div class="mt-1 max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700" id="mUsedRows">
+            <div class="mt-1 {{ $recipeTargets->count() > 5 ? 'h-72' : 'max-h-72' }} divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700" id="mUsedRows">
                 @foreach ($recipeTargets as $t)
                     <label class="flex items-center gap-3 px-3 py-2 has-[:checked]:bg-slate-50 dark:has-[:checked]:bg-slate-800/60" data-used-row="{{ $t->id }}" data-q="{{ mb_strtolower($t->name.' '.$t->sku) }}">
                         <input type="checkbox" class="shrink-0" data-used-pick>
