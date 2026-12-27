@@ -173,6 +173,8 @@ class ProductController extends Controller
             // مكونات الخامة التي تُحضَّر عندنا (نافذة «خامة»): الخامات التي تدخل الوصفة بتكلفتها ووحدتها
             'componentOptions' => $materials ? Product::where('establishment_id', $est->id)->usableIn('recipe')->where('is_sellable', false)->where('has_variants', false)->orderBy('name')
                 ->get(['id', 'name', 'unit', 'cost'])->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'unit' => Product::unitLabel($p->unit), 'cost' => (float) $p->cost])->values() : collect(),
+            // «تدخل في» في نافذة الخامة (TAS-4019): الأصناف التي تُحضَّر عندنا بوصفة، يؤشر التاجر منها ما تدخل فيه الخامة
+            'recipeTargets' => $materials ? RawMaterialController::recipeTargets($est->id)->with('category:id,name')->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'type', 'is_sellable', 'category_id']) : collect(),
             'materialCount' => $materials ? 0 : DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->where('type', 'stock')->where('is_sellable', false)->count(),
             'products' => $products,
             'uncategorized' => (int) $counts->uncategorized,

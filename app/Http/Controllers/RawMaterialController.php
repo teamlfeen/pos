@@ -91,6 +91,10 @@ class RawMaterialController extends Controller
             'opening_qty' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'opening_location_id' => ['nullable', 'integer'],
             'reorder_level' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            // «تدخل في» (TAS-4019): الأصناف المؤشرة وكمية الخامة في وصفة كل منها، وused_in_sent يميّز «لا شيء مؤشر» عن نموذج لا يرسل القائمة
+            'used_in_sent' => ['nullable', 'boolean'],
+            'used_in' => ['nullable', 'array', 'max:500'],
+            'used_in.*' => ['nullable', 'numeric', 'min:0', 'max:100000'],
         ], [
             'purchase_unit.different' => __('وحدة الشراء غير وحدة المخزون.'),
             'purchase_factor.required_with' => __('اكتب كم :unit في وحدة الشراء.', ['unit' => $request->input('unit')]),
@@ -129,6 +133,9 @@ class RawMaterialController extends Controller
             }
             $product->update(['cost' => $product->load('components')->bundleCost()]);
         }
+        if (! empty($data['used_in_sent'])) {
+            $this->syncUsedIn($product, $data['used_in'] ?? []);
+        }
         $unit = $product->units()->where('is_default_purchase', true)->first();
         $name = $made ? '' : trim((string) ($data['purchase_unit'] ?? ''));
         if ($name === '') {
@@ -141,6 +148,57 @@ class RawMaterialController extends Controller
         }
         $attrs = ['name' => $name, 'factor' => (float) $data['purchase_factor'], 'is_default_purchase' => true];
         $unit ? $unit->update($attrs) : $product->units()->create($attrs + ['establishment_id' => $product->establishment_id, 'sort' => 0]);
+    }
+
+    /** الأصناف التي يجوز أن تدخل فيها خامة من نافذتها: ما يُحضَّر عندنا بوصفة (Product::madeInHouse)، بلا الأصناف ذات المتغيرات */
+    public static function recipeTargets(int $estId)
+    {
+        return Product::where('establishment_id', $estId)->whereNull('parent_id')->where('has_variants', false)
+            ->where(fn ($q) => $q->where('type', 'made')->orWhere(fn ($w) => $w->where('type', 'stock')->where('in_house', true)));
+    }
+
+    /**
+     * «تدخل في» (TAS-4019): الخامة تُضاف إلى وصفة الأصناف التي أشّرها التاجر فقط وبالكمية التي كتبها، وتُزال ممن ألغى تأشيره.
+     * ما لا يظهر في القائمة (الأطقم، وأصناف المتغيرات) لا يُمس، ولا يُضاف شيء تلقائيًا.
+     */
+    private function syncUsedIn(Product $material, array $picked): void
+    {
+        $picked = collect($picked)->filter(fn ($q) => $q !== null && $q !== '')->map(fn ($q) => (float) $q)->except([$material->id]);
+        $targets = self::recipeTargets($material->establishment_id)->whereKeyNot($material->id)->get();
+        if ($picked->keys()->diff($targets->modelKeys())->isNotEmpty()) {
+            throw ValidationException::withMessages(['used_in' => __('صنف غير صالح في «تدخل في» (يجب أن يُحضَّر عندنا بوصفة).')]);
+        }
+        if ($zero = $targets->first(fn ($p) => $picked->has($p->id) && $picked[$p->id] <= 0)) {
+            throw ValidationException::withMessages(['used_in' => __('اكتب كمية الخامة في «:name».', ['name' => $zero->name])]);
+        }
+        if ($picked->isNotEmpty() && ! Product::MATERIAL_KINDS[$material->materialKind()][2]) {
+            throw ValidationException::withMessages(['used_in' => __('«:name» من مستهلكات التشغيل، فلا يدخل الوصفة. غيّر نوع الخامة إن كان مكوّنًا أو تغليفًا.', ['name' => $material->name])]);
+        }
+        // منع الدوران: صنف مؤشر هو نفسه من مكونات هذه الخامة
+        if ($loop = $targets->first(fn ($p) => $picked->has($p->id) && $material->components()->whereKey($p->id)->exists())) {
+            throw ValidationException::withMessages(['used_in' => __('«:name» من مكونات هذه الخامة، فلا تدخل في وصفته.', ['name' => $loop->name])]);
+        }
+        $current = DB::table('product_components')->where('component_id', $material->id)->whereIn('product_id', $targets->modelKeys())->pluck('quantity', 'product_id');
+        foreach ($targets as $p) {
+            $was = $current[$p->id] ?? null;
+            if ($picked->has($p->id)) {
+                if ($was === null) {
+                    $p->components()->attach($material->id, ['quantity' => $picked[$p->id]]);
+                } elseif ((float) $was !== $picked[$p->id]) {
+                    $p->components()->updateExistingPivot($material->id, ['quantity' => $picked[$p->id]]);
+                } else {
+                    continue;
+                }
+            } elseif ($was !== null) {
+                $p->components()->detach($material->id);
+            } else {
+                continue;
+            }
+            // تكلفة المحضَّر عند البيع = مجموع تكلفة مكوناته (كما في ProductController::saveComponents)
+            if ($p->isMade()) {
+                $p->update(['cost' => $p->load('components')->bundleCost()]);
+            }
+        }
     }
 
     /** رمز الخامة التالي M00001 حين يُترك الرمز فارغًا */

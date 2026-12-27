@@ -140,6 +140,49 @@ class RawMaterialsPageTest extends TestCase
         $this->assertSame([false, true, 0, 0.005], [(bool) $sauce->in_house, (bool) $sauce->is_purchasable, $sauce->components()->count(), (float) $sauce->cost]);
     }
 
+    /** «تدخل في» (TAS-4019): الخامة تُضاف إلى وصفة الأصناف المؤشرة وحدها بكميتها، وإلغاء التأشير يزيلها، ولا ربط تلقائي */
+    public function test_material_goes_into_ticked_items_only(): void
+    {
+        $latte = $this->add('لاتيه مؤشر', ['type' => 'made', 'price' => 15]);
+        $mocha = $this->add('موكا مؤشرة', ['type' => 'made', 'price' => 17]);
+        $tea = $this->add('شاي غير مؤشر', ['type' => 'made', 'price' => 5]);
+        $water = $this->add('ماء جاهز', ['type' => 'stock', 'is_sellable' => 1, 'price' => 2]);
+        $base = ['material_kind' => 'ingredient', 'unit' => 'مل', 'costing' => 'manual', 'cost' => '0.01', 'is_active' => 1];
+
+        // إضافة خامة بلا تأشير لا تربطها بأي صنف، والقائمة تعرض ما يُحضَّر عندنا فقط
+        $this->actingAs($this->owner)->get(route('products.materials'))->assertOk()
+            ->assertSee('data-used-row="'.$latte->id.'"', false)->assertSee('data-used-row="'.$tea->id.'"', false)->assertDontSee('data-used-row="'.$water->id.'"', false);
+        $this->post(route('products.materials.store'), $base + ['name' => 'حليب مؤشر', 'used_in_sent' => 1])->assertSessionHasNoErrors()->assertRedirect();
+        $milk = Product::where(['establishment_id' => $this->owner->establishment_id, 'name' => 'حليب مؤشر'])->firstOrFail();
+        $this->assertSame(0, $milk->usedIn()->count());
+
+        // التأشير يضيفها إلى مكونات الصنفين المؤشرين بكميتهما، والشاي لا يتأثر، وتكلفة المحضَّر تتحدث
+        $this->put(route('products.materials.update', $milk), $base + ['name' => 'حليب مؤشر', 'used_in_sent' => 1, 'used_in' => [$latte->id => '200', $mocha->id => '150', $tea->id => '']])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertEquals([$latte->id => 200.0, $mocha->id => 150.0], $milk->usedIn()->orderBy('products.id')->get()->mapWithKeys(fn ($p) => [$p->id => (float) $p->pivot->quantity])->all());
+        $this->assertSame(0, $tea->components()->count());
+        $this->assertEquals(2.0, (float) $latte->fresh()->cost);
+        // النتيجة نفسها من جهة الصنف وعمود «تدخل في» وقيم النافذة
+        $this->assertSame([$milk->id], $latte->components()->pluck('products.id')->all());
+        $this->get(route('products.materials'))->assertSee('لاتيه مؤشر (200', false)->assertSee('موكا مؤشرة (150', false);
+        $this->assertEquals([$latte->id => 200.0, $mocha->id => 150.0], $milk->load('usedIn', 'components', 'units', 'barcodes')->materialValues()['used_in']->all());
+
+        // تغيير الكمية وإلغاء تأشير الموكا يزيلها منها فقط، ومكوّن آخر في وصفة اللاتيه يبقى
+        $sugar = $this->add('سكر الوصفة', ['type' => 'stock', 'is_sellable' => 0, 'unit' => 'جرام']);
+        $latte->components()->attach($sugar->id, ['quantity' => 10]);
+        $this->put(route('products.materials.update', $milk), $base + ['name' => 'حليب مؤشر', 'used_in_sent' => 1, 'used_in' => [$latte->id => '180']])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(0, $mocha->components()->count());
+        $this->assertEqualsCanonicalizing([$milk->id => 180.0, $sugar->id => 10.0], $latte->components()->get()->mapWithKeys(fn ($p) => [$p->id => (float) $p->pivot->quantity])->all());
+
+        // نموذج لا يرسل القائمة لا يمس الربط، والمؤشر بلا كمية أو صنف لا يُحضَّر عندنا مرفوض
+        $this->put(route('products.materials.update', $milk), $base + ['name' => 'حليب مؤشر'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(1, $milk->usedIn()->count());
+        $this->put(route('products.materials.update', $milk), $base + ['name' => 'حليب مؤشر', 'used_in_sent' => 1, 'used_in' => [$latte->id => '0']])->assertSessionHasErrors('used_in');
+        $this->put(route('products.materials.update', $milk), $base + ['name' => 'حليب مؤشر', 'used_in_sent' => 1, 'used_in' => [$water->id => '1']])->assertSessionHasErrors('used_in');
+        // مستهلكات التشغيل لا تدخل وصفة
+        $this->put(route('products.materials.update', $milk), ['material_kind' => 'supplies'] + $base + ['name' => 'حليب مؤشر', 'used_in_sent' => 1, 'used_in' => [$latte->id => '5']])->assertSessionHasErrors('used_in');
+        $this->assertSame(1, $milk->usedIn()->count());
+    }
+
     public function test_empty_materials_page_speaks_of_materials(): void
     {
         $this->actingAs($this->owner)->get(route('products.materials'))->assertOk()

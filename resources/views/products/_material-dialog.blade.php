@@ -55,6 +55,33 @@
     <label class="fd-check"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1" data-m-batches><span><span class="block font-medium">{{ __('الدفعات والصلاحية') }}</span><span class="text-xs text-slate-500">{{ __('يُصرف الأقرب انتهاءً أولًا، ويُنبَّه قبل انتهاء الدفعة') }}</span></span></label>
     <label class="fd-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked><span><span class="block font-medium">{{ __('مفعّلة') }}</span><span class="text-xs text-slate-500">{{ __('تظهر في الوصفات وأوامر الشراء والجرد') }}</span></span></label>
 
+    {{-- «تدخل في» (TAS-4019): التاجر يؤشر بنفسه الأصناف التي تدخل فيها الخامة وكميتها في وصفة كل صنف، ولا يُضاف شيء تلقائيًا.
+         الكمية تُكتب لمن أُشّر فقط (غير المؤشر بلا قيمة فلا يُرسل)، ومستهلكات التشغيل لا تدخل الوصفة فيختفي التاب --}}
+    <div class="fd-sec" data-when="material_kind!=supplies">{{ __('تدخل في') }}</div>
+    <div class="min-w-0 sm:col-span-2" data-m-used>
+        <input type="hidden" name="used_in_sent" value="1">
+        <p class="mb-2 text-xs leading-5 text-slate-500">{{ __('أشّر الأصناف التي تدخل فيها هذه الخامة واكتب كميتها في الوحدة الواحدة من الصنف. تُضاف إلى مكونات الصنف المؤشر وحده، وإلغاء التأشير يزيلها منه، ولا يتأثر صنف لم تؤشره.') }}</p>
+        @if ($recipeTargets->isEmpty())
+            <div class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا توجد أصناف تُحضَّر عندنا بعد. اجعل طريقة الصنف «يُحضَّر عندنا» من نافذته، ثم أضف الخامة من هنا أو من مكوناته.') }}</div>
+        @else
+            <div class="flex items-center gap-2">
+                <input type="search" class="input" placeholder="{{ __('ابحث باسم الصنف أو رمزه') }}" aria-label="{{ __('ابحث باسم الصنف أو رمزه') }}" data-m-used-q>
+                <label class="flex shrink-0 items-center gap-1.5 text-sm"><input type="checkbox" data-m-used-only>{{ __('المؤشرة فقط') }}</label>
+            </div>
+            <div class="mt-2 flex items-center justify-between text-xs text-slate-500"><span data-m-used-count></span><span>{{ __('الكمية بوحدة المخزون') }} (<span data-m-unit-name></span>)</span></div>
+            <div class="mt-1 max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700" id="mUsedRows">
+                @foreach ($recipeTargets as $t)
+                    <label class="flex items-center gap-3 px-3 py-2 has-[:checked]:bg-slate-50 dark:has-[:checked]:bg-slate-800/60" data-used-row="{{ $t->id }}" data-q="{{ mb_strtolower($t->name.' '.$t->sku) }}">
+                        <input type="checkbox" class="shrink-0" data-used-pick>
+                        <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium"><bdi>{{ $t->name }}</bdi></span><span class="block truncate text-xs text-slate-500">{{ $t->is_sellable ? __('صنف بيع') : __('خامة تُحضَّر عندنا') }}@if ($t->category) · {{ $t->category->name }}@endif</span></span>
+                        <input name="used_in[{{ $t->id }}]" type="number" min="0" step="any" class="input w-24 shrink-0 tabular-nums" dir="ltr" placeholder="{{ __('الكمية') }}" aria-label="{{ __('الكمية في :name', ['name' => $t->name]) }}" data-used-qty>
+                    </label>
+                @endforeach
+                <p class="hidden px-3 py-4 text-center text-sm text-slate-500" data-m-used-none>{{ __('لا نتائج') }}</p>
+            </div>
+        @endif
+    </div>
+
     <div class="fd-sec" data-new-only>{{ __('الرصيد الأول') }}</div>
     <div class="grid gap-3 sm:col-span-2 sm:grid-cols-3" data-new-only>
         <div><label class="label" for="mLoc">{{ __('الموقع') }}</label><select id="mLoc" name="opening_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
@@ -76,7 +103,36 @@
         mSelf = action ? values.id : null; mN = 0;
         document.getElementById('mCompRows').innerHTML = '';
         (values.components || []).forEach(r => addMaterialComponent(r));
+        // «تدخل في»: المرتبط فعلًا مؤشر بكميته ومرتب أولًا، والخامة نفسها لا تظهر
+        const used = values.used_in || {}, box = document.getElementById('mUsedRows');
+        if (box) {
+            f.querySelector('[data-m-used-q]').value = ''; f.querySelector('[data-m-used-only]').checked = false;
+            const rows = [...box.querySelectorAll('[data-used-row]')];
+            rows.forEach(row => { const id = row.dataset.usedRow, q = used[id]; row.hidden = id == mSelf; row.dataset.self = id == mSelf ? 1 : ''; pickUsed(row, q != null, q ?? ''); });
+            rows.sort((a, b) => (b.querySelector('[data-used-pick]').checked - a.querySelector('[data-used-pick]').checked) || a.dataset.q.localeCompare(b.dataset.q)).forEach(r => box.insertBefore(r, box.lastElementChild));
+            box.scrollTop = 0; filterUsed(f);
+        }
         syncMaterial(f);
+    }
+    // تأشير صنف: الكمية تظهر وتُطلب، وإلغاؤه يفرغها فلا تُرسل (ويحفظ آخر قيمة إن أعاد التأشير)
+    function pickUsed(row, on, q = null) {
+        const cb = row.querySelector('[data-used-pick]'), qty = row.querySelector('[data-used-qty]');
+        cb.checked = on;
+        if (q !== null) qty.dataset.last = q;
+        if (on) { qty.value = qty.value || qty.dataset.last || ''; } else { if (qty.value) qty.dataset.last = qty.value; qty.value = ''; }
+        qty.required = on; qty.classList.toggle('invisible', !on);
+    }
+    function filterUsed(f) {
+        const box = document.getElementById('mUsedRows'); if (!box) return;
+        const q = f.querySelector('[data-m-used-q]').value.trim().toLowerCase(), only = f.querySelector('[data-m-used-only]').checked;
+        let shown = 0, picked = 0;
+        box.querySelectorAll('[data-used-row]').forEach(row => {
+            if (row.dataset.self) return;
+            const on = row.querySelector('[data-used-pick]').checked; picked += on;
+            row.hidden = (q && !row.dataset.q.includes(q)) || (only && !on); shown += !row.hidden;
+        });
+        box.querySelector('[data-m-used-none]').classList.toggle('hidden', shown > 0);
+        f.querySelector('[data-m-used-count]').textContent = !picked ? @js(__('لم تؤشر أي صنف')) : picked === 1 ? @js(__('تدخل في صنف واحد')) : picked === 2 ? @js(__('تدخل في صنفين')) : (picked <= 10 ? @js(__('تدخل في :n أصناف')) : @js(__('تدخل في :n صنفًا'))).replace(':n', picked);
     }
     // سطر مكوّن: الخامة والكمية لكل وحدة واحدة، وتكلفة السطر من تكلفة الخامة
     let mN = 0;
@@ -94,7 +150,7 @@
     // اسم وحدة المخزون بجوار المعامل وسطر التحويل، والتكلفة من المكونات، والكمية الافتتاحية تختفي مع الدفعات (تُستلم بتاريخ انتهائها)
     function syncMaterial(f) {
         const unit = f.unit.value.trim(), pu = f.purchase_unit.value.trim(), n = +f.purchase_factor.value, made = f.costing.value === 'components';
-        f.querySelector('[data-m-unit-name]').textContent = unit;
+        f.querySelectorAll('[data-m-unit-name]').forEach(el => el.textContent = unit);
         f.querySelector('[data-m-convert]').textContent = pu && n > 0 && unit ? `1 ${pu} = ${n} ${unit}` : @js(__('مثال: الكرتون فيه 12 حبة، أو الكيس فيه 1000 جرام'));
         f.purchase_factor.required = !!pu && !made;
         f.querySelector('[data-m-per]').textContent = @js(__('المكونات لكل 1 :unit')).replace(':unit', unit || '—');
@@ -108,5 +164,13 @@
         if (made && !document.querySelector('#mCompRows > div')) addMaterialComponent();
         const op = f.querySelector('[data-m-opening]'); op.hidden = f.track_batches[1].checked; if (op.hidden) f.opening_qty.value = '';
     }
-    addEventListener('DOMContentLoaded', () => { const f = document.querySelector('#dlg-material form'); f.addEventListener('input', () => syncMaterial(f)); f.addEventListener('change', () => syncMaterial(f)); });
+    addEventListener('DOMContentLoaded', () => {
+        const f = document.querySelector('#dlg-material form');
+        f.addEventListener('input', e => { if (e.target.matches('[data-m-used-q]')) return filterUsed(f); syncMaterial(f); });
+        f.addEventListener('change', e => {
+            if (e.target.matches('[data-used-pick]')) { const row = e.target.closest('[data-used-row]'); pickUsed(row, e.target.checked); if (e.target.checked) row.querySelector('[data-used-qty]').focus(); }
+            if (e.target.matches('[data-used-pick], [data-m-used-only]')) filterUsed(f);
+            syncMaterial(f);
+        });
+    });
 </script>

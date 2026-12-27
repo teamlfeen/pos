@@ -24879,5 +24879,21 @@
     "المكونات لكل 1 :unit": "Components per 1 :unit",
     "تُحضَّر عندنا": "Made in-house",
     "حسب :n مكوّن": "From :n components",
-    "أضف مكوّنًا واحدًا على الأقل لحساب التكلفة من المكونات.": "Add at least one component to cost it from components."
+    "أضف مكوّنًا واحدًا على الأقل لحساب التكلفة من المكونات.": "Add at least one component to cost it from components.",
+    "صنف غير صالح في «تدخل في» (يجب أن يُحضَّر عندنا بوصفة).": "Invalid item in «Used in» (it must be prepared in-house with a recipe).",
+    "اكتب كمية الخامة في «:name».": "Enter the material quantity in «:name».",
+    "«:name» من مكونات هذه الخامة، فلا تدخل في وصفته.": "«:name» is a component of this material, so the material cannot go into its recipe.",
+    "أشّر الأصناف التي تدخل فيها هذه الخامة واكتب كميتها في الوحدة الواحدة من الصنف. تُضاف إلى مكونات الصنف المؤشر وحده، وإلغاء التأشير يزيلها منه، ولا يتأثر صنف لم تؤشره.": "Tick the items this material goes into and enter its quantity per one unit of the item. It is added to the components of the ticked items only; unticking removes it, and items you do not tick are not affected.",
+    "لا توجد أصناف تُحضَّر عندنا بعد. اجعل طريقة الصنف «يُحضَّر عندنا» من نافذته، ثم أضف الخامة من هنا أو من مكوناته.": "No items are prepared in-house yet. Set an item to «Prepared in-house» from its dialog, then add the material here or from its components.",
+    "ابحث باسم الصنف أو رمزه": "Search by item name or code",
+    "المؤشرة فقط": "Ticked only",
+    "الكمية بوحدة المخزون": "Quantity in stock unit",
+    "صنف بيع": "Sale item",
+    "خامة تُحضَّر عندنا": "Material prepared in-house",
+    "الكمية في :name": "Quantity in :name",
+    "لم تؤشر أي صنف": "No items ticked",
+    "تدخل في صنف واحد": "Used in 1 item",
+    "تدخل في صنفين": "Used in 2 items",
+    "تدخل في :n أصناف": "Used in :n items",
+    "تدخل في :n صنفًا": "Used in :n items"
 }

@@ -548,6 +548,7 @@ class Product extends Model
             'category_id' => $this->category_id, 'unit' => self::unitLabel($this->unit), 'cost' => (float) $this->cost,
             'costing' => $this->in_house && $this->components->isNotEmpty() ? 'components' : 'manual',
             'components' => $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values(),
+            'used_in' => $this->usedIn->mapWithKeys(fn ($p) => [$p->id => (float) $p->pivot->quantity]),
             'purchase_unit' => $purchase?->name, 'purchase_factor' => $purchase ? (float) $purchase->factor : null,
             'preferred_supplier_id' => $this->preferred_supplier_id, 'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'storage' => $this->storage ?? 'ambient', 'track_batches' => (int) $this->track_batches, 'is_active' => (int) $this->is_active,
