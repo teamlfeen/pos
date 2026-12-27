@@ -27,6 +27,7 @@ class ProductLibraryController extends Controller
         abort_unless($request->user()->can('stock'), 403);
         $est = $request->user()->establishment;
         $libraries = $this->library->available($est)->filter(fn ($l) => $l->items_count > 0)->values();
+        abort_if($libraries->isEmpty(), 404); // نشاط بلا مكتبة لا يرى مكتبات الأنشطة الأخرى (BUG-5145)
         $chosen = $libraries->firstWhere('enabled', true);
         $q = trim((string) $request->query('q'));
         $items = null;
@@ -68,6 +69,8 @@ class ProductLibraryController extends Controller
     {
         abort_unless($request->user()->can('stock'), 403);
         $on = $request->boolean('on', true);
+        // الاختيار من مكتبات نشاط المنشأة فقط، والإيقاف لأي مكتبة مختارة (BUG-5145)
+        abort_unless($this->library->available($request->user()->establishment)->contains('id', $library->id), 404);
         $this->library->enable($request->user()->establishment, $library, $on);
 
         return back()->with('status', $on

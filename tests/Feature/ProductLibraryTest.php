@@ -110,6 +110,7 @@ class ProductLibraryTest extends TestCase
         $cafe = Library::where('key', 'cafe')->firstOrFail();
         $latte = $cafe->items()->where('name', 'لاتيه')->firstOrFail();
         $this->actingAs($this->owner)->postJson(route('products.library.adopt', $latte))->assertNotFound();
+        \App\Models\Activity::create(['establishment_id' => $est->id, 'name' => 'مقهى', 'mode' => 'restaurant', 'kind' => 'cafe', 'is_active' => true]);
         $this->post(route('products.library.toggle', $cafe), ['on' => 1])->assertSessionHas('status');
         $this->postJson(route('products.library.adopt', $latte))->assertCreated();
         $this->post(route('products.library.toggle', $this->grocery), ['on' => 0]);
@@ -164,6 +165,8 @@ class ProductLibraryTest extends TestCase
         $est = $this->owner->establishment;
         $cafe = Library::where('key', 'cafe')->firstOrFail();
         $this->assertSame([$this->grocery->id], app(ProductLibrary::class)->enabledIds($est->refresh()));
+        // مكتبة المقهى تُختار لمنشأة لها نشاط مقهى فعّال (BUG-5145)
+        \App\Models\Activity::create(['establishment_id' => $est->id, 'name' => 'مقهى', 'mode' => 'restaurant', 'kind' => 'cafe', 'is_active' => true]);
 
         $this->actingAs($this->owner)->post(route('products.library.toggle', $cafe), ['on' => 1])->assertSessionHas('status');
         $this->assertSame([$cafe->id], app(ProductLibrary::class)->enabledIds($est->refresh()));
@@ -183,6 +186,35 @@ class ProductLibraryTest extends TestCase
         $this->post(route('products.library.toggle', $cafe), ['on' => 0]);
         $this->assertSame([], app(ProductLibrary::class)->enabledIds($est->refresh()));
         $this->get(route('onboarding', 'products'))->assertOk()->assertSee(__('اختيار هذه المكتبة'))->assertDontSee('data-library-change', false);
+    }
+
+    /** BUG-5145: النشاط الذي ليس له مكتبة لا يرى المكتبة ولا مكتبات الأنشطة الأخرى، والنشاط الموقوف لا يُقترح له شيء */
+    public function test_library_follows_the_active_activities_only(): void
+    {
+        $est = $this->owner->establishment;
+        $lib = app(ProductLibrary::class);
+        $est->forceFill(['business_kind' => 'auto_accessories', 'settings' => [...(array) $est->settings, 'product_libraries' => []]])->save();
+        DB::table('activities')->where('establishment_id', $est->id)->update(['is_active' => false]);
+        \App\Models\Activity::create(['establishment_id' => $est->id, 'name' => 'إكسسوارات سيارات', 'mode' => 'retail', 'kind' => 'auto_accessories', 'is_active' => true]);
+        \App\Models\Activity::create(['establishment_id' => $est->id, 'name' => 'مخبز', 'mode' => 'restaurant', 'kind' => 'bakery', 'is_active' => false]);
+        $sweets = Library::where('key', 'sweets')->firstOrFail();
+
+        $this->assertCount(0, $lib->available($est->refresh()));
+        $this->assertFalse($lib->offered($est));
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertDontSee(route('products.library'), false);
+        $this->get(route('products.library'))->assertNotFound();
+        $this->post(route('products.library.toggle', $sweets), ['on' => 1])->assertNotFound();
+        $this->assertSame([], $lib->enabledIds($est->refresh()));
+        $this->get(route('onboarding', 'products'))->assertOk()->assertDontSee('data-library-step', false);
+
+        // تفعيل نشاط المخبز يُظهر مكتبته وحدها
+        DB::table('activities')->where(['establishment_id' => $est->id, 'kind' => 'bakery'])->update(['is_active' => true]);
+        $est = $est->fresh();
+        $this->assertSame(['sweets'], $lib->available($est)->pluck('key')->all());
+        $this->assertTrue($lib->offered($est));
+        $page = $this->get(route('products.library'))->assertOk()->assertSee('حلويات ومخابز')->getContent();
+        $this->assertStringNotContainsString('بقالة وسوبر ماركت', $page);
+        $this->assertStringNotContainsString(route('products.library.toggle', $this->grocery), $page);
     }
 
     public function test_activating_library_completes_onboarding_products_step(): void

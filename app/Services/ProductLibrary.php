@@ -7,8 +7,10 @@ use App\Models\Establishment;
 use App\Models\Product;
 use App\Models\ProductLibrary as Library;
 use App\Models\ProductLibraryItem;
+use App\Support\AddonFit;
 use App\Support\ProductImage;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -28,10 +30,13 @@ class ProductLibrary
         return array_slice(array_values(array_map('intval', (array) data_get($est->settings, 'product_libraries', []))), 0, 1);
     }
 
-    /** المكتبات المتاحة للمنشأة: المقترحة لنشاطها أولًا */
+    /**
+     * المكتبات المتاحة للمنشأة: مكتبات أنشطتها الفعّالة فقط، والمختارة سابقًا لتُوقف إن شاء (BUG-5145). النشاط الموقوف لا يُقترح له شيء،
+     * والنشاط الذي ليس له مكتبة (كإكسسوارات السيارات) لا يرى مكتبات الأنشطة الأخرى.
+     */
     public function available(Establishment $est): Collection
     {
-        $kinds = array_filter([$est->business_kind, ...DB::table('activities')->where('establishment_id', $est->id)->pluck('kind')->all()]);
+        $kinds = AddonFit::kindsOf($est);
         $on = $this->enabledIds($est);
 
         return Library::query()->where('is_active', true)->withCount('items')->orderBy('id')->get()
@@ -39,7 +44,27 @@ class ProductLibrary
                 $l->suggested = (bool) array_intersect((array) $l->kinds, $kinds);
                 $l->enabled = in_array($l->id, $on, true);
             })
+            ->filter(fn (Library $l) => $l->suggested || $l->enabled)
             ->sortByDesc(fn (Library $l) => [$l->enabled, $l->suggested])->values();
+    }
+
+    /**
+     * للمنشأة مكتبة تخص نشاطها أو مكتبة اختارتها، فيظهر رابط «مكتبة المنتجات» (BUG-5145). أنواع المكتبات محفوظة عشر دقائق،
+     * والأنشطة الفعّالة مقروءة مرة للطلب، فلا تضيف القائمة استعلامًا.
+     */
+    public function offered(?Establishment $est): bool
+    {
+        if (! $est) {
+            return false;
+        }
+        if ($this->enabledIds($est)) {
+            return true;
+        }
+        $kinds = AddonFit::kindsOf($est);
+        $libraries = Cache::remember('product-libraries-kinds', 600, fn () => Library::query()->where('is_active', true)->has('items')->get(['kinds'])
+            ->map(fn (Library $l) => (array) $l->kinds)->all());
+
+        return $kinds && collect($libraries)->contains(fn ($k) => (bool) array_intersect($k, $kinds));
     }
 
     /** المكتبات المقترحة لنشاط المنشأة وغير المفعّلة بعد */
