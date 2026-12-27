@@ -1,5 +1,6 @@
 {{-- نتيجة الفحص للمريض (TAS-2982): يُطلب آخر 4 أرقام من الجوال أولًا، ثم النتائج المعتمدة بالمدى المرجعي وإبراز غير الطبيعي، وتقارير الأشعة وصورها، وتحميل PDF --}}
-@extends('booking.layout', ['est' => $order->establishment, 'title' => __('نتيجة الفحص').' — '.$order->establishment->displayBrand()])
+{{-- صفحة طبية للمريض: بلا شريط «أنشئ متجرك» (BUG-4573) --}}
+@extends('booking.layout', ['est' => $order->establishment, 'ribbon' => false, 'title' => __('نتيجة الفحص').' — '.$order->establishment->displayBrand()])
 @php $tz = config('app.display_timezone'); @endphp
 @section('content')
     <section class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -25,7 +26,7 @@
                     <div class="divide-y divide-slate-100 dark:divide-slate-800">
                         @foreach ($item->results as $r)
                             <div class="flex items-center gap-3 py-2">
-                                <div class="min-w-0 flex-1"><div class="text-sm font-medium">{{ $r->name }}</div><div class="text-xs text-slate-500">{{ __('المرجع') }}: <span dir="ltr">{{ $r->reference() ?: '—' }} {{ $r->unit }}</span></div></div>
+                                <div class="min-w-0 flex-1"><div class="text-sm font-medium">{{ $r->name }}</div><div class="text-xs text-slate-500">{{ __('المرجع') }}: <bdi dir="ltr">{{ $r->reference() ?: '—' }} {{ $r->unit }}</bdi></div></div>
                                 <div class="text-end"><span @class(['tabular-nums font-bold', 'underline decoration-2' => $r->flag]) dir="ltr">{{ $r->value ?? '—' }}</span>
                                     @if ($r->flag)<div class="text-xs font-semibold">{{ __(\App\Models\LabResult::FLAGS[$r->flag]) }}</div>@endif</div>
                             </div>

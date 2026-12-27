@@ -391,8 +391,14 @@ class Lab
         };
     }
 
+    /** رابط النتيجة للمريض على نطاق بوابة لفين الطبي، حتى إن أُرسل من نقطة البيع أو مهمة خلفية (BUG-4573)، إلا لمنشأة لها نطاقها الخاص */
     public static function resultUrl(LabOrder $order): string
     {
+        $med = \App\Support\Brand::root('med');
+        if ($med && ! $order->establishment?->verifiedDomain('main')) {
+            return $med.route('lab-result.show', $order->token, false);
+        }
+
         return StoreDomain::route('lab-result.show', $order->token, true, $order->establishment);
     }
 

@@ -233,7 +233,8 @@ class StoreDomain
         $est ??= self::$context ?? self::$current ?? auth()->user()?->establishment;
         $d = $est?->verifiedDomain($purpose) ?? ($purpose !== 'main' ? $est?->verifiedDomain('main') : null);
 
-        return $d ? 'https://'.$d->domain : Brand::root($purpose === 'main' ? 'pos' : $purpose);
+        // من بوابة لفين الطبي تبقى الروابط العامة (السند، والفاتورة) على نطاقها، فلا يستلم المريض نطاق نقطة البيع (BUG-4573)
+        return $d ? 'https://'.$d->domain : Brand::root($purpose === 'main' ? (Brand::onMed() ? 'med' : 'pos') : $purpose);
     }
 
     /**

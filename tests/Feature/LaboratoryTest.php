@@ -207,7 +207,8 @@ class LaboratoryTest extends TestCase
         // صفحة المريض: آخر 4 أرقام من الجوال أولًا
         auth()->logout();
         $url = route('lab-result.show', $order->token);
-        $this->get($url)->assertOk()->assertSee('آخر 4 أرقام')->assertDontSee('سكر الدم الصائم');
+        $this->get($url)->assertOk()->assertSee('آخر 4 أرقام')->assertDontSee('سكر الدم الصائم')
+            ->assertDontSee('data-made-with-lfeen', false); // صفحة طبية بلا شريط «أنشئ متجرك» (BUG-4573)
         $this->get(route('lab-result.pdf', $order->token))->assertForbidden();
         $this->from($url)->post(route('lab-result.unlock', $order->token), ['digits' => '1111'])->assertRedirect($url)->assertSessionHasErrors('digits');
         $this->post(route('lab-result.unlock', $order->token), ['digits' => '٤٥٦٧'])->assertRedirect($url);
@@ -216,6 +217,22 @@ class LaboratoryTest extends TestCase
         $this->get(route('lab-result.file', [$order->token, $items['CXR']->id, 0]))->assertOk();
         $this->assertNotNull($order->fresh()->viewed_at);
         $this->get(route('lab-result.show', str_repeat('a', 43)))->assertNotFound();
+    }
+
+    public function test_patient_links_use_the_med_portal_host_and_result_page_has_no_store_ribbon(): void
+    {
+        config(['app.url' => 'https://pos.lfeen.com', 'brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'med' => 'med.lfeen.com']]);
+        $order = $this->order(['FBS']);
+
+        // رابط النتيجة على نطاق البوابة حتى إن أُنشئ من pos أو مهمة خلفية (BUG-4573)
+        $this->assertStringStartsWith('https://med.lfeen.com/lr/'.$order->token, Lab::resultUrl($order));
+        $this->assertStringContainsString('https://med.lfeen.com/lr/', Lab::text($order));
+
+        // الروابط العامة المنشأة من البوابة الطبية (رابط السند) على نطاقها، ومن pos تبقى على pos
+        app()->instance('request', \Illuminate\Http\Request::create('https://med.lfeen.com/lab'));
+        $this->assertStringStartsWith('https://med.lfeen.com/v/', \App\Support\StoreDomain::route('vouchers.public', str_repeat('a', 40), true, $this->est));
+        app()->instance('request', \Illuminate\Http\Request::create('https://pos.lfeen.com/invoices'));
+        $this->assertStringStartsWith('https://pos.lfeen.com/v/', \App\Support\StoreDomain::route('vouchers.public', str_repeat('a', 40), true, $this->est));
     }
 
     public function test_invoice_request_bills_panel_at_its_price_and_single_tests(): void

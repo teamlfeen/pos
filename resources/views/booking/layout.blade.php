@@ -39,7 +39,7 @@
 @endif
 <main class="mx-auto max-w-2xl space-y-4 px-4 py-5">
     @yield('content')
-    @unless ($portal)<x-made-with-lfeen :est="$est" class="text-slate-500" />@endunless
+    @unless ($portal || ! ($ribbon ?? true))<x-made-with-lfeen :est="$est" class="text-slate-500" />@endunless
 </main>
 @if ($portal)@include('store.fit-footer', ['store' => $portal, 'est' => $est])@endif
 </body>
