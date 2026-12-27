@@ -275,7 +275,10 @@
         f.querySelector('[data-m-batch-label]').textContent = @js(__('سعر :unit كاملًا')).replace(':unit', unit || '—');
         f.querySelector('[data-m-whole-price]').hidden = !split;
         const price = +f.price.value, margin = f.querySelector('[data-m-margin]');
-        if (margin) margin.textContent = price > 0 && @js($canCost) ? @js(__('الربح :p (:r٪) من تكلفة :cost')).replace(':p', (price - each).toFixed(2)).replace(':r', Math.round((price - each) / price * 100)).replace(':cost', each.toFixed(2)) : '';
+        // وربح الوحدة الكاملة (الكيكة بسعرها 45 من تكلفتها كاملة) إن كان لها سعر
+        const whole = split ? +f.batch_price.value : 0;
+        if (margin) margin.textContent = price > 0 && @js($canCost) ? @js(__('الربح :p (:r٪) من تكلفة :cost')).replace(':p', (price - each).toFixed(2)).replace(':r', Math.round((price - each) / price * 100)).replace(':cost', each.toFixed(2))
+            + (whole > 0 ? ' · ' + @js(__('ربح :unit كاملًا :p (:r٪) من تكلفة :cost')).replace(':unit', unit).replace(':p', (whole - total).toFixed(2)).replace(':r', Math.round((whole - total) / whole * 100)).replace(':cost', total.toFixed(2)) : '') : '';
         if (made && !document.querySelector('#mCompRows > div')) addMaterialComponent();
         const op = f.querySelector('[data-m-opening]'); op.hidden = f.track_batches[1].checked; if (op.hidden) f.opening_qty.value = '';
     }

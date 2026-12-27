@@ -107,6 +107,11 @@
                     <button type="button" data-iq="1" class="w-11 text-xl leading-none text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="{{ __('زيادة') }}">+</button>
                 </div>
             </div>
+            {{-- الوحدة (TAS-4024): الصنف الذي له وحدات (قطعة، كيكة كاملة) يُباع بأي منها بسعرها --}}
+            <div id="rItemUnitRow" hidden class="flex items-center justify-between gap-3">
+                <span class="text-sm font-semibold">{{ __('الوحدة') }}</span>
+                <div id="rItemUnits" role="radiogroup" aria-label="{{ __('الوحدة') }}" class="flex flex-wrap justify-end gap-1.5"></div>
+            </div>
             <div>
                 <div class="flex items-center justify-between gap-2">
                     <label for="rItemNote" class="text-sm font-semibold">{{ __('ملاحظة للمطبخ') }}</label>

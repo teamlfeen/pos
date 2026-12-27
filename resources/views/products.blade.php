@@ -1099,9 +1099,9 @@
             await rLoad();
             const i = rN++, el = document.createElement('div');
             el.className = 'flex gap-2';
-            el.innerHTML = `<select name="components[${i}][component_id]" class="input min-w-0 flex-1" onchange="rUnits(this); recipeCost()" data-picker="product" data-picker-add="0">${rProducts.filter(p => p.id !== rSelf && (rBundle || !p.sellable || p.id == row.component_id)).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>`
+            el.innerHTML = `<select name="components[${i}][component_id]" class="input min-w-0 flex-1" onchange="rUnits(this); recipeCost()" data-picker="product" data-picker-add="0"><option value="">${rBundle ? __('اختر صنفًا') : __('اختر الخامة')}</option>${rProducts.filter(p => p.id !== rSelf && (rBundle || !p.sellable || p.id == row.component_id)).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>`
                 + `<input name="components[${i}][quantity]" type="number" min="0" step="any" value="${row.quantity ?? 1}" class="input w-24" dir="ltr" oninput="recipeCost()" aria-label="${__('الكمية')}">`
-                + rUnitSelect(i, row.component_id ? row : {...row, component_id: rProducts.find(p => p.id !== rSelf && (rBundle || !p.sellable))?.id}, 'recipeCost()')
+                + rUnitSelect(i, row, 'recipeCost()') // السطر الجديد بلا خامة مختارة حتى يختارها التاجر
                 + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove(); recipeCost()" aria-label="${__('حذف')}">✕</button>`;
             document.getElementById('recipeRows').append(el);
             window.picker?.enhance(el.querySelector('select'));

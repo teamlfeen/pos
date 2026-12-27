@@ -24938,5 +24938,6 @@
     "الطلب مسودة بانتظار الدفع برابط LFEEN Pay، ويصير جديدًا بعد الدفع. أو أكّد دفعه هنا بطريقة أخرى، أو ألغِه.": "The order is a draft awaiting payment by LFEEN Pay link and becomes new once paid. Or confirm its payment here another way, or cancel it.",
     "تأكد دفع الطلب :number وصار جديدًا.": "Payment for order :number is confirmed and it is now new.",
     "يبقى الطلب مسودة «بانتظار الدفع» ولا يدخل التجهيز حتى يتأكد دفعه. تفتح صفحته على رابط LFEEN Pay لترسله للعميل، ومنها يمكن تأكيد دفعه بطريقة أخرى.": "The order stays a draft \"awaiting payment\" and is not prepared until its payment is confirmed. Its page opens on the LFEEN Pay link to send to the customer, and from there you can confirm its payment another way.",
-    "يدخل الطلب «جديدة» مباشرة، ويُحصَّل المبلغ كاملًا عند التسليم وتصدر فاتورته حينها.": "The order goes straight to \"New\"; the full amount is collected on delivery and its invoice is issued then."
+    "يدخل الطلب «جديدة» مباشرة، ويُحصَّل المبلغ كاملًا عند التسليم وتصدر فاتورته حينها.": "The order goes straight to \"New\"; the full amount is collected on delivery and its invoice is issued then.",
+    "ربح :unit كاملًا :p (:r٪) من تكلفة :cost": "Whole :unit profit :p (:r%) on a cost of :cost"
 }

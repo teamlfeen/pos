@@ -555,6 +555,10 @@
             };
             const canDisc = l => DISC.line && !l.locked && !nodOf(l); // خصم السطر يخفيه التاجر من سياسات البيع (TAS-3702)
             const hasMods = l => !!products.find(p => p.id === l.id)?.mods?.length;
+            // الوحدة (TAS-4024): الصنف الذي له وحدات يُباع بأي منها، إلا سطرًا وصل إلى المطبخ أو ثُبّت سعره من أمر أو هدية
+            const hasUnits = l => !!products.find(p => p.id === l.id)?.units?.length;
+            const unitLocked = l => !!(l.track || l.locked || l.gr || l.dfee || l.so || (sentOf()[keyOf(l)] || 0) > 0);
+            const unitPrice = (l, uid) => { if (uid === (l.unit_id ?? null)) return +l.price; const p = products.find(x => x.id === l.id), u = p.units.find(x => x.id === uid); return r2((u?.price ?? p.price) + (l.mx || 0)); };
             function sentTag(l) {
                 const s = sentOf()[keyOf(l)] || 0, q = +l.qty || 0;
                 if (s > 0) return `<span class="badge !px-1.5 !py-0 !text-[10px] !leading-4" title="${__('وصل إلى المطبخ')}">${s >= q - 0.0005 ? __('✓ في المطبخ') : __('في المطبخ :s من :q').replace(':s', fqty(s)).replace(':q', fqty(q))}</span>`;
@@ -570,7 +574,7 @@
                     <button type="button" data-rl="${i}" aria-haspopup="dialog" class="flex min-w-0 flex-1 items-start gap-2 rounded-md text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:focus-visible:outline-white">
                         <span dir="ltr" class="mt-px min-w-8 shrink-0 rounded-md border border-slate-300 px-1 text-center text-sm font-bold leading-5 tabular-nums dark:border-slate-600">${fqty(q)}×</span>
                         <span class="min-w-0 flex-1">
-                            <span class="block truncate text-sm font-semibold leading-5" title="${esc(l.name)}">${esc(l.name)}</span>
+                            <span class="block truncate text-sm font-semibold leading-5" title="${esc(l.name)}">${esc(l.name)}${l.unit_id ? ` <span class="font-normal text-slate-500 dark:text-slate-400">· ${esc(l.unit)}</span>` : ''}</span>
                             ${l.mods?.length ? `<span class="block truncate text-[11px] leading-4 text-slate-500 dark:text-slate-400">+ ${esc(modsText(l.mods))}</span>` : ''}
                             ${freeTag(l, i, true)}
                             ${kn ? `<span class="mt-0.5 flex w-fit max-w-full items-center gap-1 rounded bg-slate-900 px-1.5 py-px text-[11px] font-semibold leading-4 text-white dark:bg-white dark:text-slate-900" title="${esc(kn)}">${ICO.note}<span class="sr-only">${__('ملاحظة للمطبخ:')}</span><span class="truncate">${esc(kn)}</span></span>` : ''}
@@ -595,6 +599,7 @@
             function lineMenu(btn, l) {
                 const it = (a, label, cls = '') => `<button type="button" role="menuitem" data-ra="${a}" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800 ${cls}">${label}</button>`;
                 lmenu.innerHTML = (l.track ? '' : it('inc', __('+ زيادة الكمية')) + it('dec', __('− إنقاص الكمية')))
+                    + (hasUnits(l) && !unitLocked(l) ? it('unit', __('الوحدة: :u').replace(':u', esc(l.unit))) : '')
                     + it('note', (l.kn || '').trim() ? __('تعديل ملاحظة المطبخ') : __('ملاحظة للمطبخ'))
                     + (hasMods(l) ? it('mods', __('الإضافات')) : '')
                     + (FREE ? it('free', __('إضافة مجانية')) : '')
@@ -608,7 +613,7 @@
                 lmenu.onclick = e => {
                     const a = e.target.closest('[data-ra]')?.dataset.ra; if (!a) return;
                     lmenu.hidden = true;
-                    ({inc: () => step(l, 1), dec: () => step(l, -1), note: () => itemDlg(l, 'note'), mods: () => editMods(cart.indexOf(l)), disc: () => lineDisc(l), free: () => freeDlg(cart.indexOf(l)), del: () => drop(l)})[a]();
+                    ({inc: () => step(l, 1), dec: () => step(l, -1), note: () => itemDlg(l, 'note'), unit: () => itemDlg(l, 'unit'), mods: () => editMods(cart.indexOf(l)), disc: () => lineDisc(l), free: () => freeDlg(cart.indexOf(l)), del: () => drop(l)})[a]();
                 };
                 lmenu.querySelector('button').focus();
             }
@@ -617,16 +622,22 @@
             addEventListener('scroll', e => { if (!lmenu.contains(e.target) && Date.now() - (+lmenu.dataset.at || 0) > 400) lmenu.hidden = true; }, true); // تمرير الزر إلى العرض عند النقر لا يغلقها
 
             // نافذة الصنف: الكمية والملاحظة تُحفظان معًا، والخصم والإضافات والحذف تحفظ ما كُتب ثم تنفّذ
-            let item = null;
+            let item = null, iUnit = null; // iUnit: الوحدة المختارة في النافذة (null = الأساسية)
             const dlg = $('rItemDlg'), qIn = $('rItemQty'), nIn = $('rItemNote');
             function itemSum() {
-                const q = Math.max(0, +String(qIn.value).replace(',', '.') || 0);
-                $('rItemSum').textContent = money(line({...item, qty: q, discount: item.dtype === 'pct' ? r2(q * item.price * Math.min(100, item.dval) / 100) : Math.min(+item.discount || 0, q * item.price)}, false).total);
+                const q = Math.max(0, +String(qIn.value).replace(',', '.') || 0), pr = unitPrice(item, iUnit);
+                $('rItemSum').textContent = money(line({...item, price: pr, qty: q, discount: item.dtype === 'pct' ? r2(q * pr * Math.min(100, item.dval) / 100) : Math.min(+item.discount || 0, q * pr)}, false).total);
+                $('rItemMeta').textContent = [money(pr) + ' ' + __('للوحدة'), item.mods?.length ? '+ ' + modsText(item.mods) : ''].filter(Boolean).join(' · ');
+                $('rItemUnits').querySelectorAll('[data-iu]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.iu === '' ? null : +b.dataset.iu) === iUnit)));
             }
             function itemDlg(l, focus = 'qty') {
                 item = l;
                 $('rItemTitle').textContent = l.name;
-                $('rItemMeta').textContent = [money(l.price) + ' ' + __('للوحدة'), l.mods?.length ? '+ ' + modsText(l.mods) : ''].filter(Boolean).join(' · ');
+                const p = products.find(x => x.id === l.id), lockU = unitLocked(l);
+                iUnit = l.unit_id ?? null;
+                $('rItemUnitRow').hidden = !hasUnits(l);
+                $('rItemUnits').title = lockU ? __('لا تتغير وحدة صنف وصل إلى المطبخ أو ثُبّت سعره') : '';
+                $('rItemUnits').innerHTML = hasUnits(l) ? [{id: null, name: p.unit}, ...p.units].map(u => `<button type="button" role="radio" data-iu="${u.id ?? ''}" ${lockU ? 'disabled' : ''} class="rounded-full border border-slate-300 px-3 py-1 text-sm hover:border-slate-500 disabled:opacity-50 aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-600 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900">${esc(u.name)} <span class="tabular-nums opacity-75">${money(unitPrice(l, u.id))}</span></button>`).join('') : '';
                 qIn.value = fqty(l.qty); qIn.readOnly = !!l.track;
                 dlg.querySelectorAll('[data-iq]').forEach(b => { b.disabled = !!l.track; });
                 nIn.value = l.kn || '';
@@ -637,6 +648,7 @@
                 $('rItemMods').hidden = !hasMods(l);
                 itemSum();
                 dlg.showModal();
+                if (focus === 'unit') return $('rItemUnits').querySelector('[aria-checked="true"]')?.focus();
                 (focus === 'note' ? nIn : qIn).focus(); (focus === 'note' ? nIn : qIn).select?.();
             }
             // يحفظ ما في النافذة على السطر: false لو الكمية غير صحيحة
@@ -647,13 +659,22 @@
                 const before = snap(l);
                 if (!l.track) l.qty = n;
                 const kn = nIn.value.trim(); l.kn = kn || undefined;
+                const uChanged = iUnit !== (l.unit_id ?? null) && !unitLocked(l);
+                if (uChanged) {
+                    const p = products.find(x => x.id === l.id), u = p.units.find(x => x.id === iUnit) ?? null;
+                    Object.assign(l, {unit_id: u?.id ?? null, unit: u?.name ?? p.unit, factor: u?.factor ?? 1, price: unitPrice(l, iUnit), base: u?.price ?? p.price, manual: false});
+                }
                 auditLine(l, before);
                 curLine = l;
+                // سطر آخر بالوحدة نفسها والمفتاح نفسه يُدمج معه (كما في الإضافة من البحث)
+                const twin = uChanged && cart.find(x => x !== l && keyOf(x) === keyOf(l) && x.base === l.base && !x.manual && !l.manual && !+x.discount && !+l.discount && !x.gr && !x.locked && !x.track && !l.track);
+                if (twin && !unitLocked(twin)) { twin.qty = Math.round((+twin.qty + +l.qty) * 1000) / 1000; cart.splice(cart.indexOf(l), 1); curLine = twin; }
                 return true;
             }
             const then = fn => () => { const l = item; if (!itemSave()) return; dlg.close(); render(); fn(l); };
             dlg.addEventListener('click', e => {
                 const b = e.target.closest('[data-iq]'); if (b && !item.track) { qIn.value = fqty(Math.max(0.001, Math.round(((+qIn.value || 0) + +b.dataset.iq) * 1000) / 1000)); itemSum(); }
+                const u = e.target.closest('[data-iu]'); if (u && !u.disabled) { iUnit = u.dataset.iu === '' ? null : +u.dataset.iu; itemSum(); }
                 const c = e.target.closest('[data-chip]'); if (c) { const v = nIn.value.trim(); nIn.value = (v ? v + __('، ') : '') + c.dataset.chip; nIn.focus(); }
             });
             qIn.addEventListener('input', itemSum);

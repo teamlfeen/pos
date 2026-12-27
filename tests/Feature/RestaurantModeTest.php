@@ -241,6 +241,27 @@ class RestaurantModeTest extends TestCase
         $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $this->tickets()->first()))->assertOk()->assertSee('#1')->assertSee('بدون بصل')->assertSee('طاولة 1');
     }
 
+    public function test_a_larger_unit_is_sold_from_the_restaurant_cart_and_reaches_the_kitchen_and_invoice(): void
+    {
+        // TAS-4024: الصنف الذي له وحدة أكبر (إبريق = 4 أكواب) يُختار من نافذة السطر في السلة المختصرة
+        $jug = $this->juice->units()->create(['establishment_id' => $this->owner->establishment_id, 'name' => 'إبريق', 'factor' => 4, 'price' => 30]);
+        $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        $this->assertStringContainsString('id="rItemUnits"', $html);
+        $this->assertTrue(str_contains($html, '"name":"إبريق"') || str_contains($html, '"name":'.json_encode('إبريق')));
+
+        $this->send([['product_id' => $this->juice->id, 'unit_id' => $jug->id, 'quantity' => 1]])->assertCreated();
+        $this->assertEquals([['name' => 'عصير برتقال', 'unit' => 'إبريق', 'qty' => 1, 'note' => null]], $this->ticketItems());
+        $order = $this->lastOrder();
+        $items = [['product_id' => $this->juice->id, 'unit_id' => $jug->id, 'quantity' => 1]];
+        $id = $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => $items, 'payments' => [['method' => 'cash', 'amount' => 30]],
+            'restaurant' => ['order_id' => $order->id, 'revision' => $order->revision, 'service' => 'dine_in', 'table_id' => $this->table()->id, 'items' => $items],
+        ])->assertCreated()->json('id');
+        $line = Invoice::findOrFail($id)->items()->first();
+        $this->assertSame([$jug->id, 4.0], [(int) $line->product_unit_id, (float) $line->unit_factor]);
+        $this->assertEqualsWithDelta(30, (float) Invoice::findOrFail($id)->total, 0.01);
+    }
+
     public function test_paying_the_order_closes_it_frees_the_table_and_sends_the_rest(): void
     {
         $this->send([['product_id' => $this->burger->id, 'quantity' => 1]])->assertCreated();
