@@ -24939,5 +24939,13 @@
     "تأكد دفع الطلب :number وصار جديدًا.": "Payment for order :number is confirmed and it is now new.",
     "يبقى الطلب مسودة «بانتظار الدفع» ولا يدخل التجهيز حتى يتأكد دفعه. تفتح صفحته على رابط LFEEN Pay لترسله للعميل، ومنها يمكن تأكيد دفعه بطريقة أخرى.": "The order stays a draft \"awaiting payment\" and is not prepared until its payment is confirmed. Its page opens on the LFEEN Pay link to send to the customer, and from there you can confirm its payment another way.",
     "يدخل الطلب «جديدة» مباشرة، ويُحصَّل المبلغ كاملًا عند التسليم وتصدر فاتورته حينها.": "The order goes straight to \"New\"; the full amount is collected on delivery and its invoice is issued then.",
-    "ربح :unit كاملًا :p (:r٪) من تكلفة :cost": "Whole :unit profit :p (:r%) on a cost of :cost"
+    "ربح :unit كاملًا :p (:r٪) من تكلفة :cost": "Whole :unit profit :p (:r%) on a cost of :cost",
+    "شعارك واسمك التجاري يظهران في :places.": "Your logo and brand name appear on :places.",
+    "شعارك واسمك التجاري ورقمك الضريبي تظهر في :places.": "Your logo, brand name and VAT number appear on :places.",
+    "PNG أو JPG حتى 1 ميجابايت. يظهر في :places وبطاقة المحفظة.": "PNG or JPG up to 1 MB. It appears on :places, and on the wallet card.",
+    "فواتيرك": "your invoices",
+    "فواتيرك ومتجرك": "your invoices and store",
+    "فواتيرك ومنيوك": "your invoices and menu",
+    "فواتيرك ومتجرك ومنيوك": "your invoices, store and menu",
+    "ترسل الوثيقة الأساسية وهوية المالك أو المفوض، وتراجعها المنصة وتعتمدها.": "You send the main document and the owner's or delegate's ID, and the platform reviews and approves them."
 }

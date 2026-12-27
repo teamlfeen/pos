@@ -182,4 +182,28 @@ class OnboardingTest extends TestCase
         Branch::where('establishment_id', $this->est->id)->update(['site_type' => 'store']);
         $this->assertArrayHasKey('branch', Onboarding::for($this->est->fresh())->steps());
     }
+
+    /** متجر إلكتروني فقط بعمل حر (TAS-3558): إعداد منيو محفوظ لا يُكمل خطوة المتجر، ونص الهوية بلا رقم ضريبي ولا منيو */
+    public function test_store_only_channel_step_needs_a_real_store_and_identity_text_follows_the_business(): void
+    {
+        Branch::where('establishment_id', $this->est->id)->update(['site_type' => 'cloud', 'channels' => json_encode(['store'])]);
+        $this->est->forceFill(['legal_type' => 'freelance', 'settings' => ['menu_design' => ['theme' => 'light']] + (array) $this->est->settings])->save();
+        $this->assertFalse(Onboarding::for($this->est->fresh())->steps()['channel']['done']);
+
+        $this->actingAs($this->owner)->get(route('onboarding', 'identity'))->assertOk()
+            ->assertSee('شعارك واسمك التجاري يظهران في فواتيرك ومتجرك.')->assertSee('يظهر في فواتيرك ومتجرك وبطاقة المحفظة.')
+            ->assertDontSee('ورقمك الضريبي')->assertDontSee('المنيو');
+        $this->get(route('structure'))->assertOk()->assertSee('شارات التوثيق في تذييل متجرك الإلكتروني');
+
+        \App\Models\OnlineStore::create(['establishment_id' => $this->est->id, 'branch_id' => $this->est->branches()->value('id'), 'location_id' => $this->est->locations()->value('locations.id'), 'name' => 'المتجر', 'slug' => 'shop-'.$this->est->id, 'is_active' => true]);
+        $this->assertTrue(Onboarding::for($this->est->fresh())->steps()['channel']['done']);
+    }
+
+    public function test_shop_only_identity_text_names_the_invoices_and_the_vat_number_only(): void
+    {
+        $this->actingAs($this->owner)->get(route('onboarding', 'identity'))->assertOk()
+            ->assertSee('شعارك واسمك التجاري ورقمك الضريبي تظهر في فواتيرك.')->assertDontSee('والمتجر والمنيو');
+        $this->get(route('structure'))->assertOk()->assertSee('وتراجعها المنصة وتعتمدها.')->assertDontSee('تذييل متجرك الإلكتروني');
+        $this->withSession(['locale' => 'en'])->get(route('onboarding', 'identity'))->assertOk()->assertSee('Your logo, brand name and VAT number appear on your invoices.');
+    }
 }

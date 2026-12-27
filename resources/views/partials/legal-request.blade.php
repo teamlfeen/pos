@@ -7,6 +7,8 @@
     $lgSent = $lgEst->legal_status !== 'none';
     $lgMask = fn (?string $v) => $v ? substr($v, 0, 2).str_repeat('•', max(strlen($v) - 4, 0)).substr($v, -2) : '—';
     $lgBadges = $lgEst->legalBadges();
+    // شارات التذييل تخص من له متجر إلكتروني فقط (TAS-3558)، فلا تُذكر لشركة شحن أو محل بلا متجر
+    $lgStore = in_array('store', \App\Services\BranchChannels::forEstablishment($lgEst), true) || \App\Models\OnlineStore::where('establishment_id', $lgEst->id)->exists();
     $lgNafath = \App\Services\Nafath::enabled();
     $lgNafathOk = \App\Services\Nafath::verifiedFor($lgEst, $lgEst->legal_id_number);
     // موديول Lfeen Identity لا يعيد الاسم بعد (TAS-3228): يُكتب يدويًا مع نفاذ
@@ -49,7 +51,7 @@
                 <h2 class="font-bold">{{ __('توثيق المنشأة') }}</h2>
                 <span class="badge {{ $lgEst->legalStateBadge() }}" data-legal-badge>{{ $lgEst->legalStateLabel() }}</span>
             </div>
-            <p class="mt-0.5 text-sm text-slate-500">{{ __('ترسل الوثيقة الأساسية وهوية المالك أو المفوض، وتراجعها المنصة، ثم تظهر شارات التوثيق في تذييل متجرك الإلكتروني.') }}</p>
+            <p class="mt-0.5 text-sm text-slate-500">{{ $lgStore ? __('ترسل الوثيقة الأساسية وهوية المالك أو المفوض، وتراجعها المنصة، ثم تظهر شارات التوثيق في تذييل متجرك الإلكتروني.') : __('ترسل الوثيقة الأساسية وهوية المالك أو المفوض، وتراجعها المنصة وتعتمدها.') }}</p>
         </div>
         @if ($lgOwner)
             <button type="button" class="btn {{ $lgSent ? 'btn-ghost' : 'btn-primary' }} shrink-0 max-sm:w-full" data-legal-open

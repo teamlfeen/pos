@@ -55,7 +55,7 @@
                         @if ($step['done'])<span class="badge badge-good">{{ __('مكتملة') }}</span>@elseif ($step['skipped'])<span class="badge">{{ __('تخطيتها') }}</span>@endif
                     </div>
                     <h3 id="step-title" class="mt-0.5 text-lg font-bold">{{ __($step['title']) }}</h3>
-                    <p class="mt-1 text-sm text-slate-500">{{ __($step['hint']) }}</p>
+                    <p class="mt-1 text-sm text-slate-500">{{ __($step['hint'], ['places' => $places]) }}</p>
                 </div>
             </div>
 
@@ -125,7 +125,7 @@
                                 </div>
                                 <input type="file" name="logo" accept="image/png,image/jpeg" class="hidden">
                                 @error('logo')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
-                                <p class="mt-1 text-xs text-slate-500">{{ __('PNG أو JPG حتى 1 ميجابايت. يظهر في الفاتورة والمتجر والمنيو وبطاقة المحفظة.') }}</p>
+                                <p class="mt-1 text-xs text-slate-500">{{ __('PNG أو JPG حتى 1 ميجابايت. يظهر في :places وبطاقة المحفظة.', ['places' => $places]) }}</p>
                             </div>
                             <div class="sm:col-span-2"><button class="btn btn-primary">{{ __('حفظ الهوية') }}</button></div>
                         </form>

@@ -134,8 +134,34 @@ class Onboarding
             unset($steps['channel']);
             $steps = array_replace($steps, self::MEDICAL);
         }
+        $steps['identity'][1] = $this->est->legal_type === 'freelance'
+            ? 'شعارك واسمك التجاري يظهران في :places.' : 'شعارك واسمك التجاري ورقمك الضريبي تظهر في :places.';
 
         return $steps;
+    }
+
+    /**
+     * أين تظهر الهوية (TAS-3558): الفواتير دائمًا، والمتجر والمنيو لمن اختارهما فقط (والمنشأة الطبية بلا متجر ولا منيو).
+     * يُعرض في نص خطوة الهوية وتلميح الشعار بدل «المتجر والمنيو» لكل منشأة.
+     */
+    public function identityPlaces(): string
+    {
+        $online = $this->medical() ? [] : $this->online();
+
+        return __(match (true) {
+            $online === ['store'] => 'فواتيرك ومتجرك',
+            $online === ['menu'] => 'فواتيرك ومنيوك',
+            $online === [] => 'فواتيرك',
+            default => 'فواتيرك ومتجرك ومنيوك',
+        });
+    }
+
+    /** القنوات الإلكترونية المختارة (store/menu)، وللمنشأة القديمة بلا قنوات محددة الاثنتان */
+    private function online(): array
+    {
+        $ch = $this->channels();
+
+        return $ch === [] ? ['store', 'menu'] : array_values(array_intersect(['store', 'menu'], $ch));
     }
 
     /** نشاطها الفعّال طبي (المجمع والمستشفى والعيادة والمختبر والأشعة) */
@@ -232,9 +258,10 @@ class Onboarding
             'products' => Product::where('establishment_id', $est->id)->exists() || (! empty(data_get($est->settings, 'product_libraries')) && ! data_get($est->settings, 'product_libraries_auto')),
             'payments' => FinancialAccount::where('establishment_id', $est->id)->where('is_active', true)->whereIn('type', ['bank', 'wallet', 'network', 'bnpl'])->exists()
                 || PaymentTerminal::whereIn('branch_id', Branch::where('establishment_id', $est->id)->select('id'))->exists(),
-            'channel' => OnlineStore::where('establishment_id', $est->id)->exists()
-                || filled($est->settings['menu_design'] ?? null)
-                || Branch::where('establishment_id', $est->id)->whereNotNull('menu_design')->get()->contains(fn ($b) => BranchMenu::enabled($b)),
+            // القناة التي اختارها التاجر فقط (TAS-3558): إعداد منيو محفوظ لا يُكمل خطوة متجر لم يُنشأ
+            'channel' => (in_array('store', $this->online(), true) && OnlineStore::where('establishment_id', $est->id)->exists())
+                || (in_array('menu', $this->online(), true) && (filled($est->settings['menu_design'] ?? null)
+                    || Branch::where('establishment_id', $est->id)->whereNotNull('menu_design')->get()->contains(fn ($b) => BranchMenu::enabled($b)))),
             'sale' => Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->exists()
                 || ($this->firstSale() !== 'pos' && \App\Models\OnlineOrder::where('establishment_id', $est->id)->exists()),
         };
