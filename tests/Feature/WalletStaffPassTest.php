@@ -274,7 +274,7 @@ class WalletStaffPassTest extends TestCase
         $this->assertTrue(ApplePass::json($pass->fresh())['voided']);
         $this->assertSame('INACTIVE', GoogleWallet::objectBody($pass->fresh())['state']);
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'loyaltyObject/') && $r['state'] === 'INACTIVE');
-        $this->actingAs($chef->fresh())->get(route('me.account.wallet', 'apple'))->assertNotFound();
+        $this->actingAs($chef->fresh())->get(route('me.account.wallet', 'apple'))->assertRedirect(route('login')); // الموقوف يخرج من جلسته (BUG-4574)
         $this->assertSame(0, $chef->tokens()->count()); // مستمع الرسوم الإضافية لم يعد يوقف بقية مستمعي User::updated (إخراج الموقوف من التطبيق، TAS-3066)
         Http::fake(['*' => Http::response(['id' => 'x'])]);
         Cache::flush();

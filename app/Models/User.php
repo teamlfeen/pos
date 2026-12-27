@@ -73,10 +73,12 @@ class User extends Authenticatable
                 $user->password_set_at = now();
             }
         });
-        // المستخدم الموقوف يخرج من تطبيق الموظف على كل أجهزته (TAS-3066)
+        // المستخدم الموقوف يخرج من تطبيق الموظف على كل أجهزته (TAS-3066)، ومن جلسات المتصفح و«تذكرني» (BUG-4574)
         static::updated(function (User $user) {
             if ($user->wasChanged('is_active') && ! $user->is_active) {
                 \App\Services\ApiSessions::revokeAll($user, 'deactivated');
+                \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $user->id)->delete();
+                static::whereKey($user->id)->update(['remember_token' => \Illuminate\Support\Str::random(60)]);
             }
             // بطاقة الموظف في المحفظة (TAS-3938): تظهر موقوفة عند الإيقاف، وتتبع تغيّر الدور
             if ($user->wasChanged(['is_active', 'role', 'role_id', 'establishment_id'])) {
