@@ -5,6 +5,8 @@
         $total = (float) $product->locations->sum('pivot.quantity');
         $unitName = App\Models\Product::unitLabel($product->unit);
         $purchase = $product->units->firstWhere('is_default_purchase', true);
+        // المُحضَّر المقسَّم (TAS-4024): الرصيد بالحصة، والوحدة الكاملة (كيكة = 8 قطع) تظهر بجوارها
+        $whole = $product->portions ? $product->batch_unit : null;
         $kindKey = $product->materialKind();
         $low = $product->locations->contains(fn ($l) => (float) $l->pivot->reorder_level > 0 && (float) $l->pivot->quantity <= (float) $l->pivot->reorder_level);
     @endphp
@@ -16,8 +18,8 @@
                 @if ($img)<img src="{{ $img }}" alt="" class="h-full w-full object-cover" loading="lazy">@else{{ mb_substr($product->name, 0, 1) }}@endif
             </button>
             <div class="min-w-0 break-words [overflow-wrap:anywhere]">
-                <div class="font-medium">{{ $product->name }}@unless ($product->is_active) <span class="badge ms-1 align-middle text-[11px]">{{ __('موقوف') }}</span>@endunless</div>
-                <div class="text-xs text-slate-500"><bdi dir="ltr">#{{ $product->sku }}</bdi> · {{ $unitName }}@if ($purchase) · {{ __('تُشترى بـ:unit (:n :base)', ['unit' => $purchase->name, 'n' => (float) $purchase->factor, 'base' => $unitName]) }}@endif @if ($product->category) · {{ $product->category->name }}@endif</div>
+                <div class="font-medium">{{ $product->name }}@if ($product->is_sellable) <span class="badge ms-1 align-middle text-[11px]" data-for-sale>{{ __('للبيع') }}</span>@endif @unless ($product->is_active) <span class="badge ms-1 align-middle text-[11px]">{{ __('موقوف') }}</span>@endunless</div>
+                <div class="text-xs text-slate-500"><bdi dir="ltr">#{{ $product->sku }}</bdi> · {{ __($unitName) }}@if ($whole) · <span data-portions>{{ __('1 :whole = :n × :portion', ['whole' => $whole, 'n' => (float) $product->portions, 'portion' => __($unitName)]) }}</span>@endif @if ($purchase) · {{ __('تُشترى بـ:unit (:n :base)', ['unit' => $purchase->name, 'n' => (float) $purchase->factor, 'base' => $unitName]) }}@endif @if ($product->category) · {{ $product->category->name }}@endif</div>
                 @if (($st = $product->storageLabel()) || $product->track_batches)
                     <div class="mt-1 flex flex-wrap gap-1">@if ($st)<span class="badge whitespace-nowrap" title="{{ __('ظروف التخزين') }}" data-storage-badge>{{ $st }}</span>@endif @if ($product->track_batches)<span class="badge whitespace-nowrap">{{ __('بالدفعات والصلاحية') }}</span>@endif</div>
                 @endif
@@ -26,7 +28,7 @@
         <td class="whitespace-nowrap"><span class="badge" title="{{ __(App\Models\Product::MATERIAL_KINDS[$kindKey][1]) }}" data-material-badge>{{ __(App\Models\Product::MATERIAL_KINDS[$kindKey][0]) }}</span></td>
         @php $made = $product->in_house && $product->components->isNotEmpty(); @endphp
         <td class="text-sm">@if ($made)<span class="text-slate-500" data-made-here>{{ __('تُحضَّر عندنا') }}</span>@else{{ $product->preferredSupplier?->name ?? '—' }}@endif</td>
-        @if ($canCost)<td class="text-end tabular-nums whitespace-nowrap">{{ number_format((float) $product->cost, 2) }}<span class="text-xs text-slate-500"> / {{ $unitName }}</span>@if ($made)<div class="text-xs text-slate-500" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.App\Models\Product::unitLabel($c->unit).' '.$c->name)->join(' + ') }}" data-cost-components>{{ __('حسب :n مكوّن', ['n' => $product->components->count()]) }}</div>@endif</td>@endif
+        @if ($canCost)<td class="text-end tabular-nums whitespace-nowrap">{{ number_format((float) $product->cost, 2) }}<span class="text-xs text-slate-500"> / {{ __($unitName) }}</span>@if ($whole)<div class="text-xs text-slate-500" data-whole-cost>{{ number_format((float) $product->cost * $product->portions, 2) }} / {{ $whole }}</div>@endif @if ($made)<div class="text-xs text-slate-500" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.App\Models\Product::unitLabel($c->unit).' '.$c->name)->join(' + ') }}" data-cost-components>{{ __('حسب :n مكوّن', ['n' => $product->components->count()]) }}</div>@endif</td>@endif
         @foreach ($locations as $location)
             @php $level = $stock[$location->id]->pivot ?? null; $under = $level && (float) $level->reorder_level > 0 && $level->quantity <= $level->reorder_level; @endphp
             <td class="text-center">
@@ -37,7 +39,7 @@
                 @endif
             </td>
         @endforeach
-        <td class="text-center whitespace-nowrap"><b class="tabular-nums">{{ $total }}</b> <span class="text-xs text-slate-500">{{ $unitName }}</span>@if ($purchase && $total > 0)<div class="text-xs text-slate-500">≈ {{ __(':n :unit', ['n' => round($total / (float) $purchase->factor, 1), 'unit' => $purchase->name]) }}</div>@endif @if ($low)<div><span class="badge mt-1 whitespace-nowrap text-amber-700 dark:text-amber-300">{{ __('وصل حد الطلب') }}</span></div>@endif</td>
+        <td class="text-center whitespace-nowrap"><b class="tabular-nums">{{ $total }}</b> <span class="text-xs text-slate-500">{{ $unitName }}</span>@if (($purchase || $whole) && $total > 0)<div class="text-xs text-slate-500">≈ {{ __(':n :unit', ['n' => round($total / ($whole ? $product->portions : (float) $purchase->factor), 1), 'unit' => $whole ?: $purchase->name]) }}</div>@endif @if ($low)<div><span class="badge mt-1 whitespace-nowrap text-amber-700 dark:text-amber-300">{{ __('وصل حد الطلب') }}</span></div>@endif</td>
         @if ($canCost)<td class="text-end tabular-nums whitespace-nowrap">{{ number_format($total * (float) $product->cost, 2) }}</td>@endif
         <td class="text-sm">
             @if ($product->usedIn->isEmpty())<span class="text-slate-400">—</span>

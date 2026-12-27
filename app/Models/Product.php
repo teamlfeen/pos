@@ -189,6 +189,7 @@ class Product extends Model
             'tourist_excluded' => 'boolean',
             'is_purchasable' => 'boolean',
             'in_house' => 'boolean',
+            'portions' => 'float',
             'branch_pricing' => 'boolean',
             'has_variants' => 'boolean',
             'track_batches' => 'boolean',
@@ -495,7 +496,8 @@ class Product extends Model
             'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
             ...CustomField::formValues(CustomField::for($this->establishment_id, 'product'), $this->custom_fields),
-            'bundle_rows' => $this->isBundle() || $this->isMade() || $this->in_house ? $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values() : [],
+            'bundle_rows' => $this->isBundle() || $this->isMade() || $this->in_house ? $this->components->map(fn ($c) => $this->recipeRow($c))->values() : [],
+            'recipe_unit' => $this->recipeUnitLabel(),
             'branch_prices' => $this->branchPrices->groupBy('branch_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($bp) => [$bp->product_unit_id ? $index[$bp->product_unit_id] ?? 'x' : 'base' => $bp->price])),
         ];
     }
@@ -529,13 +531,65 @@ class Product extends Model
     /** مكونات الصنف المصنّع (BOM): الكمية لكل وحدة واحدة من المنتج */
     public function components(): BelongsToMany
     {
-        return $this->belongsToMany(Product::class, 'product_components', 'product_id', 'component_id')->withPivot('quantity');
+        return $this->belongsToMany(Product::class, 'product_components', 'product_id', 'component_id')->withPivot('quantity', 'unit_qty', 'unit_name', 'unit_factor');
     }
 
     /** الأصناف التي تدخل الخامة في وصفتها أو طقمها (عكس components) */
     public function usedIn(): BelongsToMany
     {
-        return $this->belongsToMany(Product::class, 'product_components', 'component_id', 'product_id')->withPivot('quantity');
+        return $this->belongsToMany(Product::class, 'product_components', 'component_id', 'product_id')->withPivot('quantity', 'unit_qty', 'unit_name', 'unit_factor');
+    }
+
+    /**
+     * عدد وحدات المخزون التي تُنتجها الوصفة الواحدة (TAS-4024): المُحضَّر المقسَّم إلى حصص (كيكة = 8 قطع) وصفته لكيكة كاملة
+     * ورصيده بالقطعة، فالقسمة على عدد الحصص. وغيره وصفته لوحدة واحدة.
+     */
+    public function recipeYield(): float
+    {
+        return $this->portions && $this->portions > 0 ? (float) $this->portions : 1.0;
+    }
+
+    /** كمية المكوّن لكل وحدة مخزون واحدة من الصنف بلا تقريب: من كمية الوصفة بوحدتها إن وُجدت، وإلا العمود القديم */
+    public function perUnit(Product $component): float
+    {
+        $p = $component->pivot;
+
+        return $p->unit_qty !== null ? (float) $p->unit_qty * (float) ($p->unit_factor ?: 1) / $this->recipeYield() : (float) $p->quantity;
+    }
+
+    /** كمية المكوّن في الوصفة الكاملة بالوحدة التي كُتبت بها (لنوافذ الوصفة) */
+    public function recipeRow(Product $component): array
+    {
+        $p = $component->pivot;
+
+        return ['component_id' => $component->id, 'quantity' => $p->unit_qty !== null ? (float) $p->unit_qty : (float) $p->quantity * $this->recipeYield(), 'unit' => $p->unit_name ?: self::unitLabel($component->unit)];
+    }
+
+    /** وحدة الوصفة الكاملة لنوافذ الوصفة: الوحدة الكاملة للمُحضَّر المقسَّم (كيكة)، وإلا وحدة المخزون */
+    public function recipeUnitLabel(): string
+    {
+        return $this->portions && $this->batch_unit ? $this->batch_unit : self::unitLabel($this->unit);
+    }
+
+    /** وحدات تحويل قياسية من وحدة المخزون (جرام من الكيلو، ومل من اللتر)، والاسم بالعربية كما تُحفظ الوحدة */
+    private const SUB_UNITS = ['كجم' => ['جرام', 0.001], 'جرام' => ['كجم', 1000], 'لتر' => ['مل', 0.001], 'مل' => ['لتر', 1000]];
+
+    /**
+     * الوحدات التي يُكتب بها الصنف مكوّنًا في وصفة (TAS-4024) [اسم => كم وحدة مخزون]: وحدة المخزون، ووحداته (كرتون = 12، والكيكة الكاملة = 8 قطع)،
+     * والتحويل القياسي (جرام ↔ كجم، ومل ↔ لتر). تحتاج تحميل units.
+     */
+    public function recipeUnits(): array
+    {
+        $base = self::unitLabel($this->unit);
+        $list = [$base => 1.0];
+        foreach ($this->units as $u) {
+            $list[$u->name] ??= (float) $u->factor;
+        }
+        if ($sub = self::SUB_UNITS[$base] ?? null) {
+            $list[$sub[0]] ??= $sub[1];
+        }
+
+        return $list;
     }
 
     /** قيم نافذة «خامة» في صفحة المواد الخام (RawMaterialController) */
@@ -545,10 +599,15 @@ class Product extends Model
 
         return [
             'id' => $this->id, 'name' => $this->name, 'name_en' => $this->name_en, 'sku' => $this->sku, 'material_kind' => $this->materialKind(),
-            'category_id' => $this->category_id, 'unit' => self::unitLabel($this->unit), 'cost' => (float) $this->cost,
+            'category_id' => $this->category_id, 'unit' => $this->recipeUnitLabel(), 'cost' => (float) $this->cost,
             'costing' => $this->in_house && $this->components->isNotEmpty() ? 'components' : 'manual',
-            'components' => $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values(),
-            'used_in' => $this->usedIn->mapWithKeys(fn ($p) => [$p->id => (float) $p->pivot->quantity]),
+            'components' => $this->components->map(fn ($c) => $this->recipeRow($c))->values(),
+            // كمية الخامة بوحدة مخزونها في الوصفة الكاملة من الصنف
+            'used_in' => $this->usedIn->mapWithKeys(fn ($p) => [$p->id => round($p->pivot->unit_qty !== null ? (float) $p->pivot->unit_qty * (float) $p->pivot->unit_factor : (float) $p->pivot->quantity * $p->recipeYield(), 4)]),
+            // التقسيم إلى حصص والبيع (TAS-4024)
+            'portions' => $this->portions, 'portion_unit' => $this->portions ? self::unitLabel($this->unit) : null,
+            'sale' => $this->is_sellable ? 'sell' : 'prep', 'price' => $this->is_sellable ? (float) $this->price : null,
+            'batch_price' => $this->portions ? $this->units->firstWhere('name', $this->batch_unit)?->price : null,
             'purchase_unit' => $purchase?->name, 'purchase_factor' => $purchase ? (float) $purchase->factor : null,
             'preferred_supplier_id' => $this->preferred_supplier_id, 'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'storage' => $this->storage ?? 'ambient', 'track_batches' => (int) $this->track_batches, 'is_active' => (int) $this->is_active,
@@ -918,7 +977,7 @@ class Product extends Model
     /** كم طقم ممكن يتجمع من رصيد المكونات [component_id => رصيد] */
     public function bundleAvailable($stock): float
     {
-        $sets = $this->components->map(fn ($c) => (float) $c->pivot->quantity > 0 ? floor(((float) ($stock[$c->id] ?? 0)) / (float) $c->pivot->quantity + 0.0001) : INF);
+        $sets = $this->components->map(fn ($c) => ($q = $this->perUnit($c)) > 0 ? floor(((float) ($stock[$c->id] ?? 0)) / $q + 0.0001) : INF);
 
         return $sets->isEmpty() ? 0.0 : max(0.0, (float) $sets->min());
     }
@@ -926,6 +985,6 @@ class Product extends Model
     /** تكلفة الطقم = مجموع تكلفة مكوناته */
     public function bundleCost(): float
     {
-        return round((float) $this->components->sum(fn ($c) => (float) $c->cost * (float) $c->pivot->quantity), 4);
+        return round((float) $this->components->sum(fn ($c) => (float) $c->cost * $this->perUnit($c)), 4);
     }
 }

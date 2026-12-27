@@ -272,7 +272,7 @@ class SaleService
                         if (in_array($c->id, $swapped, true)) {
                             continue;
                         }
-                        $this->stock->move($from, $c, -$line['quantity'] * (float) $line['unit_factor'] * (float) $c->pivot->quantity, 'sale', $invoice, $user, (float) $c->cost, $allowNegative);
+                        $this->stock->move($from, $c, -$line['quantity'] * (float) $line['unit_factor'] * $product->perUnit($c), 'sale', $invoice, $user, (float) $c->cost, $allowNegative);
                     }
 
                     continue;
@@ -569,7 +569,7 @@ class SaleService
                 'line_total' => $calc['line_total'],
                 'unit_cost' => round(($product->deductsComponents() ? $product->bundleCost() : (float) $product->cost) * $factor + Modifiers::cost($mods), 4), // تكلفة وحدة البيع مع مكونات الإضافات
                 // الطقم: نسخة المكونات وقت البيع (للمرتجع)
-                'components' => $product->isBundle() ? $product->components->map(fn ($c) => ['product_id' => $c->id, 'name' => $c->name, 'quantity' => (float) $c->pivot->quantity])->values()->all() : null,
+                'components' => $product->isBundle() ? $product->components->map(fn ($c) => ['product_id' => $c->id, 'name' => $c->name, 'quantity' => round($product->perUnit($c), 6)])->values()->all() : null,
                 'net' => $calc['net'],
                 'tourist_free' => $touristFree,
                 // نسخة الضمان وقت البيع

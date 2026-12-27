@@ -203,7 +203,7 @@
                                 <form method="POST" action="{{ route('products.duplicate', $product) }}">@csrf<button role="menuitem" class="menu-item">{{ __('تكرار المنتج') }}</button></form>
                                 <button type="button" role="menuitem" class="menu-item" onclick='openForm("dlg-channels", {channels: {{ json_encode(array_values(array_filter(array_keys(App\Models\Product::CHANNELS), fn ($c) => $product->showsIn($c)))) }}}, "{{ route('products.channels', $product) }}"); document.getElementById("chName").textContent = {{ json_encode($product->name) }}'>{{ __('قنوات العرض') }}<small>{{ collect($channels)->keys()->filter(fn ($c) => $product->showsIn($c))->count() }}/{{ count($channels) }}</small></button>
                                 @if ($rowStoreUrl)<button type="button" role="menuitem" class="menu-item" data-copy-link="{{ $rowStoreUrl }}">{{ __('نسخ رابط المنتج') }}</button>@endif
-                                @if (($product->type === 'stock' || $product->isBundle() || $product->isMade()) && ! $isParent)<button type="button" role="menuitem" class="menu-item" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "bundle" => $product->isBundle(), "url" => route("products.components", $product), "rows" => $product->components->map(fn ($c) => ["component_id" => $c->id, "quantity" => (float) $c->pivot->quantity])->values()]) }})'>{{ $product->isBundle() ? __('المكونات') : __('الوصفة') }}</button>@endif
+                                @if (($product->type === 'stock' || $product->isBundle() || $product->isMade()) && ! $isParent)<button type="button" role="menuitem" class="menu-item" onclick='openRecipe({{ json_encode(["id" => $product->id, "name" => $product->name, "bundle" => $product->isBundle(), "url" => route("products.components", $product), "per" => __($product->recipeUnitLabel()), "yield" => $product->recipeYield(), "portion" => __(App\Models\Product::unitLabel($product->unit)), "rows" => $product->components->map(fn ($c) => $product->recipeRow($c))->values()]) }})'>{{ $product->isBundle() ? __('المكونات') : __('الوصفة') }}</button>@endif
                                 @if ($canLabels)<a role="menuitem" href="{{ route('labels.index', ['product' => $product->id]) }}" class="menu-item">{{ __('طباعة ملصق') }}</a>@endif
                                 @if (! $isParent || $product->order_form)<a role="menuitem" href="{{ route('products.order-form', $product) }}" class="menu-item" @if ($product->order_form) data-order-form-row @endif>{{ __('نموذج الطلب') }}@if ($product->order_form)<small>{{ __('مفعّل') }}</small>@endif</a>@endif
                             </div>
@@ -676,8 +676,9 @@
             await rLoad();
             const i = bN++, el = document.createElement('div'), self = pf().dataset.productId;
             el.className = 'flex gap-2';
-            el.innerHTML = `<select name="components[${i}][component_id]" class="input min-w-0 flex-1" onchange="bundleCost()" data-picker="product" data-picker-add="0"><option value="">${__('اختر صنفًا')}</option>${rProducts.filter(p => String(p.id) !== self).map(p => `<option value="${p.id}" ${p.id == row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>`
+            el.innerHTML = `<select name="components[${i}][component_id]" class="input min-w-0 flex-1" onchange="rUnits(this); bundleCost()" data-picker="product" data-picker-add="0"><option value="">${__('اختر صنفًا')}</option>${rProducts.filter(p => String(p.id) !== self).map(p => `<option value="${p.id}" ${p.id == row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>`
                 + `<input name="components[${i}][quantity]" type="number" min="0" step="any" value="${row.quantity ?? 1}" class="input w-24" dir="ltr" oninput="bundleCost()" aria-label="${__('الكمية')}">`
+                + rUnitSelect(i, row, 'bundleCost()')
                 + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove(); bundleCost()" aria-label="${__('حذف')}">✕</button>`;
             document.getElementById('bundleRows').append(el);
             window.picker?.enhance(el.querySelector('select'));
@@ -698,7 +699,7 @@
         }
         function bundleCost() {
             let t = 0;
-            document.querySelectorAll('#bundleRows > div').forEach(r => { const p = rProducts.find(p => p.id == r.querySelector('select').value); t += (p ? +p.cost : 0) * (+r.querySelector('input').value || 0); });
+            document.querySelectorAll('#bundleRows > div').forEach(r => { t += rRowCost(r); });
             document.getElementById('bundleCost').textContent = t.toFixed(2);
         }
         function syncBundle(f) {
@@ -1097,29 +1098,42 @@
             await rLoad();
             const i = rN++, el = document.createElement('div');
             el.className = 'flex gap-2';
-            el.innerHTML = `<select name="components[${i}][component_id]" class="input flex-1" onchange="recipeCost()" data-picker="product" data-picker-add="0">${rProducts.filter(p => p.id !== rSelf && (rBundle || !p.sellable || p.id == row.component_id)).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')} (${p.unit.replace(/</g, '&lt;')})</option>`).join('')}</select>`
-                + `<input name="components[${i}][quantity]" type="number" min="0" step="any" value="${row.quantity ?? 1}" class="input w-28" dir="ltr" oninput="recipeCost()">`
+            el.innerHTML = `<select name="components[${i}][component_id]" class="input min-w-0 flex-1" onchange="rUnits(this); recipeCost()" data-picker="product" data-picker-add="0">${rProducts.filter(p => p.id !== rSelf && (rBundle || !p.sellable || p.id == row.component_id)).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')}</option>`).join('')}</select>`
+                + `<input name="components[${i}][quantity]" type="number" min="0" step="any" value="${row.quantity ?? 1}" class="input w-24" dir="ltr" oninput="recipeCost()" aria-label="${__('الكمية')}">`
+                + rUnitSelect(i, row.component_id ? row : {...row, component_id: rProducts.find(p => p.id !== rSelf && (rBundle || !p.sellable))?.id}, 'recipeCost()')
                 + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove(); recipeCost()" aria-label="${__('حذف')}">✕</button>`;
             document.getElementById('recipeRows').append(el);
             window.picker?.enhance(el.querySelector('select'));
             recipeCost();
         }
+        // وحدة المكوّن في الوصفة (TAS-4024): وحدة مخزونه ووحداته (كرتون، كيكة كاملة) والتحويل القياسي (جرام من الكيلو)، والخادم يحوّلها بمعاملها
+        const rEsc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+        function rUnitOptions(id, cur) {
+            const p = rProducts.find(p => p.id == id), list = p?.units?.length ? p.units : [[p?.unit ?? '', 1, p?.unit ?? '']];
+            return list.map(([n, f, l]) => `<option value="${rEsc(n)}" data-f="${f}" ${n === cur ? 'selected' : ''}>${rEsc(l)}</option>`).join('');
+        }
+        function rUnitSelect(i, row, onchange) { return `<select name="components[${i}][unit]" class="input w-28 shrink-0" onchange="${onchange}" aria-label="${__('الوحدة')}" data-unit>${rUnitOptions(row.component_id, row.unit)}</select>`; }
+        function rUnits(sel) { const u = sel.closest('div:has(> [data-unit])')?.querySelector('[data-unit]'); if (u) u.innerHTML = rUnitOptions(sel.value); }
+        function rRowCost(r) {
+            const p = rProducts.find(p => p.id == r.querySelector('select').value), u = r.querySelector('[data-unit]');
+            return (p ? +p.cost : 0) * (+r.querySelector('input[type=number]').value || 0) * (+u?.selectedOptions[0]?.dataset.f || 1);
+        }
+        let rYield = 1, rPortion = '';
         function recipeCost() {
             let t = 0;
-            document.querySelectorAll('#recipeRows > div').forEach(r => {
-                const p = rProducts.find(p => p.id == r.querySelector('select').value);
-                t += (p ? +p.cost : 0) * (+r.querySelector('input').value || 0);
-            });
-            document.getElementById('recipeCost').textContent = t.toFixed(2);
+            document.querySelectorAll('#recipeRows > div').forEach(r => { t += rRowCost(r); });
+            // المُحضَّر المقسَّم: تكلفة الوصفة الكاملة وتكلفة الحصة منها
+            document.getElementById('recipeCost').textContent = t.toFixed(2) + (rYield > 1 ? ` · ${__('الحصة')} (${rPortion}): ${(t / rYield).toFixed(2)}` : '');
         }
         function openRecipe(r) {
-            rSelf = r.id; rBundle = !!r.bundle;
+            rSelf = r.id; rBundle = !!r.bundle; rYield = +r.yield || 1; rPortion = r.portion || '';
             openForm('dlg-recipe', {}, r.url);
             document.getElementById('recipeName').textContent = r.name;
             document.querySelector('#dlg-recipe [data-title]').textContent = r.bundle ? __('مكونات الطقم') : __('وصفة التصنيع');
             document.getElementById('recipeHint').textContent = r.bundle
                 ? __('مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.')
-                : __('مكونات وحدة واحدة من الصنف. أمر الإنتاج يخصمها من المخزون ويحسب تكلفة الصنف منها. احذف كل المكونات ليعود صنفًا عاديًا.');
+                : (rYield > 1 ? __('مكونات 1 :whole، وهي :n :portion. تكلفة الحصة = تكلفة الوصفة ÷ :n، وأمر الإنتاج يخصم المكونات ويضيف الحصص.').replace(':whole', r.per).replaceAll(':n', rYield).replace(':portion', rPortion)
+                : __('مكونات وحدة واحدة من الصنف. أمر الإنتاج يخصمها من المخزون ويحسب تكلفة الصنف منها. احذف كل المكونات ليعود صنفًا عاديًا.'));
             document.getElementById('recipeRows').innerHTML = '';
             (r.rows.length ? r.rows : [{}]).forEach(addRecipeRow);
             rLoad().then(() => { const none = !rBundle && !rProducts.some(p => !p.sellable && p.id !== rSelf); document.getElementById('recipeNone').classList.toggle('hidden', !none); });

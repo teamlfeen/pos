@@ -41,7 +41,7 @@
                             <td class="min-w-40"><div>{{ $o->location->name }}</div><div class="text-xs text-slate-500">{{ $o->location->branch->name }}</div></td>
                             <td class="min-w-48 text-sm">
                                 @foreach ($o->items as $i)
-                                    <div><span class="tabular-nums">{{ (float) $i['quantity'] }}</span> × {{ $i['name'] }}</div>
+                                    <div><span class="tabular-nums">{{ (float) ($i['batch']['quantity'] ?? $i['quantity']) }}</span> × {{ $i['name'] }}@isset($i['batch']) <span class="text-xs text-slate-500" data-batch-line>({{ __(':n :unit = :q :portion', ['n' => (float) $i['batch']['quantity'], 'unit' => $i['batch']['unit'], 'q' => (float) $i['quantity'], 'portion' => __($i['batch']['portion'])]) }})</span>@endisset</div>
                                     @foreach ($i['components'] ?? [] as $c)
                                         <div class="ps-4 text-xs text-slate-500">− <span class="tabular-nums">{{ (float) $c['quantity'] }}</span> {{ $c['name'] }}</div>
                                     @endforeach
@@ -99,14 +99,22 @@
         function addOItem() {
             const i = oN++, row = document.createElement('div');
             row.className = 'flex gap-2';
-            row.innerHTML = `<select name="items[${i}][product_id]" class="input flex-1" data-picker="product" data-picker-add="0" onchange="this.parentElement.querySelector('input[data-cost]').placeholder = this.selectedOptions[0]?.dataset.cost || ''">${optionsFor(oType)}</select>`
+            row.innerHTML = `<select name="items[${i}][product_id]" class="input flex-1" data-picker="product" data-picker-add="0" onchange="oUnits(this)">${optionsFor(oType)}</select>`
                 + `<input name="items[${i}][quantity]" type="number" min="0" step="any" value="1" class="input w-20" dir="ltr">`
+                + `<select name="items[${i}][unit]" class="input w-28 shrink-0" aria-label="${__('الوحدة')}" data-o-unit></select>`
                 + `<input name="items[${i}][unit_cost]" type="number" min="0" step="0.0001" class="input w-24" dir="ltr" data-only="fill" data-cost>`
                 + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove()" aria-label="${__('حذف')}">✕</button>`;
             document.getElementById('oItems').append(row);
             window.picker?.enhance(row.querySelector('select'));
             row.querySelector('select').dispatchEvent(new Event('change'));
             applyType();
+        }
+        // الوحدة: وحدة المخزون، والوحدة الكاملة للمُحضَّر المقسَّم (كيكة = 8 قطع، TAS-4024)
+        function oUnits(sel) {
+            const row = sel.closest('div:has(> [data-o-unit])'), p = oProducts.find(p => p.id == sel.value), u = row.querySelector('[data-o-unit]'), esc = v => String(v ?? '').replace(/</g, '&lt;');
+            row.querySelector('input[data-cost]').placeholder = sel.selectedOptions[0]?.dataset.cost || '';
+            u.innerHTML = `<option value="">${esc(p?.unit)}</option>` + (p && +p.portions > 1 && p.batch_unit ? `<option value="batch">${esc(p.batch_unit)} = ${+p.portions} × ${esc(p.unit)}</option>` : '');
+            u.hidden = u.disabled = u.options.length < 2;
         }
         function applyType() {
             document.querySelectorAll('#orderForm [data-only]').forEach(el => {

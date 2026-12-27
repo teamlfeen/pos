@@ -27,7 +27,6 @@ class RawMaterialController extends Controller
         $product = DB::transaction(function () use ($request, $data, $estId, $stock) {
             $product = Product::create($this->attributes($data) + [
                 'establishment_id' => $estId, 'sku' => ($data['sku'] ?? null) ?: $this->nextSku($estId), 'type' => 'stock',
-                'price' => 0, 'is_sellable' => false,
             ]);
             $this->syncDetails($product, $data);
             $qty = (float) ($data['opening_qty'] ?? 0);
@@ -53,11 +52,17 @@ class RawMaterialController extends Controller
     public function update(Request $request, Product $product): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
-        abort_unless($product->type === 'stock' && ! $product->is_sellable && ! $product->has_variants, 422, __('هذا صنف بيع، فعدّله من «الأصناف والمخزون».'));
-        $data = $this->validated($request, $product);
+        // المُحضَّر المعروض للبيع (TAS-4024) يبقى خامة تُحضَّر عندنا فيُعدَّل من هنا أيضًا
+        abort_unless($product->type === 'stock' && (! $product->is_sellable || $product->in_house) && ! $product->has_variants, 422, __('هذا صنف بيع، فعدّله من «الأصناف والمخزون».'));
+        $data = $this->validated($request, $product) + ['_old_batch' => $product->batch_unit];
         DB::transaction(function () use ($product, $data) {
+            $oldYield = $product->recipeYield();
+            $oldBase = Product::unitLabel($product->unit);
             $product->update($this->attributes($data) + ['sku' => ($data['sku'] ?? null) ?: $product->sku]);
             $this->syncDetails($product, $data);
+            if (abs($product->recipeYield() - $oldYield) > 0.0001) {
+                $this->rescaleSplit($product, $product->recipeYield() / $oldYield, $oldBase, $data['_old_batch']);
+            }
         });
 
         return back()->with('status', __('حُفظت الخامة «:name».', ['name' => $product->name]));
@@ -83,6 +88,7 @@ class RawMaterialController extends Controller
             'components' => ['nullable', 'required_if:costing,components', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
             'components.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'components.*.unit' => ['nullable', 'string', 'max:40'],
             'preferred_supplier_id' => ['nullable', Rule::exists('parties', 'id')->where('establishment_id', $estId)->where('is_supplier', true)],
             'barcodes' => ['nullable', 'string', 'max:1000'],
             'storage' => ['nullable', Rule::in(array_keys(Product::STORAGE))],
@@ -91,6 +97,13 @@ class RawMaterialController extends Controller
             'opening_qty' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'opening_location_id' => ['nullable', 'integer'],
             'reorder_level' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            // التقسيم إلى حصص (TAS-4024): الكيكة الكاملة 8 قطع، والعجينة 20 كرة. للمُحضَّر عندنا فقط
+            'portions' => ['nullable', 'numeric', 'gt:1', 'max:10000'],
+            'portion_unit' => ['nullable', 'required_with:portions', 'string', 'max:20', 'different:unit'],
+            // للبيع أيضًا أو للتحضير فقط، وسعر الحصة والوحدة الكاملة
+            'sale' => ['nullable', Rule::in(['prep', 'sell'])],
+            'price' => ['nullable', 'required_if:sale,sell', 'numeric', 'min:0', 'max:9999999'],
+            'batch_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             // «تدخل في» (TAS-4019): الأصناف المؤشرة وكمية الخامة في وصفة كل منها، وused_in_sent يميّز «لا شيء مؤشر» عن نموذج لا يرسل القائمة
             'used_in_sent' => ['nullable', 'boolean'],
             'used_in' => ['nullable', 'array', 'max:500'],
@@ -100,16 +113,26 @@ class RawMaterialController extends Controller
             'purchase_factor.required_with' => __('اكتب كم :unit في وحدة الشراء.', ['unit' => $request->input('unit')]),
             'purchase_factor.not_in' => __('المعامل 1 هو الوحدة الأساسية نفسها — استخدم معاملًا مختلفًا.'),
             'components.required_if' => __('أضف مكوّنًا واحدًا على الأقل لحساب التكلفة من المكونات.'),
+            'portion_unit.required_with' => __('اكتب اسم الحصة (قطعة، شريحة، كرة).'),
+            'portion_unit.different' => __('اسم الحصة غير اسم الوحدة الكاملة.'),
+            'price.required_if' => __('اكتب سعر بيع الحصة.'),
         ]);
     }
 
-    /** حقول الخامة وحدها: المكوّن = null كما في نافذة الصنف، والتخزين العادي = null. وما يُحضَّر عندنا لا يُشترى ولا مورّد له (TAS-3602) */
+    /**
+     * حقول الخامة وحدها: المكوّن = null كما في نافذة الصنف، والتخزين العادي = null. وما يُحضَّر عندنا لا يُشترى ولا مورّد له (TAS-3602).
+     * والمُحضَّر المقسَّم (TAS-4024) رصيده بالحصة: وحدة المخزون اسم الحصة (قطعة)، والوحدة الكاملة (كيكة) batch_unit.
+     */
     private function attributes(array $data): array
     {
         $made = $data['costing'] === 'components';
+        $split = $made && ! empty($data['portions']);
+        $sell = $made && ($data['sale'] ?? 'prep') === 'sell';
 
         return [
-            'name' => $data['name'], 'name_en' => $data['name_en'] ?? null, 'unit' => trim($data['unit']),
+            'name' => $data['name'], 'name_en' => $data['name_en'] ?? null, 'unit' => trim($split ? $data['portion_unit'] : $data['unit']),
+            'portions' => $split ? (float) $data['portions'] : null, 'batch_unit' => $split ? trim($data['unit']) : null,
+            'is_sellable' => $sell, 'price' => $sell ? (float) $data['price'] : 0,
             'material_kind' => $data['material_kind'] === 'ingredient' ? null : $data['material_kind'],
             'category_id' => $data['category_id'] ?? null, 'cost' => $data['cost'] ?? 0,
             'preferred_supplier_id' => $made ? null : ($data['preferred_supplier_id'] ?? null),
@@ -136,6 +159,7 @@ class RawMaterialController extends Controller
         if (! empty($data['used_in_sent'])) {
             $this->syncUsedIn($product, $data['used_in'] ?? []);
         }
+        $this->syncBatchUnit($product, $data);
         $unit = $product->units()->where('is_default_purchase', true)->first();
         $name = $made ? '' : trim((string) ($data['purchase_unit'] ?? ''));
         if ($name === '') {
@@ -148,6 +172,55 @@ class RawMaterialController extends Controller
         }
         $attrs = ['name' => $name, 'factor' => (float) $data['purchase_factor'], 'is_default_purchase' => true];
         $unit ? $unit->update($attrs) : $product->units()->create($attrs + ['establishment_id' => $product->establishment_id, 'sort' => 0]);
+    }
+
+    /**
+     * الوحدة الكاملة للمُحضَّر المقسَّم (TAS-4024): سطر في وحدات الصنف بمعامل عدد الحصص (كيكة = 8 قطع)، فتُكتب به الوصفات
+     * وأوامر الإنتاج ويُباع به كاملًا بسعره. يُحدَّث مع تغيير الاسم أو العدد، ويُحذف حين يُلغى التقسيم.
+     */
+    private function syncBatchUnit(Product $product, array $data): void
+    {
+        $row = $product->units()->whereIn('name', array_filter([$product->batch_unit, $data['_old_batch'] ?? null]))->where('is_default_purchase', false)->first();
+        if (! $product->portions) {
+            if ($data['_old_batch'] ?? null) {
+                $product->units()->where('name', $data['_old_batch'])->where('is_default_purchase', false)->delete();
+            }
+
+            return;
+        }
+        $attrs = ['name' => $product->batch_unit, 'factor' => $product->portions, 'price' => $product->is_sellable && isset($data['batch_price']) && $data['batch_price'] !== '' ? (float) $data['batch_price'] : null];
+        $row ? $row->update($attrs) : $product->units()->create($attrs + ['establishment_id' => $product->establishment_id, 'sort' => 0]);
+    }
+
+    /**
+     * تغيّر التقسيم (TAS-4024): كيكة غير مقسَّمة صارت 8 قطع، أو 8 صارت 10. وحدة المخزون صارت جزءًا من الكيكة بنسبة أخرى،
+     * فيُحوَّل الرصيد والدفعات بالنسبة نفسها (كيكتان = 16 قطعة)، وتُعاد حسابات الوصفات التي تستخدمه بوحدتها المكتوبة
+     * («1 كيكة» تبقى كيكة كاملة، و«1 قطعة» تبقى قطعة).
+     */
+    private function rescaleSplit(Product $product, float $ratio, string $oldBase, ?string $oldBatch): void
+    {
+        foreach (['stock_levels', 'stock_batches'] as $t) {
+            DB::table($t)->where('product_id', $product->id)->update(['quantity' => DB::raw('ROUND(quantity * '.round($ratio, 6).', 3)')]);
+        }
+        $units = $product->load('units')->recipeUnits();
+        $base = array_key_first($units);
+        foreach ($product->usedIn()->get() as $parent) {
+            $pv = $parent->pivot;
+            $label = $pv->unit_name ?: ($pv->unit_qty !== null ? $oldBase : null);
+            $qty = $pv->unit_qty !== null ? (float) $pv->unit_qty : (float) $pv->quantity * $parent->recipeYield();
+            $label = $label === $oldBatch && $product->batch_unit ? $product->batch_unit : $label;
+            // وحدة مكتوبة ما زالت معرّفة تأخذ معاملها الجديد، وإلا تُحوَّل الكمية إلى وحدة المخزون الجديدة بالنسبة
+            if ($label !== null && isset($units[$label])) {
+                $factor = $units[$label];
+            } else {
+                [$label, $qty, $factor] = [$base, round($qty * ($pv->unit_qty !== null ? (float) $pv->unit_factor : 1) * $ratio, 4), 1.0];
+            }
+            $parent->components()->updateExistingPivot($product->id, ['unit_qty' => $qty, 'unit_name' => $label === $base ? null : $label, 'unit_factor' => $factor,
+                'quantity' => round($qty * $factor / $parent->recipeYield(), 4)]);
+            if ($parent->isMade() || $parent->in_house) {
+                $parent->update(['cost' => $parent->load('components')->bundleCost()]);
+            }
+        }
     }
 
     /** الأصناف التي يجوز أن تدخل فيها خامة من نافذتها: ما يُحضَّر عندنا بوصفة (Product::madeInHouse)، بلا الأصناف ذات المتغيرات */
@@ -178,14 +251,17 @@ class RawMaterialController extends Controller
         if ($loop = $targets->first(fn ($p) => $picked->has($p->id) && $material->components()->whereKey($p->id)->exists())) {
             throw ValidationException::withMessages(['used_in' => __('«:name» من مكونات هذه الخامة، فلا تدخل في وصفته.', ['name' => $loop->name])]);
         }
-        $current = DB::table('product_components')->where('component_id', $material->id)->whereIn('product_id', $targets->modelKeys())->pluck('quantity', 'product_id');
+        // الكمية بوحدة مخزون الخامة للوصفة الكاملة من الصنف (TAS-4024: الكيكة المقسَّمة وصفتها لكيكة كاملة لا لقطعة)
+        $current = DB::table('product_components')->where('component_id', $material->id)->whereIn('product_id', $targets->modelKeys())->get()->keyBy('product_id');
         foreach ($targets as $p) {
-            $was = $current[$p->id] ?? null;
+            $row = $current[$p->id] ?? null;
+            $was = $row ? ($row->unit_qty !== null ? (float) $row->unit_qty * (float) $row->unit_factor : (float) $row->quantity * $p->recipeYield()) : null;
             if ($picked->has($p->id)) {
+                $pivot = ['quantity' => round($picked[$p->id] / $p->recipeYield(), 4), 'unit_qty' => $picked[$p->id], 'unit_name' => null, 'unit_factor' => 1];
                 if ($was === null) {
-                    $p->components()->attach($material->id, ['quantity' => $picked[$p->id]]);
-                } elseif ((float) $was !== $picked[$p->id]) {
-                    $p->components()->updateExistingPivot($material->id, ['quantity' => $picked[$p->id]]);
+                    $p->components()->attach($material->id, $pivot);
+                } elseif (abs($was - $picked[$p->id]) > 0.00001) {
+                    $p->components()->updateExistingPivot($material->id, $pivot);
                 } else {
                     continue;
                 }
@@ -195,7 +271,7 @@ class RawMaterialController extends Controller
                 continue;
             }
             // تكلفة المحضَّر عند البيع = مجموع تكلفة مكوناته (كما في ProductController::saveComponents)
-            if ($p->isMade()) {
+            if ($p->isMade() || $p->in_house) {
                 $p->update(['cost' => $p->load('components')->bundleCost()]);
             }
         }

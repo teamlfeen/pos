@@ -91,7 +91,8 @@ class ProductController extends Controller
         $cf = CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
         // المواد الخام (طلب حسن 27/12): الصنف المخزني غير المعروض للبيع له صفحته، و«الأصناف والمخزون» لأصناف البيع وحدها
         $materials = $request->routeIs('products.materials');
-        $raw = fn ($q, string $t = 'products') => $materials ? $q->where("{$t}.type", 'stock')->where("{$t}.is_sellable", false)
+        // والمُحضَّر عندنا المعروض للبيع (الكيكة الكاملة، TAS-4024) يبقى في المواد الخام أيضًا ليُعدَّل من نافذة الخامة
+        $raw = fn ($q, string $t = 'products') => $materials ? $q->where("{$t}.type", 'stock')->where(fn ($w) => $w->where("{$t}.is_sellable", false)->orWhere("{$t}.in_house", true))
             : $q->where(fn ($w) => $w->where("{$t}.type", '!=', 'stock')->orWhere("{$t}.is_sellable", true));
         $kind = $materials && array_key_exists($v = (string) $request->query('kind'), Product::MATERIAL_KINDS) ? $v : null;
         // ?low=1 القديم (رابط بطاقة «وصل حد الطلب») = stock=low
@@ -171,8 +172,10 @@ class ProductController extends Controller
             'materials' => $materials,
             'kind' => $kind,
             // مكونات الخامة التي تُحضَّر عندنا (نافذة «خامة»): الخامات التي تدخل الوصفة بتكلفتها ووحدتها
-            'componentOptions' => $materials ? Product::where('establishment_id', $est->id)->usableIn('recipe')->where('is_sellable', false)->where('has_variants', false)->orderBy('name')
-                ->get(['id', 'name', 'unit', 'cost'])->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'unit' => Product::unitLabel($p->unit), 'cost' => (float) $p->cost])->values() : collect(),
+            // والمُحضَّر عندنا ولو كان للبيع (الكيكة الكاملة)، ووحدات كتابته في الوصفة [الاسم، المعامل، المعروض] (TAS-4024)
+            'componentOptions' => $materials ? Product::with('units')->where('establishment_id', $est->id)->usableIn('recipe')->where(fn ($q) => $q->where('is_sellable', false)->orWhere('in_house', true))->where('has_variants', false)->orderBy('name')
+                ->get(['id', 'name', 'unit', 'cost', 'portions', 'batch_unit'])->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'unit' => __(Product::unitLabel($p->unit)), 'cost' => (float) $p->cost,
+                    'units' => collect($p->recipeUnits())->map(fn ($f, $n) => [$n, $f, __($n)])->values()])->values() : collect(),
             // «تدخل في» في نافذة الخامة (TAS-4019): الأصناف التي تُحضَّر عندنا بوصفة، يؤشر التاجر منها ما تدخل فيه الخامة
             'recipeTargets' => $materials ? RawMaterialController::recipeTargets($est->id)->with('category:id,name')->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'type', 'is_sellable', 'category_id']) : collect(),
             'materialCount' => $materials ? 0 : DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->where('type', 'stock')->where('is_sellable', false)->count(),
@@ -216,9 +219,11 @@ class ProductController extends Controller
     {
         // sellable: صنف للبيع (يصلح مكوّن طقم)، وغيره خامة (مكوّن وصفة التصنيع)، والوحدة باسمها لا برمزها (pcs)
         // ومستهلكات التشغيل لا تدخل الوصفة (TAS-3963)
-        return response()->json(Product::where('establishment_id', $request->user()->establishment_id)->usableIn('recipe')
-            ->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost', 'is_sellable'])
-            ->map(fn ($p) => ['unit' => __(Product::unitLabel($p->unit)), 'sellable' => (bool) $p->is_sellable] + $p->only(['id', 'name', 'sku', 'cost'])));
+        // units: وحدات كتابة المكوّن في الوصفة [الاسم، المعامل، الاسم المعروض] (TAS-4024)، وin_house: المُحضَّر عندنا يدخل الوصفة ولو كان للبيع
+        return response()->json(Product::with('units')->where('establishment_id', $request->user()->establishment_id)->usableIn('recipe')
+            ->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost', 'is_sellable', 'in_house', 'portions', 'batch_unit'])
+            ->map(fn ($p) => ['unit' => __(Product::unitLabel($p->unit)), 'sellable' => (bool) $p->is_sellable && ! $p->in_house,
+                'units' => collect($p->recipeUnits())->map(fn ($f, $n) => [$n, $f, __($n)])->values()] + $p->only(['id', 'name', 'sku', 'cost'])));
     }
 
     /** أصناف البيع لصفوف «البدائل والمنتجات المشابهة» في نافذة الصنف (TAS-2980) */
@@ -537,6 +542,7 @@ class ProductController extends Controller
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
             'components.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'components.*.unit' => ['nullable', 'string', 'max:40'],
         ]);
         $rows = $this->saveComponents($product, $data['components'] ?? []);
 
@@ -564,15 +570,23 @@ class ProductController extends Controller
      */
     public function saveComponents(Product $product, array $components): Collection
     {
-        $rows = collect($components)->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)
-            ->keyBy('component_id')->map(fn ($c) => ['quantity' => (float) $c['quantity']]);
+        $rows = collect($components)->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)->keyBy('component_id');
         if ($rows->has($product->id)) {
             throw ValidationException::withMessages(['components' => __('الصنف لا يكون مكوّنًا لنفسه.')]);
         }
-        $valid = Product::where('establishment_id', $product->establishment_id)->where('type', 'stock')->whereIn('id', $rows->keys())->get(['id', 'name', 'is_sellable', 'material_kind']);
+        $valid = Product::with('units')->where('establishment_id', $product->establishment_id)->where('type', 'stock')->whereIn('id', $rows->keys())->get(['id', 'name', 'unit', 'is_sellable', 'material_kind'])->keyBy('id');
         if ($valid->count() !== $rows->count()) {
             throw ValidationException::withMessages(['components' => __('مكوّن غير صالح (يجب أن يكون صنفًا مخزنيًا).')]);
         }
+        // الكمية بالوحدة المختارة للوصفة الكاملة (TAS-4024): تُحفظ كما كُتبت مع معامل الوحدة، وquantity لكل وحدة مخزون من الصنف
+        $rows = $rows->map(function ($c, $id) use ($valid, $product) {
+            $units = $valid[$id]->recipeUnits();
+            $name = trim((string) ($c['unit'] ?? '')) ?: array_key_first($units);
+            $factor = $units[$name] ?? throw ValidationException::withMessages(['components' => __('وحدة «:unit» غير معرّفة للمكوّن «:name».', ['unit' => $name, 'name' => $valid[$id]->name])]);
+            $qty = (float) $c['quantity'];
+
+            return ['quantity' => round($qty * $factor / $product->recipeYield(), 4), 'unit_qty' => $qty, 'unit_name' => $name === array_key_first($units) ? null : $name, 'unit_factor' => $factor];
+        });
         // مستهلكات التشغيل (TAS-3963) تُصرف بالجرد ولا تدخل وصفة ولا طقمًا
         if ($supply = $valid->first(fn ($p) => ! Product::MATERIAL_KINDS[$p->materialKind()][2])) {
             throw ValidationException::withMessages(['components' => __('«:name» من مستهلكات التشغيل، فلا يدخل الوصفة. غيّر نوع الخامة إن كان مكوّنًا أو تغليفًا.', ['name' => $supply->name])]);
@@ -774,6 +788,7 @@ class ProductController extends Controller
             'components' => ['nullable', 'array', 'max:50'],
             'components.*.component_id' => ['nullable', 'integer'],
             'components.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'components.*.unit' => ['nullable', 'string', 'max:40'],
             'opening_qty' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'opening_location_id' => ['nullable', 'integer'], // إلزامي مع الكمية في store (نقطة البيع تضع رصيدها في موقع الصندوق)
             'unit' => ['required', 'string', 'max:20'],

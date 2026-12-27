@@ -26,8 +26,16 @@
             <label class="pick-card"><input type="radio" name="costing" value="components" class="sr-only"><span class="block text-sm font-semibold">{{ __('حسب المكونات') }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __('خامة تُحضَّر عندنا من خامات أخرى (صلصة، عجينة): تكلفتها مجموع تكلفة مكوناتها') }}</span></label>
         </div>
     </fieldset>
-    <div><label class="label" for="mUnit">{{ __('وحدة المخزون') }}</label><input id="mUnit" name="unit" class="input" required list="mUnitList" maxlength="20" autocomplete="off" data-m-unit><datalist id="mUnitList">@foreach (['جرام', 'كجم', 'مل', 'لتر', 'حبة', 'علبة', 'كرتون'] as $mu)<option value="{{ __($mu) }}">@endforeach</datalist><p class="mt-1 text-xs text-slate-500">{{ __('أصغر وحدة تُكتب بها الوصفة ويُجرد بها الرصيد') }}</p></div>
+    <div><label class="label" for="mUnit" data-m-unit-label>{{ __('وحدة المخزون') }}</label><input id="mUnit" name="unit" class="input" required list="mUnitList" maxlength="20" autocomplete="off" data-m-unit><datalist id="mUnitList">@foreach (['جرام', 'كجم', 'مل', 'لتر', 'حبة', 'علبة', 'كرتون'] as $mu)<option value="{{ __($mu) }}">@endforeach</datalist><p class="mt-1 text-xs text-slate-500" data-m-unit-hint>{{ __('أصغر وحدة تُكتب بها الوصفة ويُجرد بها الرصيد') }}</p></div>
     @if ($canCost)<div class="[form:has([name=costing][value=components]:checked)_&]:hidden"><label class="label" for="mCost">{{ __('التكلفة لكل وحدة') }}</label><input id="mCost" name="cost" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="0.00"><p class="mt-1 text-xs text-slate-500">{{ __('تتحدث تلقائيًا بمتوسط التكلفة عند استلام المشتريات') }}</p></div>@endif
+    {{-- التقسيم إلى حصص (TAS-4024): الكيكة الكبيرة تُقطَّع 8 قطع والعجينة 20 كرة، فالرصيد بالحصة وتكلفتها تكلفة الوصفة ÷ العدد --}}
+    <div class="hidden min-w-0 sm:col-span-2 [form:has([name=costing][value=components]:checked)_&]:block" data-m-split>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="label" for="mPortions">{{ __('يُقسَّم إلى') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="mPortions" name="portions" type="number" min="2" step="any" class="input tabular-nums" dir="ltr" placeholder="8"></div>
+            <div><label class="label" for="mPortionUnit">{{ __('اسم الحصة') }}</label><input id="mPortionUnit" name="portion_unit" class="input" list="mPortionList" maxlength="20" autocomplete="off" placeholder="{{ __('قطعة') }}"><datalist id="mPortionList">@foreach (['قطعة', 'شريحة', 'كرة', 'كوب', 'حصة'] as $pu)<option value="{{ __($pu) }}">@endforeach</datalist></div>
+        </div>
+        <p class="mt-1 text-xs text-slate-500" data-m-split-note></p>
+    </div>
     <div class="hidden min-w-0 sm:col-span-2 [form:has([name=costing][value=components]:checked)_&]:block" data-m-components>
         <div class="rounded-xl border border-slate-200 dark:border-slate-700">
             <div class="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><b data-m-per></b>@if ($canCost)<span class="text-slate-500">{{ __('التكلفة') }}: <b class="tabular-nums text-slate-900 dark:text-white" data-m-total>0.00</b></span>@endif</div>
@@ -36,6 +44,18 @@
         </div>
         <p class="mt-1 text-xs text-slate-500">{{ __('الإنتاج من «التعبئة والإنتاج» يخصم هذه المكونات ويضيف الخامة بتكلفتها.') }}</p>
     </div>
+    {{-- المُحضَّر للتحضير فقط أو للبيع أيضًا (TAS-4024) --}}
+    <fieldset class="hidden min-w-0 sm:col-span-2 [form:has([name=costing][value=components]:checked)_&]:block" data-m-sale>
+        <legend class="label">{{ __('البيع') }}</legend>
+        <div class="grid gap-2 sm:grid-cols-2">
+            <label class="pick-card"><input type="radio" name="sale" value="prep" class="sr-only" checked><span class="block text-sm font-semibold">{{ __('للتحضير فقط') }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __('لا يظهر في نقطة البيع ولا المنيو، وتأخذ منه الأصناف في وصفاتها') }}</span></label>
+            <label class="pick-card"><input type="radio" name="sale" value="sell" class="sr-only"><span class="block text-sm font-semibold">{{ __('للبيع أيضًا') }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __('يُباع بسعره كاملًا أو بالحصة، وتأخذ منه الأصناف أيضًا') }}</span></label>
+        </div>
+        <div class="mt-3 hidden gap-3 sm:grid-cols-2 [form:has([name=sale][value=sell]:checked)_&]:grid" data-m-prices>
+            <div><label class="label" for="mPrice" data-m-price-label>{{ __('سعر البيع') }}</label><input id="mPrice" name="price" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="0.00"><p class="mt-1 text-xs text-slate-500" data-m-margin></p></div>
+            <div data-m-whole-price><label class="label" for="mBatchPrice" data-m-batch-label>{{ __('سعر الوحدة الكاملة') }}</label><input id="mBatchPrice" name="batch_price" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="{{ __('سعر الحصة × العدد') }}"></div>
+        </div>
+    </fieldset>
 
     {{-- الشراء للخامة التي تُشترى فقط: يختفي تابه وتتعطل حقوله مع «حسب المكونات» --}}
     <div class="fd-sec" data-when="costing!=components">{{ __('الشراء') }}</div>
@@ -108,7 +128,7 @@
     const M_COMPONENTS = @js($componentOptions);
     let mSelf = null;
     function openMaterial(values = {}, action = null) {
-        openForm('dlg-material', action ? values : {unit: @js(__('جرام')), material_kind: @js($kind ?? 'ingredient'), costing: 'manual', storage: 'ambient', is_active: 1, ...values}, action);
+        openForm('dlg-material', action ? values : {unit: @js(__('جرام')), material_kind: @js($kind ?? 'ingredient'), costing: 'manual', sale: 'prep', storage: 'ambient', is_active: 1, ...values}, action);
         const f = document.querySelector('#dlg-material form');
         f.querySelectorAll('[data-new-only]').forEach(el => el.hidden = !!action);
         // تاب «الرصيد الأول» للإضافة فقط (الترقيم يُعاد عند فتح النافذة)
@@ -168,14 +188,25 @@
     let mN = 0;
     function addMaterialComponent(r = {}) {
         const i = mN++, row = document.createElement('div');
-        row.className = 'grid grid-cols-[1fr_6rem_auto] items-center gap-2 px-3 py-2 sm:grid-cols-[1fr_7rem_6rem_auto]';
-        row.innerHTML = `<select name="components[${i}][component_id]" class="input" aria-label="${@js(__('المكوّن'))}"><option value="">${@js(__('اختر الخامة'))}</option>${M_COMPONENTS.filter(o => o.id !== mSelf).map(o => `<option value="${o.id}">${o.name.replace(/</g, '&lt;')} (${o.unit})</option>`).join('')}</select>`
+        // على الجوال: اسم المكوّن في سطر، والكمية والوحدة تحته
+        row.className = 'grid grid-cols-[1fr_1fr_auto] items-center gap-2 px-3 py-2 sm:grid-cols-[1fr_6rem_7rem_6rem_auto]';
+        row.innerHTML = `<select name="components[${i}][component_id]" class="input col-span-3 min-w-0 sm:col-span-1" aria-label="${@js(__('المكوّن'))}" data-m-comp><option value="">${@js(__('اختر الخامة'))}</option>${M_COMPONENTS.filter(o => o.id !== mSelf).map(o => `<option value="${o.id}">${o.name.replace(/</g, '&lt;')}</option>`).join('')}</select>`
             + `<input name="components[${i}][quantity]" type="number" min="0" step="any" class="input tabular-nums" dir="ltr" placeholder="${@js(__('الكمية'))}" aria-label="${@js(__('الكمية'))}">`
+            + `<select name="components[${i}][unit]" class="input min-w-0" aria-label="${@js(__('الوحدة'))}" data-m-cunit></select>`
             + (@js($canCost) ? `<span class="hidden text-end text-sm tabular-nums text-slate-500 sm:block" data-line></span>` : '')
             + `<button type="button" class="act" aria-label="${@js(__('حذف'))}" onclick="this.parentElement.remove(); syncMaterial(this.form || document.querySelector('#dlg-material form'))">✕</button>`;
         document.getElementById('mCompRows').append(row);
         if (r.component_id) row.querySelector('select').value = r.component_id;
         if (r.quantity) row.querySelector('input').value = r.quantity;
+        mUnits(row, r.unit);
+    }
+    // وحدات المكوّن (TAS-4024): وحدة مخزونه ووحداته (كرتون، كيكة كاملة) والتحويل القياسي، والخادم يحوّلها بمعاملها
+    function mUnits(row, cur = null) {
+        const o = M_COMPONENTS.find(c => c.id == row.querySelector('[data-m-comp]').value), sel = row.querySelector('[data-m-cunit]');
+        const list = o ? o.units : [], esc = v => String(v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+        sel.innerHTML = list.map(([n, f, l]) => `<option value="${esc(n)}" data-f="${f}">${esc(l)}</option>`).join('');
+        if (cur && list.some(([n]) => n === cur)) sel.value = cur;
+        sel.disabled = !o;
     }
     // اسم وحدة المخزون بجوار المعامل وسطر التحويل، والتكلفة من المكونات، والكمية الافتتاحية تختفي مع الدفعات (تُستلم بتاريخ انتهائها)
     function syncMaterial(f) {
@@ -184,14 +215,32 @@
         const mirror = f.querySelector('[data-m-unit-mirror]'); if (mirror !== document.activeElement) mirror.value = unit;
         f.querySelector('[data-m-convert]').textContent = pu && n > 0 && unit ? `1 ${pu} = ${n} ${unit}` : @js(__('مثال: الكرتون فيه 12 حبة، أو الكيس فيه 1000 جرام'));
         f.purchase_factor.required = !!pu && !made;
-        f.querySelector('[data-m-per]').textContent = @js(__('المكونات لكل 1 :unit')).replace(':unit', unit || '—');
+        f.querySelector('[data-m-per]').innerHTML = @js(__('المكونات لكل 1 :unit')).replace(':unit', `<bdi>${(unit || '—').replace(/</g, '&lt;')}</bdi>`);
         let total = 0;
         document.querySelectorAll('#mCompRows > div').forEach(row => {
-            const o = M_COMPONENTS.find(c => c.id == row.querySelector('select').value), q = +row.querySelector('input').value || 0, line = o ? o.cost * q : 0;
+            const o = M_COMPONENTS.find(c => c.id == row.querySelector('[data-m-comp]').value), q = +row.querySelector('input').value || 0;
+            const line = o ? o.cost * q * (+row.querySelector('[data-m-cunit]').selectedOptions[0]?.dataset.f || 1) : 0;
             total += line; const el = row.querySelector('[data-line]'); if (el) el.textContent = o ? line.toFixed(2) : '';
-            row.querySelector('input').placeholder = o ? `${@js(__('الكمية'))} (${o.unit})` : @js(__('الكمية'));
         });
-        const t = f.querySelector('[data-m-total]'); if (t) t.textContent = total.toFixed(2);
+        // الحصة: 1 كيكة = 8 قطع وتكلفة القطعة = تكلفة الوصفة ÷ 8، والسعر والربح لكل حصة (أو لكل وحدة إن لم تُقسَّم)
+        const parts = +f.portions.value, pName = f.portion_unit.value.trim(), split = made && parts > 1 && pName, each = split ? total / parts : total;
+        f.portion_unit.required = made && parts > 1;
+        // المُحضَّر: الوحدة ما تُنتجه الوصفة الواحدة (كيكة، قدر)، والرصيد بها أو بالحصة إن قُسِّم
+        f.querySelector('[data-m-unit-label]').textContent = made ? @js(__('وحدة الإنتاج')) : @js(__('وحدة المخزون'));
+        f.querySelector('[data-m-unit-hint]').textContent = made ? @js(__('ما تُنتجه الوصفة الواحدة: كيكة، قدر، عجينة، لتر')) : @js(__('أصغر وحدة تُكتب بها الوصفة ويُجرد بها الرصيد'));
+        // أسماء الوحدات يكتبها التاجر بالعربية فتُعزل اتجاهيًا داخل النص الإنجليزي
+        const bd = v => `<bdi>${String(v).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c])}</bdi>`;
+        f.querySelector('[data-m-split-note]').innerHTML = split
+            ? @js(__('1 :whole = :n × :portion، وتكلفة الحصة :cost. الرصيد يُحفظ بالحصة، والأصناف تأخذ منه بالحصة أو بالوحدة الكاملة.')).replace(':whole', bd(unit)).replace(':n', parts).replace(':portion', bd(pName)).replace(':cost', each.toFixed(2))
+            : @js(__('اتركه فارغًا إن كان لا يُقسَّم. مثال: الكيكة الكبيرة 8 قطع، والعجينة 20 كرة.'));
+        const t = f.querySelector('[data-m-total]'); if (t) t.innerHTML = total.toFixed(2) + (split ? ` · ${bd(pName)}: ${each.toFixed(2)}` : '');
+        if (!made && f.sale.value === 'sell') f.querySelector('[name=sale][value=prep]').checked = true;
+        f.price.required = made && f.sale.value === 'sell';
+        f.querySelector('[data-m-price-label]').textContent = @js(__('سعر بيع :unit')).replace(':unit', split ? pName : (unit || '—'));
+        f.querySelector('[data-m-batch-label]').textContent = @js(__('سعر :unit كاملًا')).replace(':unit', unit || '—');
+        f.querySelector('[data-m-whole-price]').hidden = !split;
+        const price = +f.price.value, margin = f.querySelector('[data-m-margin]');
+        if (margin) margin.textContent = price > 0 && @js($canCost) ? @js(__('الربح :p (:r٪) من تكلفة :cost')).replace(':p', (price - each).toFixed(2)).replace(':r', Math.round((price - each) / price * 100)).replace(':cost', each.toFixed(2)) : '';
         if (made && !document.querySelector('#mCompRows > div')) addMaterialComponent();
         const op = f.querySelector('[data-m-opening]'); op.hidden = f.track_batches[1].checked; if (op.hidden) f.opening_qty.value = '';
     }
@@ -206,6 +255,7 @@
             if (e.target.matches('[data-used-all]')) { const g = e.target.closest('[data-used-group]'); g.querySelectorAll('[data-used-row]:not([hidden])').forEach(row => pickUsed(row, e.target.checked)); if (e.target.checked) usedOpen(g, true); }
             if (e.target.matches('[data-used-pick]')) { const row = e.target.closest('[data-used-row]'); pickUsed(row, e.target.checked); if (e.target.checked) row.querySelector('[data-used-qty]').focus(); }
             if (e.target.matches('[data-used-pick], [data-used-all], [data-m-used-only]')) filterUsed(f);
+            if (e.target.matches('[data-m-comp]')) mUnits(e.target.closest('#mCompRows > div'));
             syncMaterial(f);
         });
     });
