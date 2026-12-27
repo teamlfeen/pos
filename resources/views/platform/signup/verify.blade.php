@@ -76,7 +76,7 @@
             </section>
         @endforeach
         <p class="text-center text-sm text-slate-500">{{ __('بعد التحقق من الاثنين ننتقل بك إلى تعيين كلمة المرور.') }}</p>
-        <a href="{{ route('signup', ['edit' => 1]) }}" class="text-center text-sm text-slate-500 underline underline-offset-4">{{ __('تعديل بيانات المتجر') }}</a>
+        <a href="{{ route('signup', ['edit' => 1]) }}" class="text-center text-sm text-slate-500 underline underline-offset-4">{{ \App\Support\Brand::onMed() ? __('تعديل بيانات المنشأة') : __('تعديل بيانات المتجر') }}</a>
     </div>
     @include('platform.signup._resend')
     <script>

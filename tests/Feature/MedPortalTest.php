@@ -95,8 +95,14 @@ class MedPortalTest extends TestCase
         $this->get('https://med.lfeen.com/signup')->assertOk()
             ->assertSee('سجّل منشأتك الطبية')->assertSee('اسم المنشأة')->assertDontSee('سجّل متجرك')->assertDontSee('اسم المتجر</label>', false);
         $this->post('https://med.lfeen.com/signup', ['store_name' => 'مجمع الشفاء', 'owner_name' => 'سعد', 'email' => 'saad@shifa.test', 'phone' => '0551234599', 'terms' => '1'])->assertRedirect();
-        \App\Models\SignupRequest::query()->latest('id')->firstOrFail()
-            ->forceFill(['phone_verified_at' => now(), 'email_verified_at' => now(), 'password' => 'Secret123', 'setup_method' => 'manual'])->save();
+        $this->get('https://med.lfeen.com/signup/verification')->assertOk()->assertSee('تعديل بيانات المنشأة')->assertDontSee('تعديل بيانات المتجر');
+        $req = \App\Models\SignupRequest::query()->latest('id')->firstOrFail();
+        $req->forceFill(['phone_verified_at' => now(), 'email_verified_at' => now(), 'password' => 'Secret123'])->save();
+
+        // الخطوة 4: طريقة التجهيز بنص المنشأة والعيادات لا المتجر والأصناف
+        $this->get('https://med.lfeen.com/signup/method')->assertOk()
+            ->assertSee('كيف تجهّز منشأتك؟')->assertSee('ثم تضيف العيادات والأطباء والخدمات.')->assertDontSee('متجرك')->assertDontSee('أصناف');
+        $req->forceFill(['setup_method' => 'manual'])->save();
 
         // الخطوة 5: «مجمع طبي» مختار، والأنشطة الطبية أول مجموعة، ولا سؤال عن القناة والفئة (BUG-4572)
         $html = $this->get('https://med.lfeen.com/signup/setup')->assertOk()
