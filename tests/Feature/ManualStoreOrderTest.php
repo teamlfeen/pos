@@ -163,6 +163,67 @@ class ManualStoreOrderTest extends TestCase
         $this->assertStringContainsString('name="payment" id="moPayment" value="later"', $page);
     }
 
+    public function test_fulfilment_comes_before_the_customer_and_payment_methods_open_in_a_pay_dialog(): void
+    {
+        // تصحيح حسن 27/12: طريقة الاستلام فوق العميل، وطرق الدفع في نافذة كنقطة البيع يفتحها «إنشاء الطلب»
+        $page = $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()->getContent();
+        $this->assertLessThan(strpos($page, 'id="moParty"'), strpos($page, 'data-mo-ful="pickup"'));
+        $this->assertLessThan(strpos($page, 'id="moPm"'), strpos($page, 'id="moPayDlg"'));
+        $this->assertLessThan(strpos($page, 'id="moPayDlg"'), strpos($page, 'data-mo-submit'));
+        $this->assertStringContainsString('id="moPayGo"', $page);
+    }
+
+    private function linkOrder(array $more = []): OnlineOrder
+    {
+        $this->store->update(['addons' => ['store_online_payment', 'store_lfeen_pay'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_lfeen_pay'])->delete();
+        $this->actingAs($this->owner)->post(route('online-orders.store'), $this->data(['payment' => 'link'] + $more))->assertSessionHasNoErrors();
+
+        return OnlineOrder::latest('id')->firstOrFail();
+    }
+
+    public function test_payment_link_order_stays_a_draft_awaiting_payment_and_is_paid_another_way(): void
+    {
+        $order = $this->linkOrder();
+        $this->assertSame('pending_payment', $order->status);
+
+        // لا يُلغى تلقائيًا حين تنتهي مهلة الدفع ورابطه، بل يبقى مسودة كمسودة نقطة البيع
+        $this->travel(3)->days();
+        app(\App\Services\StorePayments::class)->reconcile();
+        $this->assertSame('pending_payment', $order->fresh()->status);
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('data-pay-draft', false)->assertSee(__('تأكيد الدفع بطريقة أخرى'));
+
+        $this->post(route('online-orders.pay-draft', $order), ['payments' => [['method' => 'cash', 'amount' => 190]]])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $order->refresh();
+        $this->assertSame('new', $order->status);
+        $this->assertEquals(190, $order->deposit_paid);
+        $this->assertTrue($order->settledUpfront());
+        $this->assertNotSame('open', PayRequest::where('online_order_id', $order->id)->sole()->status);
+        $this->assertSame(1, CustomerDeposit::where('party_id', $order->party_id)->count());
+
+        $invoice = app(OnlineOrderService::class)->invoice($order, $this->register, [], $this->owner);
+        $this->assertEquals(190, $invoice->paid);
+        $this->assertSame('completed', $order->fresh()->status);
+    }
+
+    public function test_a_draft_paid_in_part_keeps_the_rest_for_delivery_and_only_drafts_can_be_paid_this_way(): void
+    {
+        $order = $this->linkOrder();
+        $this->post(route('online-orders.pay-draft', $order), ['payments' => [['method' => 'cash', 'amount' => 500]]])->assertSessionHasErrors('payments');
+        $this->post(route('online-orders.pay-draft', $order), ['payments' => [['method' => 'transfer', 'amount' => 50]]])->assertSessionHasErrors();
+        $this->assertSame('pending_payment', $order->fresh()->status);
+
+        $this->post(route('online-orders.pay-draft', $order), ['payments' => [['method' => 'cash', 'amount' => 40]]])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('new', $order->status);
+        $this->assertEquals(150, $order->dueOnDelivery());
+        $this->get(route('online-orders.show', $order))->assertOk()->assertDontSee(__('LFEEN Pay — لم يُدفع'));
+
+        // ما ليس مسودة لا يُدفع من هنا مرة ثانية
+        $this->post(route('online-orders.pay-draft', $order), ['payments' => [['method' => 'cash', 'amount' => 10]]])->assertSessionHasErrors('order');
+        $this->assertEquals(40, $order->fresh()->deposit_paid);
+    }
+
     public function test_customer_is_one_search_field_without_separate_name_and_phone_inputs(): void
     {
         // العميل الجديد يُضاف من البحث نفسه (/parties/quick)، فلا حقلا اسم وجوال تحت الحقل

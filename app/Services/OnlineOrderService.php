@@ -341,28 +341,7 @@ class OnlineOrderService
 
         // الدفع الآن: عربون للعميل بطريقة أو أكثر على صندوق القناة (فرع بلا محل) أو صندوق بوردية مفتوحة في الفرع
         $payment = in_array($data['payment'] ?? null, ['later', 'now', 'link'], true) ? $data['payment'] : 'later';
-        $payments = [];
-        $register = null;
-        if ($payment === 'now') {
-            foreach ($data['payments'] ?? [] as $p) {
-                if (in_array($p['method'] ?? null, ['cash', 'card', 'transfer'], true) && round((float) ($p['amount'] ?? 0), 2) > 0) {
-                    if ($p['method'] === 'transfer' && blank($p['reference'] ?? null)) {
-                        throw ValidationException::withMessages(['payments' => __('اكتب رقم التحويل.')]);
-                    }
-                    $payments[] = array_intersect_key($p, array_flip(['method', 'payment_terminal_id', 'financial_account_id', 'reference'])) + ['amount' => round((float) $p['amount'], 2)];
-                }
-            }
-            $paid = round(array_sum(array_column($payments, 'amount')), 2);
-            if (! $payments) {
-                throw ValidationException::withMessages(['payments' => __('اكتب مبلغ الدفع.')]);
-            }
-            if ($paid - $total > 0.004) {
-                throw ValidationException::withMessages(['payments' => __('المدفوع :paid أكبر من إجمالي الطلب :total.', ['paid' => number_format($paid, 2), 'total' => number_format($total, 2)])]);
-            }
-            $register = CashRegister::forOrders($store->branch) ?? CashRegister::with('openSession')->where('branch_id', $branchId)->where('is_active', true)->whereHas('openSession')
-                ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $store->cash_register_id])->orderBy('id')->first()
-                ?? throw ValidationException::withMessages(['payments' => __('لا توجد وردية مفتوحة في :branch لقبض الدفعة — افتح الوردية أو اختر «عند التسليم».', ['branch' => $store->branch->name])]);
-        }
+        [$payments, $register] = $payment === 'now' ? $this->manualPayments($store, $data['payments'] ?? [], $total) : [[], null];
         if ($payment === 'link' && ! app(LfeenPay::class)->on($store)) {
             throw ValidationException::withMessages(['payment' => __('روابط الدفع غير مفعّلة في هذا المتجر — فعّل LFEEN Pay من إعدادات الدفع.')]);
         }
@@ -428,6 +407,70 @@ class OnlineOrderService
             }
 
             return $order;
+        });
+    }
+
+    /**
+     * دفعات «الدفع الآن» في الطلب اليدوي (نقد، شبكة بجهاز الفرع، تحويل برقمه) وصندوق قبضها: صندوق القناة (فرع بلا محل)
+     * أو صندوق بوردية مفتوحة في الفرع. — [payments, register]
+     *
+     * @throws ValidationException
+     */
+    private function manualPayments(OnlineStore $store, array $rows, float $total): array
+    {
+        $payments = [];
+        foreach ($rows as $p) {
+            if (in_array($p['method'] ?? null, ['cash', 'card', 'transfer'], true) && round((float) ($p['amount'] ?? 0), 2) > 0) {
+                if ($p['method'] === 'transfer' && blank($p['reference'] ?? null)) {
+                    throw ValidationException::withMessages(['payments' => __('اكتب رقم التحويل.')]);
+                }
+                $payments[] = array_intersect_key($p, array_flip(['method', 'payment_terminal_id', 'financial_account_id', 'reference'])) + ['amount' => round((float) $p['amount'], 2)];
+            }
+        }
+        $paid = round(array_sum(array_column($payments, 'amount')), 2);
+        if (! $payments) {
+            throw ValidationException::withMessages(['payments' => __('اكتب مبلغ الدفع.')]);
+        }
+        if ($paid - $total > 0.004) {
+            throw ValidationException::withMessages(['payments' => __('المدفوع :paid أكبر من إجمالي الطلب :total.', ['paid' => number_format($paid, 2), 'total' => number_format($total, 2)])]);
+        }
+        $register = CashRegister::forOrders($store->branch) ?? CashRegister::with('openSession')->where('branch_id', $store->branch_id)->where('is_active', true)->whereHas('openSession')
+            ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [(int) $store->cash_register_id])->orderBy('id')->first()
+            ?? throw ValidationException::withMessages(['payments' => __('لا توجد وردية مفتوحة في :branch لقبض الدفعة — افتح الوردية أو اختر «عند التسليم».', ['branch' => $store->branch->name])]);
+
+        return [$payments, $register];
+    }
+
+    /**
+     * تأكيد دفع مسودة الطلب اليدوي (TAS-3956): طلب «رابط دفع» ينتظر الدفع يبقى مسودة حتى يُدفع، كمسودة «لم يتم الدفع» في نقطة البيع،
+     * ويُكمل دفعه هنا بطريقة أخرى (نقد، شبكة، تحويل) فتُغلق روابطه المفتوحة ويصير «جديدًا» بعربونه، والباقي عند التسليم.
+     *
+     * @throws ValidationException
+     */
+    public function payDraft(OnlineOrder $order, User $user, array $rows): OnlineOrder
+    {
+        $order->loadMissing('store.branch');
+        if ($order->status !== 'pending_payment' || ! $order->created_by) {
+            throw ValidationException::withMessages(['order' => __('هذا الطلب لا ينتظر الدفع.')]);
+        }
+        if (OnlinePayment::where('online_order_id', $order->id)->where('status', 'pending')->exists()) {
+            throw ValidationException::withMessages(['payments' => __('دفعة سابقة لهذا الطلب قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.')]);
+        }
+        [$payments, $register] = $this->manualPayments($order->store, $rows, (float) $order->total);
+
+        return DB::transaction(function () use ($order, $user, $payments, $register) {
+            $o = OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
+            if ($o->status !== 'pending_payment') {
+                throw ValidationException::withMessages(['order' => __('الطلب الآن «:status» — حدّث الصفحة.', ['status' => __(OnlineOrder::STATUSES[$o->status])])]);
+            }
+            LfeenPay::closed($o);
+            $deposits = app(PrepaymentService::class);
+            foreach ($payments as $p) {
+                $deposits->receiveDeposit($register, $p + ['party_id' => $o->party_id, 'purpose' => 'طلب إلكتروني '.$o->number], $user);
+            }
+            $o->update(['status' => 'new', 'payment_method' => null, 'deposit_paid' => round((float) $o->deposit_paid + array_sum(array_column($payments, 'amount')), 2)]);
+
+            return $o;
         });
     }
 

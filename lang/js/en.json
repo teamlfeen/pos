@@ -2075,5 +2075,8 @@
     "مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.": "Components of one bundle. A sale deducts them from the selling location's stock and a return restores them; available = the fewest bundles the components can cover. Bundle cost = total cost of its components.",
     "مكونات وحدة واحدة من الصنف. أمر الإنتاج يخصمها من المخزون ويحسب تكلفة الصنف منها. احذف كل المكونات ليعود صنفًا عاديًا.": "Components of one unit of the item. A production order deducts them from stock and calculates the item cost from them. Remove all components to make it a regular item again.",
     "الحصة": "Portion",
-    "مكونات 1 :whole، وهي :n :portion. تكلفة الحصة = تكلفة الوصفة ÷ :n، وأمر الإنتاج يخصم المكونات ويضيف الحصص.": "Components for 1 :whole, which is :n :portion. Portion cost = recipe cost ÷ :n; a production order deducts the components and adds the portions."
+    "مكونات 1 :whole، وهي :n :portion. تكلفة الحصة = تكلفة الوصفة ÷ :n، وأمر الإنتاج يخصم المكونات ويضيف الحصص.": "Components for 1 :whole, which is :n :portion. Portion cost = recipe cost ÷ :n; a production order deducts the components and adds the portions.",
+    "تأكيد الدفع وإنشاء الطلب": "Confirm payment & create order",
+    "إنشاء الطلب ورابط الدفع": "Create order & payment link",
+    "إنشاء الطلب": "Create order"
 }

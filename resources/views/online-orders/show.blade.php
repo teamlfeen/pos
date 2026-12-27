@@ -37,7 +37,7 @@
                     <span class="badge">{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}</span>
                     @if ($order->source)<span class="badge">{{ __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? $order->source) }} <bdi>#{{ $order->external_number }}</bdi></span>@endif
                     @if ($order->creator)<span class="badge" data-order-creator>{{ __('أدخله :name', ['name' => $order->creator->name]) }}</span>@endif
-                    <span class="badge {{ $order->paid_online || $order->settledUpfront() ? 'badge-good' : '' }}" data-order-paid>{{ $order->paid_online && $order->payment_method ? __('مدفوع').' — '.$order->paymentLabel() : ($order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : ($order->settledUpfront() ? ((float) $order->deposit_paid > 0 ? __('مدفوع عند الطلب') : __('مدفوع من الرصيد')) : ($order->payment_method === 'lfeen_pay' || $payRequests->isNotEmpty() ? ($order->status === 'pending_payment' ? __('بانتظار الدفع — LFEEN Pay') : __('LFEEN Pay — لم يُدفع')) : ((float) $order->deposit_paid > 0 ? __('مدفوع عند الطلب :x، والباقي عند الاستلام', ['x' => number_format((float) $order->deposit_paid, 2)]) : __('الدفع عند الاستلام'))))) }}</span>
+                    <span class="badge {{ $order->paid_online || $order->settledUpfront() ? 'badge-good' : '' }}" data-order-paid>{{ $order->paid_online && $order->payment_method ? __('مدفوع').' — '.$order->paymentLabel() : ($order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : ($order->settledUpfront() ? ((float) $order->deposit_paid > 0 ? __('مدفوع عند الطلب') : __('مدفوع من الرصيد')) : ($order->payment_method === 'lfeen_pay' || ($payRequests->isNotEmpty() && (float) $order->deposit_paid <= 0) ? ($order->status === 'pending_payment' ? __('بانتظار الدفع — LFEEN Pay') : __('LFEEN Pay — لم يُدفع')) : ((float) $order->deposit_paid > 0 ? __('مدفوع عند الطلب :x، والباقي عند الاستلام', ['x' => number_format((float) $order->deposit_paid, 2)]) : __('الدفع عند الاستلام'))))) }}</span>
                     @if ($order->paid_online && $order->payment)
                         {{-- المحفظة التي استقبلت المبلغ (TAS-3067): حساب التاجر لدى المزود مباشرة، أو محفظة المنصة وتسويتها --}}
                         <span class="badge" data-pay-wallet="{{ $order->payment->mode === 'own' ? 'own' : 'platform' }}">{{ $order->payment->mode === 'own' ? __('إلى حسابك لدى المزوّد') : __('محفظة المنصة') }}</span>
@@ -464,7 +464,24 @@
                     @endif
                     @if ($order->status === 'pending_payment' && $payRequests->isNotEmpty())
                         {{-- ينتظر دافع LFEEN Pay (مراجعة TAS-2824): لا تحصيل في الصندوق حتى يُدفع الرابط أو يُلغى الطلب، فلا يُدفع مرتين --}}
-                        <div class="border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800" data-await-pay>{{ __('ينتظر الطلب الدفع برابط LFEEN Pay. يصير جديدًا بعد الدفع، أو ألغِه من هنا.') }}</div>
+                        <div class="border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800" data-await-pay>{{ $order->created_by ? __('الطلب مسودة بانتظار الدفع برابط LFEEN Pay، ويصير جديدًا بعد الدفع. أو أكّد دفعه هنا بطريقة أخرى، أو ألغِه.') : __('ينتظر الطلب الدفع برابط LFEEN Pay. يصير جديدًا بعد الدفع، أو ألغِه من هنا.') }}</div>
+                        @if ($order->created_by)
+                            {{-- مسودة الطلب اليدوي (TAS-3956): يُكمل دفعها بطريقة أخرى كمسودة نقطة البيع، فتُغلق روابطها ويصير الطلب جديدًا --}}
+                            <form method="POST" action="{{ route('online-orders.pay-draft', $order) }}" class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-pay-draft onsubmit="return confirm(@js(__('تأكيد قبض الدفعة؟ يُلغى رابط الدفع المفتوح.')))">@csrf
+                                <div class="text-sm font-semibold">{{ __('تأكيد الدفع بطريقة أخرى') }}</div>
+                                <div class="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('طريقة الدفع') }}">
+                                    @foreach (['cash' => __('نقد'), 'card' => __('شبكة'), 'transfer' => __('تحويل')] as $k => $l)
+                                        @continue(($k === 'card' && $terminals->isEmpty()) || ($k === 'transfer' && $bankAccounts->isEmpty()))
+                                        <label class="pk-seg"><input type="radio" name="payments[0][method]" value="{{ $k }}" class="sr-only" @checked($k === 'cash') onchange="const f = this.form; f.querySelector('[data-term]').hidden = this.value !== 'card'; f.querySelector('[data-transfer]').hidden = this.value !== 'transfer'; f.querySelectorAll('[data-term] select, [data-transfer] input, [data-transfer] select').forEach((el) => el.disabled = el.closest('[hidden]') !== null)"><span>{{ $l }}</span></label>
+                                    @endforeach
+                                </div>
+                                <div><label class="label" for="pd-amount">{{ __('المبلغ المقبوض') }}</label><input id="pd-amount" name="payments[0][amount]" type="number" min="0.01" max="{{ (float) $order->total }}" step="0.01" inputmode="decimal" dir="ltr" class="input" value="{{ number_format((float) $order->total, 2, '.', '') }}" required></div>
+                                <div data-term hidden><select name="payments[0][payment_terminal_id]" class="input" disabled aria-label="{{ __('جهاز الشبكة') }}">@foreach ($terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select></div>
+                                <div data-transfer hidden class="grid grid-cols-2 gap-2"><select name="payments[0][financial_account_id]" class="input" disabled aria-label="{{ __('الحساب البنكي') }}">@foreach ($bankAccounts as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select><input name="payments[0][reference]" class="input" maxlength="60" dir="ltr" disabled placeholder="{{ __('رقم التحويل') }}" required></div>
+                                <p class="text-xs text-slate-500">{{ __('الأقل من الإجمالي عربون، والباقي يُحصَّل عند التسليم.') }}</p>
+                                <button class="btn btn-primary w-full">{{ __('تأكيد الدفع') }}</button>
+                            </form>
+                        @endif
                     @endif
                     @if ($order->awaitsShipment() && $order->status !== 'pending_payment')
                         {{-- طلب شركة الشحن (BUG-4955): الفاتورة بعد التسليم، فالمدفوع تصدر فاتورته آليًا والمستحق يُحصَّل بعد وصول الشحنة --}}

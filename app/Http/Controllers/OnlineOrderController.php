@@ -254,6 +254,23 @@ class OnlineOrderController extends Controller
             ->with('status', $data['payment'] === 'link' ? __('أُنشئ الطلب :number ورابط الدفع جاهز. أرسله للعميل.', ['number' => $order->number]) : __('أُنشئ الطلب :number.', ['number' => $order->number]));
     }
 
+    /** تأكيد دفع مسودة الطلب اليدوي بطريقة أخرى (TAS-3956): نقد أو شبكة أو تحويل، فيصير الطلب «جديدًا» */
+    public function payDraft(Request $request, OnlineOrder $order): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        $data = $request->validate([
+            'payments' => ['required', 'array', 'min:1', 'max:6'],
+            'payments.*.method' => ['required', 'in:cash,card,transfer'],
+            'payments.*.amount' => ['required', 'numeric', 'gt:0'],
+            'payments.*.payment_terminal_id' => ['nullable', 'integer', 'required_if:payments.*.method,card', Rule::exists('payment_terminals', 'id')->where('branch_id', $order->branch_id)],
+            'payments.*.financial_account_id' => ['nullable', 'integer', 'required_if:payments.*.method,transfer', Rule::exists('financial_accounts', 'id')->where('establishment_id', $order->establishment_id)->where('type', 'bank')],
+            'payments.*.reference' => ['nullable', 'string', 'max:60', 'required_if:payments.*.method,transfer'],
+        ]);
+        $order = $this->service->payDraft($order, $request->user(), $data['payments']);
+
+        return redirect()->route('online-orders.show', $order)->with('status', __('تأكد دفع الطلب :number وصار جديدًا.', ['number' => $order->number]));
+    }
+
     /** وصل المنتج المسبق: تتحوّل طلباته المنتظرة إلى طلبات جديدة ويصل العملاء تنبيه */
     public function arrive(Request $request, Product $product, Preorders $preorders): RedirectResponse
     {
@@ -275,7 +292,7 @@ class OnlineOrderController extends Controller
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
             // فرع بلا محل (TAS-3923): تصدر الفاتورة من هنا على صندوق القناة، بلا نقطة بيع ولا وردية
             'channelInvoice' => $channel = ! $order->branch->hasChannel('shop'),
-            'bankAccounts' => $channel ? FinancialAccount::where('establishment_id', $order->establishment_id)->where('is_active', true)->where('type', 'bank')->get(['id', 'name']) : collect(),
+            'bankAccounts' => $channel || ($order->status === 'pending_payment' && $order->created_by) ? FinancialAccount::where('establishment_id', $order->establishment_id)->where('is_active', true)->where('type', 'bank')->get(['id', 'name']) : collect(),
             'trackQr' => Barcode::qrDataUri(StoreDomain::route('store.track', $order->public_token), 140),
             'sources' => $this->service->sourceOptions($order),
             // LFEEN Pay (TAS-2824): روابط الدفع للطلب وحالتها

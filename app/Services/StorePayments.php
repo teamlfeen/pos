@@ -1477,8 +1477,9 @@ class StorePayments
     public function reconcile(): int
     {
         $n = 0;
-        // طلب له رابط LFEEN Pay صالح ينتظر دافعه حتى تنتهي صلاحية الرابط (TAS-2824)
-        OnlineOrder::with('store')->where('status', 'pending_payment')->where('created_at', '<=', now()->subMinutes(self::EXPIRE_MINUTES))
+        // طلب له رابط LFEEN Pay صالح ينتظر دافعه حتى تنتهي صلاحية الرابط (TAS-2824). وطلب الموظف اليدوي يبقى مسودة «بانتظار الدفع»
+        // حتى يُدفع أو يُلغى، كمسودة نقطة البيع (TAS-3956)، فيُكمل دفعه بطريقة أخرى أو برابط جديد
+        OnlineOrder::with('store')->where('status', 'pending_payment')->whereNull('created_by')->where('created_at', '<=', now()->subMinutes(self::EXPIRE_MINUTES))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pay_requests')->whereColumn('pay_requests.online_order_id', 'online_orders.id')->where('pay_requests.status', 'open')->where('pay_requests.expires_at', '>', now()))
             ->orderBy('id')->limit(200)
             ->each(function (OnlineOrder $order) use (&$n) {

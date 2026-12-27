@@ -1522,6 +1522,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/manual/preview', 'manualPreview')->middleware('throttle:120,1')->name('manual.preview');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
         Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
+        Route::post('/{order}/pay-draft', 'payDraft')->wherePublicId('order')->name('pay-draft');
         Route::post('/{order}/refunds/{refund}/{decision}', 'refundDecide')->wherePublicId('order')->whereNumber('refund')->whereIn('decision', ['approve', 'reject'])->name('refunds.decide');
         Route::post('/{order}/deliverables', 'deliverableStore')->wherePublicId('order')->name('deliverables.store');
         Route::delete('/{order}/deliverables/{deliverable}', 'deliverableDestroy')->wherePublicId('order')->whereNumber('deliverable')->name('deliverables.destroy');

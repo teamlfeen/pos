@@ -47,19 +47,18 @@
                         <div><label class="label" for="moStore">{{ __('المتجر') }}</label><select id="moStore" name="online_store_id" class="input" required>@foreach ($m['stores'] as $s)<option value="{{ $s['id'] }}" @selected(old('online_store_id') == $s['id'])>{{ $s['name'] }}</option>@endforeach</select></div>
                     @endif
 
-                    {{-- العميل: حقل واحد بالبحث (F3)، والعميل الجديد يُضاف من البحث نفسه بالاسم والجوال كما في نقطة البيع --}}
-                    <div>
-                        <label class="label" for="moParty">{{ __('العميل') }} <kbd class="kbd max-lg:hidden">F3</kbd></label>
-                        <select id="moParty" name="party_id" class="input" data-picker="customer"><option value="">{{ __('اختر العميل…') }}</option>@foreach ($m['parties'] as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}" @selected(old('party_id', $party) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select>
-                    </div>
-
-                    {{-- طريقة الاستلام --}}
+                    {{-- طريقة الاستلام أولًا (تصحيح حسن 27/12): تحدد ما بعدها من فرع الاستلام أو عنوان التوصيل وشركته --}}
                     <div>
                         <div class="label">{{ __('طريقة الاستلام') }}</div>
                         <div class="{{ $seg }}" role="radiogroup" aria-label="{{ __('طريقة الاستلام') }}">
                             <label class="pk-seg" data-mo-ful="pickup"><input type="radio" name="fulfilment" value="pickup" class="sr-only" required @checked(old('fulfilment', 'pickup') === 'pickup')><span>{{ __('استلام من الفرع') }}</span></label>
                             <label class="pk-seg" data-mo-ful="delivery"><input type="radio" name="fulfilment" value="delivery" class="sr-only" required @checked(old('fulfilment') === 'delivery')><span>{{ __('توصيل') }}</span></label>
                         </div>
+                    </div>
+                    {{-- العميل: حقل واحد بالبحث (F3)، والعميل الجديد يُضاف من البحث نفسه بالاسم والجوال كما في نقطة البيع --}}
+                    <div>
+                        <label class="label" for="moParty">{{ __('العميل') }} <kbd class="kbd max-lg:hidden">F3</kbd></label>
+                        <select id="moParty" name="party_id" class="input" data-picker="customer"><option value="">{{ __('اختر العميل…') }}</option>@foreach ($m['parties'] as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}" @selected(old('party_id', $party) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select>
                     </div>
                     <div id="moPickup" class="space-y-2" hidden>
                         <div class="text-sm font-semibold">{{ __('فرع الاستلام') }}</div>
@@ -81,39 +80,6 @@
                             </div>
                             <input type="hidden" name="carrier_id" id="moCarrier"><input type="hidden" name="courier_id" id="moCourier">
                         </div>
-                    </div>
-
-                    {{-- الدفع --}}
-                    <div class="space-y-2">
-                        <div class="label">{{ __('الدفع') }}</div>
-                        {{-- طرق الدفع بأزرار كنافذة الدفع في نقطة البيع: المتاح فقط (الشبكة بجهاز الفرع، والتحويل بحساب بنكي، والرابط بـ LFEEN Pay) --}}
-                        @php
-                            $pmIcons = ['cash' => '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
-                                'card' => '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
-                                'transfer' => '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
-                                'link' => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-                                'later' => '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'];
-                            $pmOld = old('payment', 'later') === 'now' ? (old('payments.0.method') ?: 'cash') : old('payment', 'later');
-                        @endphp
-                        <input type="hidden" name="payment" id="moPayment" value="{{ old('payment', 'later') }}">
-                        <div class="grid grid-cols-4 gap-2" id="moPm" role="radiogroup" aria-label="{{ __('طريقة الدفع') }}">
-                            @foreach (['cash' => __('نقد'), 'card' => __('شبكة'), 'transfer' => __('تحويل'), 'link' => __('رابط دفع'), 'later' => __('عند التسليم')] as $k => $label)
-                                <label class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-slate-200 px-1 py-2.5 text-center text-sm font-semibold transition hover:border-slate-400 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-400 dark:border-slate-700 dark:hover:border-slate-500 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" data-pm="{{ $k }}">
-                                    <input type="radio" name="pay_method" value="{{ $k }}" class="sr-only" @checked($pmOld === $k)>
-                                    <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">{!! $pmIcons[$k] !!}</svg>
-                                    <span class="leading-tight">{{ $label }}</span>
-                                </label>
-                            @endforeach
-                        </div>
-                        <div class="space-y-2" data-mo-now hidden>
-                            <div id="moPays" class="space-y-2"></div>
-                            <div class="flex items-center justify-between gap-2 text-sm">
-                                <button type="button" class="btn btn-ghost !py-1 text-sm" data-mo-addpay>+ {{ __('إضافة طريقة دفع أخرى') }}</button>
-                                <span class="tabular-nums text-slate-500">{{ __('الباقي عند التسليم') }}: <b id="moDue">0.00</b></span>
-                            </div>
-                            <p class="text-xs text-slate-500">{{ __('يُقبض عربونًا للعميل ويُخصم من فاتورة الطلب عند التسليم. وإن أُلغي الطلب يبقى في رصيد العميل لرده.') }}</p>
-                        </div>
-                        <p class="text-xs text-slate-500" data-mo-linkhint hidden>{{ __('ينتظر الطلب الدفع، وتفتح صفحته على رابط LFEEN Pay لترسله للعميل. وبعد الدفع يصل إلى «جديدة».') }}</p>
                     </div>
                 </div>
 
@@ -150,6 +116,63 @@
             <button class="btn btn-primary px-6 py-3 text-base" data-mo-submit>{{ __('إنشاء الطلب') }}</button>
             <div class="min-w-0 flex-1 pe-16"><div class="text-xs text-slate-500">{{ __('الإجمالي') }}</div><div class="text-xl font-bold tabular-nums"><span id="moTotalM">0.00</span> <x-sar class="text-[0.8em]" /></div></div>
         </div>
+
+        {{-- نافذة الدفع كنقطة البيع (تصحيح حسن 27/12): «إنشاء الطلب» يفتحها بالمطلوب والعميل والاستلام، وتُختار فيها طريقة الدفع.
+             النقد والشبكة والتحويل يقبضها الموظف الآن، و«رابط دفع» يُبقي الطلب مسودة بانتظار الدفع حتى يتأكد، و«عند التسليم» يُحصَّل لاحقًا --}}
+        <dialog id="moPayDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 md:max-w-3xl dark:bg-slate-900 dark:text-slate-100" aria-labelledby="moPayT">
+            <div class="flex max-h-[calc(100dvh-2rem)] flex-col">
+                <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800"><h3 id="moPayT" class="text-lg font-bold">{{ __('الدفع') }}</h3><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-mo-payclose aria-label="{{ __('إغلاق') }}">✕</button></div>
+                <div class="grid min-h-0 flex-1 gap-4 overflow-y-auto p-5 md:grid-cols-2 md:gap-6">
+                    <div class="space-y-3">
+                        <div class="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800/60">
+                            <div class="text-xs text-slate-500">{{ __('المبلغ المطلوب') }}</div>
+                            <div class="whitespace-nowrap text-4xl font-bold"><span id="moPayDue" class="tabular-nums">0.00</span> <x-sar class="text-[0.7em]" /></div>
+                        </div>
+                        <dl class="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3 text-sm dark:divide-slate-800 dark:border-slate-700">
+                            <div class="flex items-start justify-between gap-3 py-2"><dt class="shrink-0 text-slate-500">{{ __('العميل') }}</dt><dd id="moPayParty" class="min-w-0 text-end font-semibold"></dd></div>
+                            <div class="flex items-start justify-between gap-3 py-2"><dt class="shrink-0 text-slate-500">{{ __('طريقة الاستلام') }}</dt><dd id="moPayFul" class="min-w-0 text-end font-semibold"></dd></div>
+                            <div class="flex items-start justify-between gap-3 py-2"><dt class="shrink-0 text-slate-500">{{ __('الأصناف') }}</dt><dd id="moPayItems" class="text-end font-semibold tabular-nums"></dd></div>
+                        </dl>
+                    </div>
+                    <div class="space-y-3">
+                        <div class="label !mb-0">{{ __('طريقة الدفع') }}</div>
+                    @php
+                        $pmIcons = ['cash' => '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
+                            'card' => '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+                            'transfer' => '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+                            'link' => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+                            'later' => '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'];
+                        $pmOld = old('payment', 'later') === 'now' ? (old('payments.0.method') ?: 'cash') : old('payment', 'later');
+                    @endphp
+                    <input type="hidden" name="payment" id="moPayment" value="{{ old('payment', 'later') }}">
+                    <div class="grid grid-cols-4 gap-2" id="moPm" role="radiogroup" aria-label="{{ __('طريقة الدفع') }}">
+                        @foreach (['cash' => __('نقد'), 'card' => __('شبكة'), 'transfer' => __('تحويل'), 'link' => __('رابط دفع'), 'later' => __('عند التسليم')] as $k => $label)
+                            <label class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-slate-200 px-1 py-2.5 text-center text-sm font-semibold transition hover:border-slate-400 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-400 dark:border-slate-700 dark:hover:border-slate-500 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" data-pm="{{ $k }}">
+                                <input type="radio" name="pay_method" value="{{ $k }}" class="sr-only" @checked($pmOld === $k)>
+                                <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">{!! $pmIcons[$k] !!}</svg>
+                                <span class="leading-tight">{{ $label }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <div class="space-y-2" data-mo-now hidden>
+                        <div id="moPays" class="space-y-2"></div>
+                        <div class="flex items-center justify-between gap-2 text-sm">
+                            <button type="button" class="btn btn-ghost !py-1 text-sm" data-mo-addpay>+ {{ __('إضافة طريقة دفع أخرى') }}</button>
+                            <span class="tabular-nums text-slate-500">{{ __('الباقي عند التسليم') }}: <b id="moDue">0.00</b></span>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('يُقبض عربونًا للعميل ويُخصم من فاتورة الطلب عند التسليم. وإن أُلغي الطلب يبقى في رصيد العميل لرده.') }}</p>
+                    </div>
+                    <p class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300" data-mo-linkhint hidden>{{ __('يبقى الطلب مسودة «بانتظار الدفع» ولا يدخل التجهيز حتى يتأكد دفعه. تفتح صفحته على رابط LFEEN Pay لترسله للعميل، ومنها يمكن تأكيد دفعه بطريقة أخرى.') }}</p>
+                    <p class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300" data-mo-laterhint hidden>{{ __('يدخل الطلب «جديدة» مباشرة، ويُحصَّل المبلغ كاملًا عند التسليم وتصدر فاتورته حينها.') }}</p>
+                    </div>
+                </div>
+                @if ($errors->hasAny(['payment', 'payments', 'payments.*']))<p class="mx-5 mb-3 shrink-0 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300" role="alert">{{ $errors->first() }}</p>@endif
+                <div class="grid shrink-0 grid-cols-3 gap-2 border-t border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <button type="button" class="btn btn-ghost" data-mo-payclose>{{ __('رجوع') }}</button>
+                    <button class="btn btn-primary col-span-2 py-3 text-base" id="moPayGo" data-mo-go><span data-mo-golabel>{{ __('تأكيد الطلب') }}</span> <kbd class="kbd !border-current/40 !bg-transparent !text-current max-lg:hidden">F4</kbd></button>
+                </div>
+            </div>
+        </dialog>
     </form>
 
     @include('online-orders.partials.address-dialog')
@@ -459,6 +482,8 @@
             $('moPayment').value = pay();
             form.querySelector('[data-mo-now]').hidden = pay() !== 'now';
             form.querySelector('[data-mo-linkhint]').hidden = pay() !== 'link';
+            form.querySelector('[data-mo-laterhint]').hidden = pay() !== 'later';
+            form.querySelector('[data-mo-golabel]').textContent = { now: __('تأكيد الدفع وإنشاء الطلب'), link: __('إنشاء الطلب ورابط الدفع'), later: __('إنشاء الطلب') }[pay()];
             if (pay() === 'now') {
                 // زر الطريقة يضبط الدفعة الأولى بالمبلغ كاملًا، و«+ إضافة طريقة دفع أخرى» يقسّمه
                 const first = $('moPays').firstElementChild;
@@ -519,14 +544,33 @@
         reveal('moDiscBtn', 'moDiscBox', 'moOdisc'); reveal('moNoteBtn', 'moNoteBox', 'moNotes');
         const clear = () => { body.innerHTML = ''; renumber(); schedule(); scan.focus(); };
         form.querySelector('[data-mo-clear]').onclick = () => { if (!body.children.length || confirm(__('مسح كل أصناف الطلب؟'))) clear(); };
+        // ── نافذة الدفع: «إنشاء الطلب» يتحقق من الطلب ثم يفتحها، وزر التأكيد فيها يرسل الطلب ──
+        const pdlg = $('moPayDlg');
+        function openPay() {
+            sync();
+            const s = store(), b = $('moBranches').querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent;
+            const cur = addrRows().find((a) => a.id === addr.sel), via = $('moShip').querySelector('[aria-checked=true] b')?.textContent;
+            $('moPayDue').textContent = money(total);
+            $('moPayParty').textContent = $('moParty').selectedOptions?.[0]?.text?.trim() || '';
+            $('moPayFul').textContent = ful() === 'delivery' ? [__('توصيل'), cur && (cur.label || cur.line), via].filter(Boolean).join(' · ') : [__('استلام من الفرع'), b || s.branch].filter(Boolean).join(' · ');
+            $('moPayItems').textContent = [...body.children].reduce((a, tr) => a + (+tr.querySelector('[data-f="quantity"]').value || 0), 0).toLocaleString('en-US');
+            const first = $('moPays').firstElementChild;
+            if (pay() === 'now' && first && $('moPays').children.length === 1) { first.querySelector('[data-p="amount"]').value = total ? total.toFixed(2) : ''; due(); }
+            if (!pdlg.open) pdlg.showModal();
+            setTimeout(() => (form.querySelector('[name=pay_method]:checked') || $('moPayGo')).focus(), 30);
+        }
+        pdlg.querySelectorAll('[data-mo-payclose]').forEach((b) => b.addEventListener('click', () => pdlg.close()));
         form.addEventListener('submit', (e) => {
             renumberPays();
-            if (!body.children.length) { e.preventDefault(); $('moErr').textContent = __('أضف صنفًا واحدًا على الأقل.'); $('moErr').classList.remove('hidden'); return scan.focus(); }
-            if (!$('moParty').value) { e.preventDefault(); $('moErr').textContent = __('اختر العميل.'); $('moErr').classList.remove('hidden'); return ($('moParty-pk') || $('moParty')).click(); }
-            if (ful() === 'delivery' && !addr.sel) { e.preventDefault(); $('moErr').textContent = __('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.'); $('moErr').classList.remove('hidden'); return; }
-            form.querySelectorAll('[data-mo-submit]').forEach((b) => b.disabled = true);
+            const fail = (t) => { e.preventDefault(); if (pdlg.open) pdlg.close(); $('moErr').textContent = t; $('moErr').classList.remove('hidden'); };
+            if (!body.children.length) { fail(__('أضف صنفًا واحدًا على الأقل.')); return scan.focus(); }
+            if (!$('moParty').value) { fail(__('اختر العميل.')); return ($('moParty-pk') || $('moParty')).click(); }
+            if (ful() === 'delivery' && !addr.sel) return fail(__('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.'));
+            if (!pdlg.open) { e.preventDefault(); return openPay(); }
+            form.querySelectorAll('[data-mo-submit], [data-mo-go]').forEach((b) => b.disabled = true);
         });
         document.addEventListener('keydown', (e) => {
+            if (e.key === 'F4' && pdlg.open) { e.preventDefault(); return form.requestSubmit($('moPayGo')); }
             if (document.querySelector('dialog[open]')) return;
             const fn = /^F([1-9])$/.exec(e.key);
             if (e.shiftKey && fn) { const b = $('moFav').querySelectorAll('[data-fav]')[+fn[1] - 1]; if (b) { e.preventDefault(); b.click(); } return; }
@@ -541,6 +585,8 @@
             OLD.items.forEach((v) => { const p = M.products.find((x) => x.id === +v.product_id); if (p) addRow(p, v); });
             OLD.payments.forEach((v) => addPay(v));
             renumber(); sync(); loadAddrs();
+            // خطأ في الدفع من الخادم: تعود النافذة مفتوحة على ما اختاره الموظف
+            if (@js($errors->hasAny(['payment', 'payments', 'payments.*']))) setTimeout(() => body.children.length && openPay(), 400);
         });
     })();
 </script>

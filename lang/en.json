@@ -24929,5 +24929,14 @@
     "اكتب كم :base في «:name».": "Enter how many :base are in «:name».",
     "«:name» هي الوحدة الأساسية نفسها، فاكتب وحدة أخرى أو معاملًا غير 1.": "«:name» is the base unit itself; enter another unit or a factor other than 1.",
     "الوحدة «:name» مكررة.": "The unit «:name» is repeated.",
-    "اختر وحدة الشراء من وحدات الخامة.": "Choose the purchase unit from the material's units."
+    "اختر وحدة الشراء من وحدات الخامة.": "Choose the purchase unit from the material's units.",
+    "تأكيد الدفع بطريقة أخرى": "Confirm payment another way",
+    "المبلغ المقبوض": "Amount received",
+    "الأقل من الإجمالي عربون، والباقي يُحصَّل عند التسليم.": "Less than the total is a deposit; the rest is collected on delivery.",
+    "تأكيد الدفع": "Confirm payment",
+    "تأكيد قبض الدفعة؟ يُلغى رابط الدفع المفتوح.": "Confirm receiving the payment? The open payment link will be cancelled.",
+    "الطلب مسودة بانتظار الدفع برابط LFEEN Pay، ويصير جديدًا بعد الدفع. أو أكّد دفعه هنا بطريقة أخرى، أو ألغِه.": "The order is a draft awaiting payment by LFEEN Pay link and becomes new once paid. Or confirm its payment here another way, or cancel it.",
+    "تأكد دفع الطلب :number وصار جديدًا.": "Payment for order :number is confirmed and it is now new.",
+    "يبقى الطلب مسودة «بانتظار الدفع» ولا يدخل التجهيز حتى يتأكد دفعه. تفتح صفحته على رابط LFEEN Pay لترسله للعميل، ومنها يمكن تأكيد دفعه بطريقة أخرى.": "The order stays a draft \"awaiting payment\" and is not prepared until its payment is confirmed. Its page opens on the LFEEN Pay link to send to the customer, and from there you can confirm its payment another way.",
+    "يدخل الطلب «جديدة» مباشرة، ويُحصَّل المبلغ كاملًا عند التسليم وتصدر فاتورته حينها.": "The order goes straight to \"New\"; the full amount is collected on delivery and its invoice is issued then."
 }
