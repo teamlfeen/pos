@@ -217,4 +217,15 @@ class RawMaterialsPageTest extends TestCase
         $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('عصير للبيع')->assertDontSee('data-materials-hint', false);
         $this->get(route('products.materials'))->assertOk()->assertDontSee('عصير للبيع')->assertSee(__('المواد الخام'));
     }
+
+    public function test_row_menu_stays_above_the_filter_bar_and_help_button(): void
+    {
+        $this->add('عصير للبيع', ['type' => 'stock', 'is_sellable' => 1, 'price' => 5]);
+        // القائمة تحسب حدودها من شريط الفلاتر والشريط العلوي، والجدول يعلو الشريط وزر المساعدة يختفي ما دامت مفتوحة (BUG-5156)
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()
+            ->assertSee('data-row-menu', false)->assertSee(".querySelector('.list-bar')", false)->assertSee("getElementById('topBar')", false);
+        $css = file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('.list-scroll:has(details[open]) { z-index: 25; }', $css);
+        $this->assertStringContainsString('body:has(details[data-row-menu][open]) #helpFab', $css);
+    }
 }

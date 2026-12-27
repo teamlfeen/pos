@@ -1218,15 +1218,27 @@
             bulkSel.forEach(id => form.insertAdjacentHTML('beforeend', `<input type="hidden" name="ids[]" value="${String(id).replace(/[^A-Za-z0-9]/g, '')}" data-bulk-id>`));
             form.querySelector('[data-bulk-summary]').textContent = __('يُطبَّق على :n صنف محدد.').replace(':n', bulkSel.size);
         }
-        // قائمة «المزيد» داخل جدول يتمرر: تُثبَّت على الشاشة بجانب زرها فلا يقصها إطار الجدول
+        // قائمة «المزيد» داخل جدول يتمرر: تُثبَّت على الشاشة بجانب زرها فلا يقصها إطار الجدول.
+        // المساحة المتاحة بين أسفل شريط الفلاتر الثابت وأسفل الشاشة (زر المساعدة العائم يختفي ما دامت القائمة مفتوحة، app.css):
+        // تفتح للأسفل إن اتسعت، وإلا للأعلى، وإلا للجهة الأوسع بتمرير داخلي (BUG-5156)
         document.addEventListener('toggle', (e) => {
             const d = e.target;
             if (!d.matches?.('details[data-row-menu]') || !d.open) return;
             const m = d.querySelector('[role=menu]'), r = d.querySelector('summary').getBoundingClientRect();
-            m.style.inset = 'auto'; m.style.position = 'fixed';
+            m.style.inset = 'auto'; m.style.position = 'fixed'; m.style.maxHeight = ''; m.style.overflowY = '';
             const w = m.offsetWidth, h = m.offsetHeight;
-            m.style.left = Math.max(8, Math.min(innerWidth - w - 8, document.dir === 'rtl' ? r.left : r.right - w)) + 'px';
-            m.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+            const left = Math.max(8, Math.min(innerWidth - w - 8, document.dir === 'rtl' ? r.left : r.right - w));
+            const bar = d.closest('.list-scroll')?.parentElement?.querySelector('.list-bar')?.getBoundingClientRect();
+            const head = document.getElementById('topBar')?.getBoundingClientRect();
+            const floor = Math.max(8, head ? head.bottom + 4 : 0), bottom = innerHeight - 8;
+            let top = Math.max(floor, bar && bar.height ? bar.bottom + 4 : 0);
+            // لا مساحة تكفي في الجهتين تحت الشريط: تعلو القائمة شريط الفلاتر نفسه (الجدول فوقه ما دامت مفتوحة) حتى الشريط العلوي للصفحة
+            if (h > bottom - r.bottom - 4 && h > r.top - 4 - top) top = floor;
+            const down = bottom - r.bottom - 4, up = r.top - 4 - top;
+            const below = h <= down || (h > up && down >= up);
+            if (h > (below ? down : up)) { m.style.maxHeight = Math.max(120, below ? down : up) + 'px'; m.style.overflowY = 'auto'; }
+            m.style.left = left + 'px';
+            m.style.top = (below ? r.bottom + 4 : r.top - 4 - Math.min(h, Math.max(120, up))) + 'px';
         }, true);
         addEventListener('scroll', () => document.querySelectorAll('details[data-row-menu][open]').forEach(d => d.open = false), true);
     </script>
