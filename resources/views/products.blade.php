@@ -47,13 +47,9 @@
         <x-stat :label="__('أصناف مصنّعة')" :value="$summary['manufactured']" :hint="__('لها وصفة مكونات')" />
     </div>
     @endif
-    {{-- شريط ثابت عند التمرير: أرقام مضغوطة (تظهر حين تختفي البطاقات)، ثم البحث والفلاتر والأعمدة، ثم شرائح الفلاتر النشطة --}}
+    {{-- شريط ثابت عند التمرير: البحث والفلاتر والأعمدة، ثم شرائح الفلاتر النشطة وبجانبها أرقام مضغوطة تظهر حين تختفي البطاقات.
+         الأرقام في سطر الشرائح الموجود دائمًا، فلا يزيد ارتفاع الشريط عند ظهورها ولا يقفز المحتوى (BUG-5187) --}}
     <div id="listBar" class="list-bar">
-        <div class="list-mini" data-stats-mini hidden>
-            @foreach ($stat as $k => [$sl, $sv, $sm])
-                <span class="list-mini-item"><span class="text-slate-500">{{ $sl }}</span> <b @class(['tabular-nums', 'text-amber-600 dark:text-amber-400' => $k === 'low' && $sv])><bdi dir="ltr">{{ $sm ? number_format((float) $sv, 2) : $sv }}</bdi></b></span>
-            @endforeach
-        </div>
         <form method="GET" class="flex flex-wrap items-center gap-2" data-live="products">
             <label class="relative min-w-0 flex-1 basis-48 sm:max-w-md"><input name="q" value="{{ $search }}" type="search" class="input" autocomplete="off" data-cam-scan placeholder="{{ $materials ? __('ابحث باسم الخامة أو رمزها أو الباركود') : __('ابحث بالاسم أو رقم الصنف أو الباركود') }}" aria-label="{{ __('بحث') }}"></label>
             <button type="button" class="btn btn-ghost sm:hidden" data-filters-toggle aria-expanded="false"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M7 12h10M10 18h4"/></svg>{{ __('الفلاتر') }} <span class="tab-count" data-filters-n hidden></span></button>
@@ -106,6 +102,11 @@
             @if ($chips->count() > 1)<button type="button" class="text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white" data-clear="*">{{ __('مسح الكل') }}</button>@endif
         </div>
         @endfragment
+        <div class="list-mini" data-stats-mini hidden>
+            @foreach ($stat as $k => [$sl, $sv, $sm])
+                <span class="list-mini-item"><span class="text-slate-500">{{ $sl }}</span> <b @class(['tabular-nums', 'text-amber-600 dark:text-amber-400' => $k === 'low' && $sv])><bdi dir="ltr">{{ $sm ? number_format((float) $sv, 2) : $sv }}</bdi></b></span>
+            @endforeach
+        </div>
         </div>
     </div>
 

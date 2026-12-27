@@ -78,4 +78,11 @@ class ProductListFiltersTest extends TestCase
             ->assertSee('name="tracking"', false)->assertSee('name="stock"', false)->assertSee('name="status"', false)->assertSee('name="type"', false)
             ->assertDontSee('>'.__('بحث').'</button>', false);
     }
+
+    // BUG-5187: الأرقام المضغوطة في سطر الشرائح بعدها (لا سطرًا فوق البحث)، فظهورها عند التمرير لا يزيد ارتفاع الشريط
+    public function test_compact_stats_share_the_chips_row(): void
+    {
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()
+            ->assertSeeInOrder(['id="listBar"', 'data-live="products"', 'id="listChips"', 'data-stats-mini'], false);
+    }
 }
