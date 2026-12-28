@@ -168,6 +168,8 @@ class DocumentFiller
                 'size' => $num('size', 5, 48, 11),
                 'align' => in_array($f['align'] ?? null, ['right', 'center', 'left'], true) ? $f['align'] : null,
                 'bind' => isset(self::BINDS[$f['bind'] ?? '']) ? $f['bind'] : null,
+                // عرض اختاره المستخدم بالسحب، فلا يتبع النص في المحرر
+                'fixed' => in_array($f['type'], ['text', 'date'], true) && in_array($f['fixed'] ?? false, [true, 1, '1', 'true'], true),
                 'value' => $value,
             ];
         }

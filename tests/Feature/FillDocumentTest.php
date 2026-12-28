@@ -114,7 +114,7 @@ class FillDocumentTest extends TestCase
         })());
 
         $this->putJson(route('fill-documents.update', $doc), ['fields' => [
-            ['id' => 'a1', 'type' => 'text', 'page' => 0, 'x' => 0.5, 'y' => 0.2, 'w' => 0.4, 'h' => 0.03, 'size' => 12, 'value' => "مؤسسة لفين\nسطر ثانٍ", 'bind' => 'name'],
+            ['id' => 'a1', 'type' => 'text', 'page' => 0, 'x' => 0.5, 'y' => 0.2, 'w' => 0.4, 'h' => 0.03, 'size' => 12, 'value' => "مؤسسة لفين\nسطر ثانٍ", 'bind' => 'name', 'fixed' => true],
             ['id' => 'a2', 'type' => 'check', 'page' => 0, 'x' => 0.1, 'y' => 0.5, 'w' => 0.03, 'h' => 0.02, 'value' => true],
             ['id' => 'a3', 'type' => 'sign', 'page' => 1, 'x' => 0.95, 'y' => 0.7, 'w' => 0.25, 'h' => 0.06, 'value' => $sign],
             ['id' => 'a4', 'type' => 'date', 'page' => 1, 'x' => -1, 'y' => 2, 'w' => 0.2, 'h' => 0.03, 'size' => 200, 'value' => '28/12/2026'],
@@ -127,6 +127,8 @@ class FillDocumentTest extends TestCase
         $fields = collect($doc->fresh()->fields)->keyBy('id');
         $this->assertCount(5, $fields);
         $this->assertSame('name', $fields['a1']['bind']);
+        // العرض المختار يدويًا يبقى للنص فقط، والحقل الجديد يتبع نصه
+        $this->assertSame([true, false, false], [$fields['a1']['fixed'], $fields['a2']['fixed'], $fields['a4']['fixed']]);
         $this->assertSame('1', $fields['a2']['value']);
         $this->assertEqualsWithDelta(0.75, $fields['a3']['x'], 1e-6); // داخل الصفحة
         $this->assertSame([0.0, 0.97, 48.0], [(float) $fields['a4']['x'], (float) $fields['a4']['y'], (float) $fields['a4']['size']]);

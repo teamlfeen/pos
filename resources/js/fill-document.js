@@ -109,6 +109,7 @@ if (root) {
     document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.closest('textarea, input')) { e.preventDefault(); undo(); }
         if ((e.key === 'Delete' || e.key === 'Backspace') && selected && !e.target.closest('textarea, input')) { e.preventDefault(); remove(selected); }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && selected && cfg.canEdit) { e.preventDefault(); duplicate(selected); }
         if (e.key === 'Escape') select(null);
     });
 
@@ -140,8 +141,8 @@ if (root) {
         sizeValue.textContent = next;
         if (f && (f.type === 'text' || f.type === 'date')) {
             f.size = next;
-            fit(f);
             layout(f);
+            fit(f);
             changed();
         }
     }));
@@ -265,15 +266,35 @@ if (root) {
         el.style.width = `${f.w * 100}%`;
         el.style.height = `${f.h * 100}%`;
         el.style.setProperty('--size', f.size);
+        el.classList.toggle('ff-end', f.x + f.w / 2 > 0.5);
+    }
+    // النص يُكتب على الصفحة مباشرة: عرض الحقل يتبع أطول سطر فيه، فلا يغطي مربع خفي ما حوله،
+    // ويتسع من جهة بدايته (موضع الضغط) إلا إذا غيّر المستخدم عرضه يدويًا (fixed)
+    const meter = document.createElement('canvas').getContext('2d');
+    function autoWidth(f) {
+        const ta = f.el?.querySelector('textarea');
+        const pw = pageEls[f.page]?.el.clientWidth;
+        if (!ta || !pw || f.fixed) return;
+        const cs = getComputedStyle(ta);
+        const px = parseFloat(cs.fontSize);
+        meter.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const widest = Math.max(...(ta.value || ta.placeholder).split('\n').map((l) => meter.measureText(l).width));
+        const w = round(clamp((widest + px * 0.8) / pw, (px * 1.5) / pw, 1));
+        if (Math.abs(w - f.w) < 1e-4) return;
+        const k = { left: 0, center: 0.5, right: 1 }[f.align ?? (isRtl ? 'right' : 'left')];
+        f.x = round(clamp(f.x + (f.w - w) * k, 0, 1 - w));
+        f.w = w;
+        layout(f);
     }
     // النص لا يُقص: يطول الحقل بقدر أسطره
     function fit(f) {
+        autoWidth(f);
         const ta = f.el?.querySelector('textarea');
         const ph = pageEls[f.page]?.el.clientHeight;
         if (!ta || !ph) return;
-        const need = (ta.scrollHeight + 1) / ph;
-        if (need > f.h + 1e-4) {
-            f.h = round(Math.min(1 - f.y, need));
+        // يطول فقط حين يفيض النص فعلًا (المقارنة بالبكسل، فلا يزيد الحقل بكسلًا مع كل حرف)
+        if (ta.scrollHeight > ta.clientHeight + 1) {
+            f.h = round(Math.min(1 - f.y, ta.scrollHeight / ph));
             layout(f);
         }
     }
@@ -291,7 +312,7 @@ if (root) {
             ta.dir = 'auto';
             ta.rows = 1;
             ta.spellcheck = false;
-            ta.placeholder = f.type === 'date' ? __('التاريخ') : (f.bind ? binds[f.bind]?.label : __('اكتب هنا'));
+            ta.placeholder = f.type === 'date' ? __('التاريخ') : (f.bind ? binds[f.bind]?.label : '');
             ta.setAttribute('aria-label', f.bind ? binds[f.bind]?.label : (f.type === 'date' ? __('التاريخ') : __('نص')));
             if (f.align) ta.style.textAlign = f.align;
             ta.readOnly = !cfg.canEdit;
@@ -379,6 +400,7 @@ if (root) {
             })));
         }
         if (f.type === 'sign') bar.append(btn(__('توقيع'), '✎', () => openSign(f)));
+        bar.append(btn(__('تكرار'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>', () => duplicate(f)));
         bar.append(btn(__('حذف'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', () => remove(f)));
         f.el.append(bar);
         const grip = document.createElement('span');
@@ -415,6 +437,7 @@ if (root) {
                     f.y = round(clamp(start.fy + dy, 0, 1 - f.h));
                 } else {
                     f.w = round(clamp(start.fw + dx, 0.01, 1 - f.x));
+                    if (f.type === 'text' || f.type === 'date') f.fixed = true; // عرض اختاره المستخدم: لا يتبع النص بعدها
                     f.h = round(clamp(start.fh + dy, f.type === 'text' || f.type === 'date' ? lineFrac(f) * 0.8 : 0.005, 1 - f.y));
                     if (f.type === 'check') f.h = round(clamp((f.w * pages[f.page].w) / pages[f.page].h, 0.005, 1 - f.y)); // مربع
                 }
@@ -441,6 +464,19 @@ if (root) {
         f?.el?.classList.add('ff-sel');
         if (f && (f.type === 'text' || f.type === 'date')) sizeValue.textContent = f.size;
         else if (sizeValue) sizeValue.textContent = size;
+    }
+    // نسخة من الحقل بقيمته وحجمه تحت الأصل مباشرة (أو فوقه إن لم يبقَ مكان في الصفحة)
+    function duplicate(f) {
+        const { el, ...data } = f;
+        const c = { ...data, id: uid() };
+        const gap = c.h + 0.004;
+        c.y = round(f.y + gap + c.h <= 1 ? f.y + gap : Math.max(0, f.y - gap));
+        fields.push(c);
+        mount(c);
+        select(c);
+        changed();
+        const ta = c.el.querySelector('textarea');
+        if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     }
     function remove(f, snapshot = true) {
         f.el?.remove();
@@ -502,7 +538,8 @@ if (root) {
             const ta = f.el.querySelector('textarea');
             ta.focus();
             ta.setSelectionRange(ta.value.length, ta.value.length);
-            if (f.value) { fit(f); changed(); }
+            fit(f);
+            if (f.value) changed();
         } else {
             changed();
             if (type === 'sign') openSign(f);
