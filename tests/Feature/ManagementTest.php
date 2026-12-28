@@ -107,6 +107,9 @@ class ManagementTest extends TestCase
         $t = PaymentTerminal::where('terminal_id', '70000001')->firstOrFail();
         $this->assertSame($bank->id, $t->settlement_account_id);
         $this->assertSame('192.168.1.60', $t->connection['host']);
+        // رقم الجهاز المكرر برسالة عربية باسم الحقل، لا «terminal id»
+        $this->post(route('manage.store', 'terminal'), $terminal + ['driver' => 'geidea', 'connection' => ['host' => '192.168.1.61', 'port' => 6000]])
+            ->assertSessionHasErrors(['terminal_id' => 'قيمة رقم الجهاز TID مستخدمة من قبل.']);
 
         // تعديل بدون connection ما يمسح البيانات المشفّرة
         $this->put(route('manage.update', ['terminal', $t->id]), ['name' => 'جيديا الدمام'] + $terminal + ['driver' => 'geidea'])->assertSessionHasNoErrors();

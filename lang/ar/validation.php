@@ -244,6 +244,7 @@ return [
         'kind' => 'النوع',
         'options' => 'الخيارات',
         'payment_terminal_id' => 'جهاز الشبكة',
+        'terminal_id' => 'رقم الجهاز TID',
         'services' => 'الخدمات',
         'terms' => 'الشروط',
         'template' => 'القالب',
