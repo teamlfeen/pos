@@ -169,11 +169,18 @@ class TerminalBridgeController extends Controller
     }
 
     /** إلغاء من نقطة البيع: قبل أن تبدأ شاشة العميل فقط، وبعدها يُلغى من الشاشة أو تطبيق المزوّد */
-    public function cancel(Request $request, string $uuid, TerminalPaymentService $payments): JsonResponse
+    public function cancel(Request $request, string $uuid, TerminalPaymentService $payments, TerminalManager $manager): JsonResponse
     {
         $tx = $this->own($request, $uuid);
         if ($tx->status === 'pending') {
             if ($tx->screenClaimed()) {
+                // نير باي (BUG-5211): الإلغاء للكاشير لا للعميل، فيُرسل إلى الشاشة وتوقف القراءة، وتصل النتيجة «أُلغيت» كالمعتاد
+                if ($manager->runsOnApp($tx->terminal)) {
+                    $tx->forceFill(['raw' => ($tx->raw ?? []) + ['cancel' => now()->toIso8601String()]])->save();
+
+                    return response()->json(['message' => __('أُرسل الإلغاء إلى شاشة العميل…')] + $this->payload($tx)->getData(true));
+                }
+
                 return response()->json(['message' => __('بدأ العميل الدفع على شاشة العميل. انتظر النتيجة أو ألغِ من الشاشة.')] + $this->payload($tx)->getData(true), 409);
             }
             try {

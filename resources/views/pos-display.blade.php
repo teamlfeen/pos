@@ -188,12 +188,15 @@
 {{-- الدفع اللاتلامسي من خلف الشاشة (TAS-3614): نقطة البيع ترسل المبلغ، والعميل يقرّب بطاقته أو جواله من ظهر الجهاز --}}
 <div id="tap" hidden class="fixed inset-0 z-40 flex items-center justify-center bg-slate-50/95 p-8 dark:bg-slate-950/95" role="dialog" aria-modal="true" aria-labelledby="tapTitle">
     <div class="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-xl dark:border-slate-800 dark:bg-slate-900">
-        <svg class="mx-auto size-20 text-slate-900 dark:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8.5 6.5a8 8 0 0 1 0 11M12 4a11.5 11.5 0 0 1 0 16M5 9a4.5 4.5 0 0 1 0 6"/><path d="M15.5 2a15 15 0 0 1 0 20"/></svg>
+        <span id="tapIcon" class="block"><svg class="mx-auto size-20 text-slate-900 dark:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8.5 6.5a8 8 0 0 1 0 11M12 4a11.5 11.5 0 0 1 0 16M5 9a4.5 4.5 0 0 1 0 6"/><path d="M15.5 2a15 15 0 0 1 0 20"/></svg></span>
+        {{-- نير باي (BUG-5211): تحميل فقط حتى تظهر واجهة القراءة من التطبيق --}}
+        <span id="tapSpin" hidden class="mx-auto block size-16 animate-spin rounded-full border-4 border-slate-200 border-t-slate-900 dark:border-slate-700 dark:border-t-white" aria-hidden="true"></span>
         <div id="tapLabel" class="mt-6 text-sm text-slate-500">{{ __('المبلغ المطلوب') }}</div>
         <div class="text-6xl font-bold tabular-nums" dir="ltr"><span id="tapAmount"></span> <span class="text-2xl font-semibold text-slate-500">{{ __('ر.س') }}</span></div>
         <div id="tapTitle" class="mt-6 text-2xl font-bold">{{ __('قرّب بطاقتك أو جوالك من خلف الشاشة') }}</div>
         <div id="tapSt" class="mt-2 min-h-6 text-lg text-slate-500" role="status" aria-live="polite"></div>
-        <button type="button" id="tapCancel" class="btn mt-8 border border-slate-300 px-8 py-3 text-lg dark:border-slate-600">{{ __('إلغاء الدفع') }}</button>
+        {{-- الإلغاء للكاشير من نقطة البيع لا للعميل (BUG-5211): الزر لا يظهر، ويبقى لإنهاء العملية من السكربت --}}
+        <button type="button" id="tapCancel" hidden class="btn mt-8 border border-slate-300 px-8 py-3 text-lg dark:border-slate-600">{{ __('إلغاء الدفع') }}</button>
     </div>
 </div>
 {{-- جهاز مربوط: شارة انقطاع الاتصال، وزر ملء الشاشة في المتصفح (التطبيق المثبّت يفتح بملئها) --}}
@@ -329,9 +332,12 @@
             },
             reversed: {{ Js::from(__('لم تصل النتيجة إلى المتجر، فأُلغيت العملية على بطاقتك.')) }},
             // استرداد مرتجع إلى البطاقة نفسها (BUG-5211)
-            pay: [{{ Js::from(__('المبلغ المطلوب')) }}, {{ Js::from(__('قرّب بطاقتك أو جوالك من خلف الشاشة')) }}, {{ Js::from(__('إلغاء الدفع')) }}],
-            refund: [{{ Js::from(__('المبلغ المسترد إلى بطاقتك')) }}, {{ Js::from(__('قرّب البطاقة التي دفعت بها من خلف الشاشة')) }}, {{ Js::from(__('إلغاء الاسترداد')) }}],
+            pay: [{{ Js::from(__('المبلغ المطلوب')) }}, {{ Js::from(__('قرّب بطاقتك أو جوالك من خلف الشاشة')) }}],
+            refund: [{{ Js::from(__('المبلغ المسترد إلى بطاقتك')) }}, {{ Js::from(__('قرّب البطاقة التي دفعت بها من خلف الشاشة')) }}],
             refunded: {{ Js::from(__('أُعيد المبلغ إلى بطاقتك. شكرًا لك')) }},
+            loading: {{ Js::from(__('جارٍ تجهيز الدفع…')) }},
+            loadingRefund: {{ Js::from(__('جارٍ تجهيز الاسترداد…')) }},
+            cashierCancel: {{ Js::from(__('ألغى الكاشير العملية.')) }},
         };
         const bridge = window.LfeenSoftPos;
         // نتيجة العملية الجارية تأتي من أول ما يصل: الجسر، أو المحاكي، أو زر «إلغاء الدفع»
@@ -341,7 +347,8 @@
         let stageUrl = null;
         window.lfeenSoftPosStage = st => {
             if (!paying || !T.stage[st]) return;
-            tapSt.textContent = T.stage[st];
+            // نير باي تعرض تعليماتها بنفسها، فتبقى هذه الشاشة تحميلًا خلفها
+            if (!paying.np) tapSt.textContent = T.stage[st];
             if (stageUrl) fetch(stageUrl, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify({stage: st})}).catch(() => {});
         };
         window.lfeenSoftPosResult = r => { let v; try { v = typeof r === 'string' ? JSON.parse(r) : r; } catch { v = {status: 'failed', message: T.no}; } finish?.(v); };
@@ -364,11 +371,19 @@
         const closeTap = ms => setTimeout(() => { if (!paying) tap.hidden = true; }, ms);
         async function payState(p) {
             if (!p) { if (paying && !paying.claimed) finish?.(null); return; } // ألغاها الكاشير قبل أن تبدأ
+            // ألغاها الكاشير بعد أن بدأت (BUG-5211): التطبيق يوقف القراءة فترد العملية «أُلغيت»
+            if (paying?.uuid === p.uuid && p.cancel && !paying.cancel) {
+                paying.cancel = true;
+                if (p.provider.simulator) finish?.({status: 'cancelled', message: T.cashierCancel});
+                else bridge?.postMessage(JSON.stringify({cmd: 'cancel', uuid: p.uuid, provider: p.provider}));
+            }
             if (paying?.uuid === p.uuid || settled.has(p.uuid)) return;
-            paying = {uuid: p.uuid, claimed: false};
-            const refund = p.type === 'refund', words = refund ? T.refund : T.pay;
-            $('tapLabel').textContent = words[0]; $('tapTitle').textContent = words[1]; $('tapCancel').textContent = words[2];
-            $('tapAmount').textContent = money(p.amount); tapSt.textContent = ''; $('tapCancel').hidden = false; tap.hidden = false;
+            paying = {uuid: p.uuid, claimed: false, np: p.provider.driver === 'nearpay'};
+            const refund = p.type === 'refund', words = refund ? T.refund : T.pay, np = p.provider.driver === 'nearpay';
+            // نير باي (BUG-5211): تحميل فقط حتى تغطي واجهة القراءة الشاشة، بلا تعليمات مكررة ولا زر إلغاء
+            $('tapIcon').hidden = np; $('tapSpin').hidden = !np;
+            $('tapLabel').textContent = words[0]; $('tapTitle').textContent = np ? (refund ? T.loadingRefund : T.loading) : words[1];
+            $('tapAmount').textContent = money(p.amount); tapSt.textContent = ''; tap.hidden = false;
             let r = null;
             try {
                 if (!p.provider.simulator && !bridge) r = {status: 'failed', response_code: 'NO_NFC_APP', message: T.noBridge};
@@ -376,7 +391,7 @@
                     await send(p.claim_url, {nfc: bridge ? (window.LfeenCaps?.reader || 'unknown') : 'none', app: bridge ? 'lfeen' : 'browser'});
                     stageUrl = p.stage_url || null;
                     paying.claimed = true;
-                    tapSt.textContent = p.provider.simulator ? T.sim : T.wait;
+                    tapSt.textContent = p.provider.simulator ? T.sim : np ? '' : T.wait;
                     const out = outcome();
                     if (p.provider.simulator) simulate(p);
                     else bridge.postMessage(JSON.stringify({cmd: refund ? 'refund' : 'pay', uuid: p.uuid, refund_of: p.refund_of, amount: p.amount, minor: p.minor, currency: p.currency, reference: p.reference, provider: p.provider}));
@@ -384,11 +399,13 @@
                 }
             } catch (e) { tapSt.textContent = e.message; }
             if (r) {
-                $('tapCancel').hidden = true; tapSt.textContent = T.sending;
-                try { await send(p.result_url, r); tapSt.textContent = r.status === 'approved' ? (refund ? T.refunded : T.ok) : (r.message || T.no); } catch (e) {
+                // النتيجة هي العنوان، فلا يبقى «جارٍ تجهيز الدفع» ولا التعليمات
+                const say = t => { $('tapTitle').textContent = t; tapSt.textContent = ''; };
+                $('tapSpin').hidden = true; $('tapIcon').hidden = false; say(T.sending);
+                try { await send(p.result_url, r); say(r.status === 'approved' ? (refund ? T.refunded : T.ok) : (r.message || T.no)); } catch (e) {
                     // موافقة لم تصل إلى الخادم: نير باي يعكسها على البطاقة خلال دقيقة، فلا يُخصم العميل بلا فاتورة
-                    if (r.status === 'approved' && !refund && p.provider.driver === 'nearpay' && bridge) { bridge.postMessage(JSON.stringify({cmd: 'reverse', uuid: p.uuid, provider: p.provider})); tapSt.textContent = T.reversed; }
-                    else tapSt.textContent = e.message;
+                    if (r.status === 'approved' && !refund && p.provider.driver === 'nearpay' && bridge) { bridge.postMessage(JSON.stringify({cmd: 'reverse', uuid: p.uuid, provider: p.provider})); say(T.reversed); }
+                    else say(e.message);
                 }
             }
             settled.add(p.uuid); paying = null; stageUrl = null; closeTap(r ? 3500 : 0);

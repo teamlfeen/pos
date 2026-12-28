@@ -163,6 +163,23 @@ class NearPayScreenTest extends TestCase
         $this->assertSame($moves, CashMovement::where('payment_terminal_id', $this->terminal->id)->count());
     }
 
+    public function test_the_cashier_cancels_after_the_customer_started_and_the_screen_stops_reading(): void
+    {
+        $screen = $this->screen();
+        $start = $this->start(80)->assertOk();
+        auth()->logout();
+        $pay = $this->getJson(route('screens.state', $screen->secret))->json('pay');
+        $this->postJson($pay['claim_url'])->assertOk();
+        $this->assertFalse($this->getJson(route('screens.state', $screen->secret))->json('pay.cancel'));
+
+        // الإلغاء للكاشير لا للعميل (BUG-5211): يصل الشاشة، وتبقى العملية معلّقة حتى ترد «أُلغيت»
+        $this->actingAs($this->cashier)->postJson($start->json('cancel_url'))->assertOk()->assertJson(['status' => 'pending']);
+        auth()->logout();
+        $this->assertTrue($this->getJson(route('screens.state', $screen->secret))->json('pay.cancel'));
+        $this->postJson($pay['result_url'], ['status' => 'cancelled'])->assertOk();
+        $this->actingAs($this->cashier)->getJson($start->json('status_url'))->assertJson(['status' => 'cancelled']);
+    }
+
     public function test_phone_payments_never_reach_the_customer_screen(): void
     {
         $screen = $this->screen();

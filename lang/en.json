@@ -25049,6 +25049,9 @@
     "يُسترد :amount على شاشة العميل من محاولة سابقة. انتظر نتيجتها.": ":amount is being refunded on the customer display from a previous attempt. Wait for its result.",
     "المبلغ المسترد إلى بطاقتك": "Amount refunded to your card",
     "قرّب البطاقة التي دفعت بها من خلف الشاشة": "Tap the card you paid with on the back of the screen",
-    "إلغاء الاسترداد": "Cancel refund",
-    "أُعيد المبلغ إلى بطاقتك. شكرًا لك": "The amount was returned to your card. Thank you"
+    "أُعيد المبلغ إلى بطاقتك. شكرًا لك": "The amount was returned to your card. Thank you",
+    "جارٍ تجهيز الدفع…": "Preparing the payment…",
+    "ألغى الكاشير العملية.": "The cashier cancelled the transaction.",
+    "أُرسل الإلغاء إلى شاشة العميل…": "Cancellation sent to the customer display…",
+    "جارٍ تجهيز الاسترداد…": "Preparing the refund…"
 }

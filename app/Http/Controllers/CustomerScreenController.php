@@ -246,6 +246,7 @@ class CustomerScreenController extends Controller
             'currency' => 'SAR',
             'reference' => $tx->reference(),
             'claimed' => $tx->screenClaimed(),
+            'cancel' => isset($tx->raw['cancel']), // ألغاها الكاشير بعد أن بدأت الشاشة (BUG-5211)
             'claim_url' => route('screens.pay.claim', [$p->secret, $tx->uuid]),
             'result_url' => route('screens.pay.result', [$p->secret, $tx->uuid]),
             'stage_url' => route('screens.pay.stage', [$p->secret, $tx->uuid]),

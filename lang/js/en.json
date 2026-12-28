@@ -2142,5 +2142,6 @@
     "لم يتم الاسترداد": "Not refunded",
     "لم يتم الاسترداد على شاشة العميل: ": "The refund on the customer display did not complete: ",
     "يُرد المبلغ إلى البطاقة نفسها :x على شاشة العميل، بحد أقصى :y. يقرّب العميل بطاقته عند التنفيذ.": "The amount is refunded to the same card :x on the customer display, up to :y. The customer taps the card when you confirm.",
-    "استُرد :x إلى بطاقة العميل في محاولة سابقة. أعد الكميات لتطابقه.": ":x was already refunded to the customer's card in a previous attempt. Set the quantities to match it."
+    "استُرد :x إلى بطاقة العميل في محاولة سابقة. أعد الكميات لتطابقه.": ":x was already refunded to the customer's card in a previous attempt. Set the quantities to match it.",
+    "جارٍ الإلغاء…": "Cancelling…"
 }

@@ -3193,7 +3193,8 @@
             $('tapErr').classList.add('hidden'); $('tapWaitAct').classList.remove('hidden'); $('tapFailAct').classList.add('hidden'); $('tapFailAct').classList.remove('grid');
             $('tapHint').classList.remove('hidden'); tapBadge(__('بانتظار العميل'), 'warn'); tapSteps(-1); $('tapSt').textContent = TAP_TEXT.sent;
             const c = $('tapCancel'); c.disabled = false; c.textContent = __('إلغاء');
-            c.onclick = async () => { c.disabled = true; const x = await Terminals.cancel().catch(() => null); if (x?.status === 'pending' && x.message) $('tapSt').textContent = x.message; };
+            // الإلغاء للكاشير في كل مرحلة (BUG-5211): بعد أن يبدأ العميل يُرسل إلى الشاشة فتوقف القراءة
+            c.onclick = async () => { c.disabled = true; c.textContent = __('جارٍ الإلغاء…'); const x = await Terminals.cancel().catch(() => null); if (x?.status === 'pending' && x.message) $('tapSt').textContent = x.message; };
             d.oncancel = e => e.preventDefault(); // Esc لا يغلقها أثناء الانتظار
             d.showModal();
             let r;
@@ -3205,7 +3206,6 @@
                     $('tapSt').textContent = stage ? TAP_TEXT[stage] : TAP_TEXT.sent;
                     if (x?.amount) $('tapAmt').textContent = money(x.amount);
                     tapBadge(stage ? (o.refund ? __('جارٍ الاسترداد') : __('العميل يدفع')) : __('بانتظار العميل'), 'warn');
-                    c.disabled = !!x?.claimed; c.textContent = x?.claimed ? __('يلغي العميل من شاشته') : __('إلغاء');
                 });
             } catch (e) { r = {status: 'failed', message: e.message || __('تعذّر الاتصال بالخادم.')}; }
             if (r.approved) {
