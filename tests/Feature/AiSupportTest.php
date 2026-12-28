@@ -179,6 +179,12 @@ class AiSupportTest extends TestCase
         $r = $this->postJson(route('me.help.ask'), ['q' => 'زززز ققققق'])->assertOk()->assertJsonMissingPath('ai')->assertJsonPath('escalate', true);
         $this->assertContains('الأصناف والأسعار', $r->json('choices'));
         Http::assertSentCount(5);
+        // التحية يُرد عليها بتحية والمواضيع فورًا، بلا «لم أجد شرحًا» وبلا طلب للمزود
+        foreach (['هلا', 'اخبارك؟', 'السلام عليكم', 'شكرًا'] as $hi) {
+            $r = $this->postJson(route('me.help.ask'), ['q' => $hi])->assertOk()->assertJsonPath('text', 'أهلًا بك! أنا مساعد لفين. اختر موضوعًا مما يلي، أو اكتب سؤالك، أو تحدّث مع فريق الدعم:');
+            $this->assertContains('الأصناف والأسعار', $r->json('choices'));
+        }
+        Http::assertSentCount(5);
 
         // الإيقاف من اللوحة: لا طلب للمزود، والصندوق بنصه القديم
         $this->configure(['on' => false]);

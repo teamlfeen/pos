@@ -88,6 +88,11 @@ class SupportBox
         // المساعد الذكي (TAS-4069) يأخذ المراجع الأقرب نفسها سياقًا (بنص المقالة كاملًا)، وإن تعطل أو انتهى حد اليوم فالبحث كما كان
         // حرف أو حرفان لا يُبحث بهما، فيرد المساعد بالخيارات بدل الخطأ (طلب حسن 28/12)
         $clear = mb_strlen(HelpCenter::norm($q)) >= 2;
+        // التحية والمجاملة («هلا»، «اخبارك»، «شكرًا») يُرد عليها بتحية والمواضيع، لا بـ«لم أجد شرحًا» (طلب حسن 28/12)
+        if ($clear && self::isGreeting($q)) {
+            return ['text' => __('أهلًا بك! أنا مساعد لفين. اختر موضوعًا مما يلي، أو اكتب سؤالك، أو تحدّث مع فريق الدعم:'),
+                'links' => [], 'choices' => self::choices($u), 'escalate' => self::canChat($u)];
+        }
         $ai = $clear && AiSupport::canAsk($u);
         $links = $clear ? self::links($u, $q, $ai ? 5 : 3, $ai) : collect();
         if ($ai && ($r = AiSupport::reply($u, $q, $history, $links))) {
@@ -115,6 +120,18 @@ class SupportBox
     }
 
     private const CHOICES = ['pos', 'invoices', 'products', 'inventory', 'customers', 'reports'];
+
+    /** كلمات التحية والمجاملة بعد التطبيع (HelpCenter::norm) */
+    private const GREETINGS = ['هلا', 'اهلا', 'هلو', 'هاي', 'مرحبا', 'مرحبتين', 'السلام', 'سلام', 'عليكم', 'وعليكم', 'صباح', 'مساء', 'الخير', 'النور', 'اخبارك', 'شخبارك',
+        'كيفك', 'كيف', 'حالك', 'الحال', 'شلونك', 'وش', 'يا', 'شكرا', 'مشكور', 'يعطيك', 'العافيه', 'تمام', 'hi', 'hello', 'hey', 'thanks', 'thank', 'you', 'good', 'morning', 'evening'];
+
+    /** رسالة كلها تحية أو مجاملة (حتى خمس كلمات) */
+    private static function isGreeting(string $q): bool
+    {
+        $words = explode(' ', HelpCenter::norm($q));
+
+        return count($words) <= 5 && array_diff($words, self::GREETINGS) === [];
+    }
 
     /** أقرب المقالات وشروح الشاشات لسؤال، مرتبة بالدرجة، ولكل شرح رابط شاشته (body = نص المقالة كاملًا للمساعد الذكي) */
     private static function links(User $u, string $q, int $limit, bool $body): Collection
