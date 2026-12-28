@@ -184,7 +184,7 @@ class AiSupportTest extends TestCase
         $this->assertContains('الأصناف والأسعار', $r->json('choices'));
         Http::assertSentCount(5);
         // التحية يُرد عليها بتحية والمواضيع فورًا، بلا «لم أجد شرحًا» وبلا طلب للمزود
-        foreach (['هلا', 'اخبارك؟', 'السلام عليكم', 'شكرًا'] as $hi) {
+        foreach (['هلا', 'اخبارك؟', 'السلام عليكم', 'شكرًا', 'नमस्ते', 'হ্যালো', 'আসসালামু আলাইকুম', 'Hello, thanks'] as $hi) {
             $r = $this->postJson(route('me.help.ask'), ['q' => $hi])->assertOk()->assertJsonPath('text', 'أهلًا بك! أنا مساعد لفين. اختر موضوعًا مما يلي، أو اكتب سؤالك، أو تحدّث مع فريق الدعم:');
             $this->assertContains('الأصناف والأسعار', $r->json('choices'));
         }
@@ -314,6 +314,13 @@ class AiSupportTest extends TestCase
             $this->actingAs($this->admin, 'platform')->post(route('admin.ai-models.test'), ['provider' => 'anthropic'])->assertSessionHas('error');
             $this->assertStringContainsString($note, AiModels::settings()['check']['anthropic']['note'], $error);
         }
+        // «آخر فحص» يُحفظ بالعربية ولو جرى الفحص من اللوحة الإنجليزية، ويُعرض بلغة من يفتحها
+        $seq->push(['error' => 'Failed to authenticate. 401'], 502);
+        $this->withSession(['locale' => 'en'])->actingAs($this->admin, 'platform')->post(route('admin.ai-models.test'), ['provider' => 'anthropic'])
+            ->assertSessionHas('error', fn ($e) => str_contains($e, 'Anthropic rejected the subscription token'));
+        $this->assertStringStartsWith('Anthropic رفض توكن الاشتراك', AiModels::settings()['check']['anthropic']['note']);
+        $this->withSession(['locale' => 'en'])->get(route('admin.ai-models.edit'))->assertOk()->assertSee('Anthropic rejected the subscription token')->assertDontSee('رفض توكن الاشتراك');
+        $this->withSession(['locale' => 'ar'])->get(route('admin.ai-models.edit'))->assertOk()->assertSee('رفض توكن الاشتراك');
     }
 
     public function test_a_token_pasted_from_the_terminal_with_wrapped_spaces_is_saved_clean(): void

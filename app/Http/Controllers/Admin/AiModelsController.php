@@ -83,15 +83,20 @@ class AiModelsController extends Controller
         if (! AiModels::key($p)) {
             return $back->with('error', __('احفظ مفتاح :name أولًا.', ['name' => AiModels::name($p)]));
         }
+        // الفحص يجري بالعربية فيُحفظ «آخر فحص» بمفتاح الترجمة، ويُعرض بلغة من يفتح اللوحة
+        $locale = app()->getLocale();
+        app()->setLocale('ar');
         try {
             $r = AiModels::chat('Reply with the single word: OK', [['role' => 'user', 'text' => 'ping']], 20, [$p]);
             AiModels::recordCheck($p, true, $r['model']);
+            app()->setLocale($locale);
 
             return $back->with('status', __(':name يعمل بالنموذج :model.', ['name' => AiModels::name($p), 'model' => $r['model']]));
         } catch (\Throwable $e) {
             AiModels::recordCheck($p, false, $e->getMessage());
+            app()->setLocale($locale);
 
-            return $back->with('error', __('تعذّر الاتصال بـ :name: :error', ['name' => AiModels::name($p), 'error' => mb_substr($e->getMessage(), 0, 200)]));
+            return $back->with('error', __('تعذّر الاتصال بـ :name: :error', ['name' => AiModels::name($p), 'error' => mb_substr(__($e->getMessage()), 0, 200)]));
         }
     }
 }
