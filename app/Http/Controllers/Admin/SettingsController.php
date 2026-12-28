@@ -40,6 +40,7 @@ class SettingsController extends Controller
             'admin.iban-verification.edit' => fn () => [IbanVerification::enabled(), __('مطابقة الآيبان مع اسم صاحب حساب التسوية')],
             'admin.ai-assistants.edit' => fn () => [collect(array_keys(Assistants::ALL))->contains(fn ($k) => filled(PlatformSetting::get('ai_assistants')[$k] ?? null) || filled(config('services.ai_assistants.'.$k))),
                 __('ربط المتاجر بالمساعدات الذكية مثل ChatGPT')],
+            'admin.ai-models.edit' => fn () => [\App\Support\AiModels::enabled(), __('مساعد لفين في صندوق الدعم يحاور التجار بـ Claude أو ChatGPT أو Gemini')],
         ];
     }
 

@@ -19,7 +19,8 @@ use Illuminate\Support\Str;
 /**
  * صندوق الدعم في لوحة التاجر (TAS-3767، على نمط سلة): الرئيسية والرسائل والأخبار والتذاكر في نافذة زر المساعدة.
  * المحادثة الفورية مع دعم المنصة محادثة دعم من نوع chat (واحدة لكل منشأة، تُفتح من جديد مع أي رسالة)، والتذاكر من نوع ticket.
- * «مساعد لفين» يجيب من مقالات مركز المساعدة وشرح الشاشات نفسه، ويحيل إلى الفريق حين لا يجد جوابًا.
+ * «مساعد لفين» يجيب من مقالات مركز المساعدة وشرح الشاشات نفسه، ويحيل إلى الفريق حين لا يجد جوابًا،
+ * وحين تُضبط نماذج الذكاء في لوحة المنصة يحاور التاجر بها (AiSupport، TAS-4069) وينقل المحادثة إلى الفريق عند الحاجة.
  */
 class SupportBox
 {
@@ -81,26 +82,46 @@ class SupportBox
             ])->all();
     }
 
-    /** يجيب مساعد لفين من المقالات وشرح الشاشات: أقرب ثلاث نتائج بروابطها، أو إحالة إلى الفريق */
-    public static function answer(User $u, string $q): array
+    /** يجيب مساعد لفين: بالنموذج الذكي إن فُعّل (TAS-4069)، وإلا أقرب ثلاث نتائج من المقالات وشرح الشاشات بروابطها، أو إحالة إلى الفريق */
+    public static function answer(User $u, string $q, array $history = []): array
     {
-        $articles = HelpCenter::search($q, 3);
-        HelpCenter::record($q, $articles->count());
-        // شرح الشاشات (مراجعة TAS-3767) بالمطابقة نفسها، ويُرتَّب مع المقالات بالدرجة، ولكل شرح رابط شاشته
-        $terms = HelpCenter::terms($q);
-        $topics = collect(Explain::topics($u->establishment))->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0], 6], [__($t[2]).' '.$t[2], 1]])])
-            ->filter(fn ($x) => $x['score'] !== null);
-        $links = $articles->map(fn ($a) => ['title' => $a->label(), 'text' => (string) $a->intro(), 'url' => HelpCenter::url('article', [$a->category, $a]), 'kind' => 'article', 'score' => $a->score])
-            ->merge($topics->map(fn ($x) => ['title' => __($x['t'][0]), 'text' => Str::limit(__($x['t'][2]), 220), 'url' => Route::has($x['t'][1]) ? route($x['t'][1]) : null, 'kind' => 'topic', 'score' => $x['score']]))
-            ->sortByDesc('score')->take(3)->map(fn ($l) => Arr::except($l, 'score'))->values();
+        // المساعد الذكي (TAS-4069) يأخذ المراجع الأقرب نفسها سياقًا (بنص المقالة كاملًا)، وإن تعطل أو انتهى حد اليوم فالبحث كما كان
+        $ai = AiSupport::canAsk($u);
+        $links = self::links($u, $q, $ai ? 5 : 3, $ai);
+        if ($ai && ($r = AiSupport::reply($u, $q, $history, $links))) {
+            return ['text' => $r['text'], 'links' => array_map(fn ($l) => Arr::except($l, 'body'), $r['links']), 'handoff' => $r['handoff'], 'ai' => true, 'escalate' => self::canChat($u)];
+        }
 
         return [
             'text' => $links->isEmpty()
                 ? __('لم أجد شرحًا يطابق سؤالك. اكتب لفريق الدعم وسيرد عليك هنا، أو جرّب كلمات أخرى.')
                 : __('هذا أقرب ما وجدته في مركز المساعدة:'),
-            'links' => $links->all(),
+            'links' => $links->take(3)->map(fn ($l) => Arr::except($l, 'body'))->all(),
             'escalate' => self::canChat($u),
         ];
+    }
+
+    /** أقرب المقالات وشروح الشاشات لسؤال، مرتبة بالدرجة، ولكل شرح رابط شاشته (body = نص المقالة كاملًا للمساعد الذكي) */
+    private static function links(User $u, string $q, int $limit, bool $body): Collection
+    {
+        $articles = HelpCenter::search($q, $limit);
+        HelpCenter::record($q, $articles->count());
+        // شرح الشاشات (مراجعة TAS-3767) بالمطابقة نفسها، ويُرتَّب مع المقالات بالدرجة
+        $terms = HelpCenter::terms($q);
+        $topics = collect(Explain::topics($u->establishment))->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0], 6], [__($t[2]).' '.$t[2], 1]])])
+            ->filter(fn ($x) => $x['score'] !== null);
+
+        return $articles->map(fn ($a) => ['title' => $a->label(), 'text' => (string) $a->intro(), 'url' => HelpCenter::url('article', [$a->category, $a]), 'kind' => 'article', 'score' => $a->score]
+                + ($body ? ['body' => $a->text()] : []))
+            ->merge($topics->map(fn ($x) => ['title' => __($x['t'][0]), 'text' => Str::limit(__($x['t'][2]), 220), 'url' => Route::has($x['t'][1]) ? route($x['t'][1]) : null, 'kind' => 'topic', 'score' => $x['score']]
+                + ($body ? ['body' => __($x['t'][2])] : [])))
+            ->sortByDesc('score')->take($limit)->map(fn ($l) => Arr::except($l, 'score'))->values();
+    }
+
+    /** ينقل محادثة المساعد إلى محادثة دعم لفين (TAS-4069) ليكمل الفريق من حيث وقف */
+    public static function handoff(User $u, array $history): Conversation
+    {
+        return self::send($u, AiSupport::transcript($u, $history));
     }
 
     /** الأخبار المنشورة مع حالة القراءة لهذا المستخدم */

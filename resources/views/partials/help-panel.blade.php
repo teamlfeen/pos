@@ -37,7 +37,7 @@
         <button type="button" class="flex flex-col items-start gap-2 rounded-2xl border border-slate-200 p-3.5 text-start transition hover:border-slate-900 dark:border-slate-800 dark:hover:border-white" data-box-go="assistant">
             <span class="grid size-9 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800">{!! $svg('spark') !!}</span>
             <span class="text-sm font-bold">{{ __('اسأل مساعد لفين') }}</span>
-            <span class="text-xs leading-5 text-slate-500">{{ __('إجابة فورية من الشرح والمقالات') }}</span>
+            <span class="text-xs leading-5 text-slate-500">{{ \App\Support\AiSupport::on() ? __('محادثة ذكية تجيبك فورًا، وتحوّلك إلى الفريق عند الحاجة') : __('إجابة فورية من الشرح والمقالات') }}</span>
         </button>
         @if ($help['support'])
             <button type="button" class="flex flex-col items-start gap-2 rounded-2xl border border-slate-200 p-3.5 text-start transition hover:border-slate-900 dark:border-slate-800 dark:hover:border-white" data-box-go="support">

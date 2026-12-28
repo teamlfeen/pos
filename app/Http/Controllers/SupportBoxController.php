@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * صندوق الدعم في نافذة زر المساعدة (TAS-3767): المحادثة الفورية مع دعم لفين (تسأل النافذة عن الردود كل بضع ثوانٍ وهي مفتوحة)،
- * وأسئلة مساعد لفين، وقراءة الأخبار وصورها، وعدّادات الزر.
+ * وأسئلة مساعد لفين (والتحويل منه إلى الفريق، TAS-4069)، وقراءة الأخبار وصورها، وعدّادات الزر.
  */
 class SupportBoxController extends Controller
 {
@@ -51,9 +51,30 @@ class SupportBoxController extends Controller
 
     public function ask(Request $request): JsonResponse
     {
-        $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:300']], [], ['q' => __('السؤال')]);
+        $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:1000'], ...self::historyRules()], [], ['q' => __('السؤال')]);
 
-        return response()->json(SupportBox::answer($request->user(), $data['q']));
+        return response()->json(SupportBox::answer($request->user(), $data['q'], $data['history'] ?? []));
+    }
+
+    /** «تحدّث مع فريق الدعم» من المساعد الذكي (TAS-4069): تنتقل المحادثة معه إلى محادثة دعم لفين */
+    public function handoff(Request $request): JsonResponse
+    {
+        $u = $request->user();
+        abort_unless(SupportBox::canChat($u), 403);
+        $data = $request->validate(self::historyRules(true));
+        $c = SupportBox::handoff($u, $data['history']);
+
+        return $this->state($request, SupportBox::messages($c, max(0, (int) $request->input('after'))));
+    }
+
+    /** رسائل المحادثة مع المساعد كما في النافذة: [{role: user|assistant, text}] */
+    private static function historyRules(bool $required = false): array
+    {
+        return [
+            'history' => [$required ? 'required' : 'nullable', 'array', 'max:'.(\App\Support\AiSupport::HISTORY * 2)],
+            'history.*.role' => ['required', 'in:user,assistant'],
+            'history.*.text' => ['required', 'string', 'max:4000'],
+        ];
     }
 
     public function readNews(Request $request): JsonResponse

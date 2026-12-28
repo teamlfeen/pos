@@ -602,6 +602,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // روابط إضافة المنصة في ChatGPT وClaude لأزرار الربط (TAS-3061)
         Route::get('/ai-assistants', [Admin\AiAssistantsSettingsController::class, 'edit'])->name('ai-assistants.edit');
         Route::put('/ai-assistants', [Admin\AiAssistantsSettingsController::class, 'update'])->name('ai-assistants.update');
+        // نماذج الذكاء باشتراك المنصة لمساعد لفين في صندوق الدعم (TAS-4069)
+        Route::get('/ai-models', [Admin\AiModelsController::class, 'edit'])->name('ai-models.edit');
+        Route::put('/ai-models', [Admin\AiModelsController::class, 'update'])->name('ai-models.update');
+        Route::post('/ai-models/test', [Admin\AiModelsController::class, 'test'])->middleware('throttle:10,1')->name('ai-models.test');
         Route::get('/maps', [Admin\MapsSettingsController::class, 'edit'])->name('maps.edit');
         Route::put('/maps', [Admin\MapsSettingsController::class, 'update'])->name('maps.update');
         Route::post('/maps/locate', [Admin\MapsSettingsController::class, 'locate'])->middleware('throttle:5,1')->name('maps.locate');
@@ -1250,6 +1254,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/chat', 'send')->middleware('throttle:30,1')->name('chat.send');
         Route::get('/poll', 'poll')->middleware('throttle:30,1')->name('poll');
         Route::post('/ask', 'ask')->middleware('throttle:30,1')->name('ask');
+        Route::post('/handoff', 'handoff')->middleware('throttle:10,1')->name('handoff');
         Route::post('/news/read', 'readNews')->middleware('throttle:30,1')->name('news.read');
         Route::get('/news/{news:id}/image', 'newsImage')->name('news.image');
     });

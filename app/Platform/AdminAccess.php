@@ -80,6 +80,7 @@ class AdminAccess
         'admin.iban-verification.' => 'integrations',
         'admin.absher.' => 'integrations',
         'admin.ai-assistants.' => 'integrations',
+        'admin.ai-models.' => 'integrations',
         'admin.store-settings.' => 'settings',
         'admin.team.' => 'team',
     ];

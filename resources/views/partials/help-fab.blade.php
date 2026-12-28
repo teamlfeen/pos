@@ -59,13 +59,17 @@
     </div>
 </dialog>
 @php
+    $boxAi = \App\Support\AiSupport::on();
     $boxText = [
-        'assistant' => __('مساعد لفين'), 'assistantSub' => __('يجيب فورًا من شرح النظام ومقالات مركز المساعدة'),
-        'assistantHello' => __('أهلًا :name، أنا مساعد لفين. اكتب سؤالك عن أي شاشة أو عملية، وسأدلّك على الشرح المناسب.', ['name' => \App\Support\SupportBox::firstName(auth()->user())]),
+        // المساعد الذكي باشتراك المنصة (TAS-4069) يحاور التاجر، وإلا يجيب من الشرح والمقالات
+        'assistant' => __('مساعد لفين'), 'assistantSub' => $boxAi ? __('مساعد ذكي يجيبك فورًا، ويحوّلك إلى فريق الدعم عند الحاجة') : __('يجيب فورًا من شرح النظام ومقالات مركز المساعدة'),
+        'assistantHello' => $boxAi
+            ? __('أهلًا :name، أنا مساعد لفين الذكي. اسألني عن أي شاشة أو عملية، وإن احتجت فريق الدعم حوّلتك إليه مع ما دار بيننا.', ['name' => \App\Support\SupportBox::firstName(auth()->user())])
+            : __('أهلًا :name، أنا مساعد لفين. اكتب سؤالك عن أي شاشة أو عملية، وسأدلّك على الشرح المناسب.', ['name' => \App\Support\SupportBox::firstName(auth()->user())]),
         'support' => __('دعم لفين'), 'supportSub' => __('يرد الفريق هنا مباشرة، وتصلك الردود في التنبيهات أيضًا'),
         'supportHello' => __('اكتب سؤالك أو مشكلتك، وأرفق صورة الشاشة إن أمكن. يصلك رد الفريق هنا فور كتابته.'),
-        'toTeam' => __('تحدّث مع فريق الدعم'), 'read' => __('اقرأ المقالة'), 'openScreen' => __('فتح الشاشة'), 'you' => __('أنت'), 'sending' => __('يُرسل…'),
-        'failed' => __('تعذّر الإرسال. حاول مرة أخرى.'), 'thinking' => __('أبحث في الشرح…'), 'file' => __('مرفق'), 'remove' => __('إزالة'),
+        'toTeam' => __('تحدّث مع فريق الدعم'), 'handedOff' => __('حوّلتك إلى فريق الدعم مع المحادثة، وسيرد عليك هنا.'), 'read' => __('اقرأ المقالة'), 'openScreen' => __('فتح الشاشة'), 'you' => __('أنت'), 'sending' => __('يُرسل…'),
+        'failed' => __('تعذّر الإرسال. حاول مرة أخرى.'), 'thinking' => $boxAi ? __('يكتب…') : __('أبحث في الشرح…'), 'file' => __('مرفق'), 'remove' => __('إزالة'),
         'askPlaceholder' => __('اسأل: كيف أعمل مرتجعًا؟'), 'msgPlaceholder' => __('اكتب رسالتك…'),
     ];
 @endphp
@@ -75,7 +79,7 @@
         if (!fab || !panel) return;
         const T = @json($boxText);
         const URLS = {panel: @json(route('me.help', ['screen' => request()->route()?->getName()])), chat: @json(route('me.help.chat')), send: @json(route('me.help.chat.send')),
-            poll: @json(route('me.help.poll')), ask: @json(route('me.help.ask')), read: @json(route('me.help.news.read'))};
+            poll: @json(route('me.help.poll')), ask: @json(route('me.help.ask')), handoff: @json(route('me.help.handoff')), read: @json(route('me.help.news.read'))};
         const csrf = () => document.querySelector('meta[name=csrf-token]')?.content;
         const body = panel.querySelector('[data-help-body]'), scroller = panel.querySelector('[data-box-scroll]'), title = panel.querySelector('[data-box-title]');
         const fabBadge = fab.querySelector('[data-help-badge]');
@@ -124,7 +128,7 @@
         panel.querySelectorAll('[data-box-tab]').forEach(b => b.addEventListener('click', () => { if (loaded) setTab(b.dataset.boxTab); }));
 
         // ===== المحادثات =====
-        let lastId = 0, timer = null, files = [];
+        let lastId = 0, timer = null, files = [], hist = []; // hist: المحادثة مع المساعد الذكي تُرسل مع كل سؤال وعند التحويل
         const log = () => body.querySelector('[data-box-log]'), input = () => body.querySelector('[data-box-input]');
         const toBottom = () => requestAnimationFrame(() => scroller.scrollTop = scroller.scrollHeight);
         const bubble = (mine, name, text, time) => {
@@ -155,6 +159,7 @@
         const openThread = (kind) => {
             if (tab !== 'messages') setTab('messages');
             thread = kind; lastId = 0; files = []; renderFiles();
+            if (kind === 'assistant') hist = [];
             const pane = body.querySelector('[data-box-pane="messages"]');
             pane.querySelector('[data-box-threads]').hidden = true;
             pane.querySelector('[data-box-thread]').hidden = false;
@@ -196,8 +201,16 @@
                 b.append(card);
             });
             if (d.escalate) {
-                const go = el('button', 'mt-2.5 rounded-full border border-current px-3 py-1 text-xs font-bold', T.toTeam); go.type = 'button';
-                go.addEventListener('click', () => { openThread('support'); input().value = q; });
+                const go = el('button', 'mt-2.5 rounded-full border px-3 py-1 text-xs font-bold ' + (d.handoff ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-current'), T.toTeam); go.type = 'button';
+                go.dataset.boxHandoff = d.handoff ? '1' : '0';
+                // مع المساعد الذكي تنتقل المحادثة كلها إلى الفريق (TAS-4069)، وإلا يُنقل السؤال إلى خانة الرسالة
+                go.addEventListener('click', () => {
+                    if (!d.ai || !hist.length) { openThread('support'); input().value = q; return; }
+                    go.disabled = true;
+                    getJson(URLS.handoff, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({history: hist})})
+                        .then(() => { openThread('support'); window.toast?.(T.handedOff, 'success'); })
+                        .catch(() => { go.disabled = false; window.toast?.(T.failed, 'error'); });
+                });
                 b.append(go);
             }
             toBottom();
@@ -231,8 +244,11 @@
                 if (thread === 'assistant') {
                     bubble(true, null, text); inp.value = ''; toBottom();
                     const wait = bubble(false, T.assistant, T.thinking);
-                    getJson(URLS.ask, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({q: text})})
-                        .then(d => { wait.parentElement.remove(); answer(d, text); })
+                    getJson(URLS.ask, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({q: text, history: hist})})
+                        .then(d => {
+                            wait.parentElement.remove(); answer(d, text);
+                            if (d.ai) hist = [...hist, {role: 'user', text}, {role: 'assistant', text: d.text}].slice(-{{ \App\Support\AiSupport::HISTORY * 2 }});
+                        })
                         .catch(() => { wait.parentElement.remove(); window.toast?.(T.failed, 'error'); })
                         .finally(() => btn.disabled = false);
                     return;
