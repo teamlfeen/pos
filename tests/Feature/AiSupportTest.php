@@ -234,6 +234,7 @@ class AiSupportTest extends TestCase
         $sent('] التقارير ('.route('reports.index').')');
         $this->assertSame([route('reports.index')], array_column($r->json('links'), 'url'));
         $sent('Answer in clear Modern Standard Arabic');
+        $sent('Never guess the merchant\'s gender');
 
         $ask('كيف أضيف موظف كاشير جديد وأعطيه صلاحية نقطة البيع فقط؟');
         $sent('] المستخدمون والصلاحيات ('.route('users.index').')');
