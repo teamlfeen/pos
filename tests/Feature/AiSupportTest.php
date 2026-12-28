@@ -222,6 +222,34 @@ class AiSupportTest extends TestCase
         $this->assertNotContains('أول عملية بيع في نقطة البيع', $titles);
     }
 
+    public function test_long_questions_reach_the_model_with_their_screen_and_an_english_question_gets_english(): void
+    {
+        $this->configure();
+        // النموذج لم يُشر إلى مرجع: يبقى للتاجر رابط أقرب شاشة
+        Http::fake([self::CLAUDE => Http::response(self::claude('افتح الشاشة واتبع الخطوات.'))]);
+        $ask = fn (string $q) => $this->actingAs($this->owner)->postJson(route('me.help.ask'), ['q' => $q])->assertOk()->assertJsonPath('ai', true);
+        $sent = fn (string $needle) => Http::assertSent(fn (Request $r) => str_contains($r['system'], $needle));
+
+        $r = $ask('أين أجد تقرير المبيعات اليومي حسب الكاشير؟');
+        $sent('] التقارير ('.route('reports.index').')');
+        $this->assertSame([route('reports.index')], array_column($r->json('links'), 'url'));
+        $sent('Answer in clear Modern Standard Arabic');
+
+        $ask('كيف أضيف موظف كاشير جديد وأعطيه صلاحية نقطة البيع فقط؟');
+        $sent('] المستخدمون والصلاحيات ('.route('users.index').')');
+
+        // سؤال إنجليزي في الواجهة العربية: الجواب بالإنجليزية، وشرح الأصناف يصل مع أن الواجهة الإنجليزية تسميها Items
+        $ask('How do I add a new product with a barcode?');
+        $sent('] الأصناف والأسعار ('.route('products').')');
+        $sent('Answer in English');
+
+        // البحث الاحتياطي (بلا نموذج) يجد الجواب مع كلمات زائدة في السؤال
+        $this->configure(['on' => false]);
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'QA اختبار التحويل 4069: كيف أعمل مرتجع لفاتورة بيع؟'])->assertOk();
+        $this->assertNull($r->json('ai'));
+        $this->assertContains(__('الفواتير والمرتجعات'), array_column($r->json('links'), 'title'));
+    }
+
     public function test_the_answer_follows_the_interface_language_including_hindi_and_bengali(): void
     {
         $this->configure();

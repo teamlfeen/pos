@@ -138,10 +138,21 @@ class SupportBox
         return count($words) <= 8 && array_diff($words, $greetings) === [];
     }
 
-    /** أقرب المقالات وشروح الشاشات لسؤال، مرتبة بالدرجة، ولكل شرح رابط شاشته (body = نص المقالة كاملًا للمساعد الذكي) */
+    /**
+     * أقرب المقالات وشروح الشاشات لسؤال، مرتبة بالدرجة، ولكل شرح رابط شاشته (body = نص المقالة كاملًا للمساعد الذكي).
+     * المساعد الذكي يأخذ المطابقة المرنة (ثلث كلمات السؤال) ليصله كل شرح قريب، والبحث الاحتياطي يلجأ إليها
+     * حين لا تطابق الصارمة شيئًا، كسؤال فيه كلمات زائدة (مراجعة TAS-4069).
+     */
     private static function links(User $u, string $q, int $limit, bool $body): Collection
     {
-        $articles = HelpCenter::search($q, $limit);
+        $found = self::matches($u, $q, $limit, $body, $body);
+
+        return $found->isEmpty() && ! $body ? self::matches($u, $q, $limit, false, true) : $found;
+    }
+
+    private static function matches(User $u, string $q, int $limit, bool $body, bool $loose): Collection
+    {
+        $articles = HelpCenter::search($q, $limit, $loose);
         HelpCenter::record($q, $articles->count());
         // من لا يبيع من محل لا تُقترح له مقالات نقطة البيع، كما في المواضيع (TAS-4069)
         if (! PosControls::sellsPos($u->establishment)) {
@@ -151,7 +162,8 @@ class SupportBox
         // شرح الشاشات (مراجعة TAS-3767) بالمطابقة نفسها، ويُرتَّب مع المقالات بالدرجة
         // والنص الإنجليزي دائمًا: كلمات الهندية والبنغالية تُترجم إلى الإنجليزية (HelpCenter::terms)
         $terms = HelpCenter::terms($q);
-        $topics = collect(Explain::topics($u->establishment))->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0].' '.__($t[0], [], 'en'), 6], [__($t[2]).' '.$t[2].' '.__($t[2], [], 'en'), 1]])])
+        // ومفتاح الموضوع (products، users…) مع العنوان: الواجهة الإنجليزية تقول Items والتاجر يكتب product
+        $topics = collect(Explain::topics($u->establishment))->map(fn ($t, $k) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0].' '.__($t[0], [], 'en').' '.str_replace('_', ' ', $k), 6], [__($t[2]).' '.$t[2].' '.__($t[2], [], 'en'), 1]], $loose)])
             ->filter(fn ($x) => $x['score'] !== null);
 
         return $articles->map(fn ($a) => ['title' => $a->label(), 'text' => (string) $a->intro(), 'url' => HelpCenter::url('article', [$a->category, $a]), 'kind' => 'article', 'score' => $a->score]

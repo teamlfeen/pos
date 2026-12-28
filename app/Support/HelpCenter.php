@@ -30,7 +30,9 @@ class HelpCenter
         // الإنجليزية (طلب حسن 28/12): «How do I make a return for an invoice» كانت تشترط make وfor فلا يُجد شيء
         'make', 'for', 'of', 'in', 'on', 'at', 'by', 'with', 'from', 'about', 'and', 'or', 'is', 'are', 'was', 'be', 'it', 'its', 'my', 'me', 'we', 'our', 'you', 'your',
         'can', 'could', 'should', 'would', 'will', 'does', 'did', 'have', 'has', 'where', 'why', 'when', 'which', 'who', 'this', 'that', 'there', 'want', 'need', 'please',
-        'way', 'use', 'get', 'create', 'any', 'some'];
+        'way', 'use', 'get', 'create', 'any', 'some', 'find', 'see', 'only', 'just', 'give',
+        // أفعال الطلب والبحث العامة (مراجعة TAS-4069)
+        'اجد', 'القي', 'الاقي', 'وين', 'شلون', 'ليش', 'اعرف', 'ابحث', 'اعطي', 'اعطيه', 'واعطيه', 'فقط', 'بس', 'اذا', 'لو', 'عشان', 'لكي'];
 
     /** كلمات الموضوع بالهندية والبنغالية ومقابلها الإنجليزي في المقالات وشرح الشاشات */
     private const GLOSSARY = [
@@ -102,11 +104,12 @@ class HelpCenter
 
     /**
      * درجة صلة نص بالسؤال: لكل كلمة وزن أول حقل يحويها (نصًا أو بجذرها). null = لم تتحقق الكلمات المطلوبة:
-     * كلها لسؤال من كلمة أو كلمتين، وثلثاها لما هو أطول.
+     * كلها لسؤال من كلمة أو كلمتين، وثلثاها لما هو أطول. والمرن ($loose) يكتفي بثلثها: سياق المساعد الذكي يحتاج كل شرح قريب
+     * ليختار منه (مراجعة TAS-4069: «أين أجد تقرير المبيعات اليومي حسب الكاشير» لم يطابق شرح التقارير فرد النموذج بلا مراجع).
      *
      * @param  array<int, array{0: string, 1: int}>  $fields  [النص، الوزن]
      */
-    public static function score(array $terms, array $fields): ?int
+    public static function score(array $terms, array $fields, bool $loose = false): ?int
     {
         if (! $terms) {
             return null;
@@ -128,16 +131,25 @@ class HelpCenter
             $hits += $s > 0 ? 1 : 0;
             $score += $s;
         }
-        $need = count($terms) <= 2 ? count($terms) : (int) ceil(count($terms) * 2 / 3);
+        $need = match (true) {
+            count($terms) <= 2 => $loose ? 1 : count($terms),
+            $loose => (int) ceil(count($terms) / 3),
+            default => (int) ceil(count($terms) * 2 / 3),
+        };
 
-        return $hits >= $need ? $score : null;
+        if ($hits < $need) {
+            return null;
+        }
+
+        // المرن يقدّم ما طابق كلمات أكثر من السؤال (وزن الكلمة الواحدة لا يتجاوز 10)، فلا يسبق «product» وحدها «product barcode»
+        return $loose ? $hits * 10 + $score : $score;
     }
 
     /**
      * المقالات المنشورة المطابقة للبحث (بالعربية أو الإنجليزية)، مرتبة بالصلة:
      * العنوان أثقل من الملخص، والملخص أثقل من النص والأسئلة. المحتوى صغير فيُبحث فيه بعد التطبيع لا في SQL.
      */
-    public static function search(string $q, int $limit = 30): Collection
+    public static function search(string $q, int $limit = 30, bool $loose = false): Collection
     {
         $terms = self::terms($q);
         if (! $terms) {
@@ -145,9 +157,9 @@ class HelpCenter
         }
 
         return HelpArticle::query()->live()->with('category')->get()
-            ->map(function (HelpArticle $a) use ($terms) {
+            ->map(function (HelpArticle $a) use ($terms, $loose) {
                 $score = self::score($terms, [[$a->title.' '.$a->title_en, 6], [$a->summary.' '.$a->summary_en, 3],
-                    [$a->body.' '.$a->body_en.' '.collect($a->faqs ?? [])->flatten()->implode(' '), 1]]);
+                    [$a->body.' '.$a->body_en.' '.collect($a->faqs ?? [])->flatten()->implode(' '), 1]], $loose);
                 if ($score === null) {
                     return null;
                 }

@@ -54,7 +54,7 @@ class AiSupport
         $refs = $links->values();
         $messages = [...array_slice($history, -self::HISTORY), ['role' => 'user', 'text' => $q]];
         try {
-            $r = AiModels::chat(self::system($u, $refs), $messages);
+            $r = AiModels::chat(self::system($u, $refs, $q), $messages);
         } catch (\Throwable) {
             return null;
         }
@@ -68,6 +68,10 @@ class AiSupport
         // المراجع [1] [2] تصير بطاقات تحت الجواب، وتُحذف من النص
         preg_match_all('/\[(\d{1,2})\]/', $text, $m);
         $cited = collect($m[1])->map(fn ($n) => (int) $n - 1)->unique()->filter(fn ($i) => $refs->has($i))->take(3)->map(fn ($i) => $refs[$i])->values();
+        // جواب بلا إشارة إلى مرجع يأخذ أقرب شاشة أو مقالة، فيبقى للتاجر رابط يفتح منه (إلا عند التحويل إلى الفريق)
+        if ($cited->isEmpty() && ! $handoff && $refs->isNotEmpty()) {
+            $cited = $refs->take(1);
+        }
         $text = trim(preg_replace(['/\s*\[\[HANDOFF\]\]\s*/', '/\s?\[\d{1,2}\]/', '/\*\*(.+?)\*\*/u', '/^#+\s*/m', "/\n{3,}/"], [' ', '', '$1', '', "\n\n"], $text));
 
         return ['text' => $text, 'links' => $cited->all(), 'handoff' => $handoff, 'ai' => true];
@@ -82,10 +86,20 @@ class AiSupport
         return Str::limit(__('محوَّل من مساعد لفين. المحادثة:')."\n\n".$lines->implode("\n\n"), 3800);
     }
 
-    /** لغة الجواب من لغة الواجهة (Locales::ALL)، والهندية والبنغالية لموظف تلك الجنسية */
-    public static function language(): string
+    /**
+     * لغة الجواب: في الواجهة العربية والإنجليزية لغة السؤال من حروفه (مراجعة TAS-4069: سؤال إنجليزي في واجهة عربية جاءه رد عربي)،
+     * والهندية والبنغالية لغة الواجهة دائمًا، لأن موظفها اختارها ويكتب أحيانًا بحروف لاتينية أو بكلمات عربية من النظام.
+     */
+    public static function language(string $q = ''): string
     {
-        return match (app()->getLocale()) {
+        $count = fn (string $script) => preg_match_all('/\p{'.$script.'}/u', $q);
+        $scripts = ['ar' => $count('Arabic'), 'en' => $count('Latin'), 'hi' => $count('Devanagari'), 'bn' => $count('Bengali')];
+        arsort($scripts);
+        $top = (string) array_key_first($scripts);
+        $locale = app()->getLocale();
+        $lang = $scripts[$top] === 0 || in_array($locale, ['hi', 'bn'], true) ? $locale : $top;
+
+        return match ($lang) {
             'en' => 'English',
             'hi' => 'simple Hindi (Devanagari script), keeping screen and button names as they appear in the references',
             'bn' => 'simple Bengali (Bangla script), keeping screen and button names as they appear in the references',
@@ -93,7 +107,7 @@ class AiSupport
         };
     }
 
-    private static function system(User $u, Collection $refs): string
+    private static function system(User $u, Collection $refs, string $q = ''): string
     {
         $est = $u->establishment;
         $kinds = Activity::active($est)->map(fn ($a) => Activity::kindLabel($a->kind))->filter()->unique()->implode('، ');
@@ -108,8 +122,8 @@ class AiSupport
             'You are talking with '.SupportBox::firstName($u).' from the business «'.($est?->name ?? '').'». Business activities: '.($kinds ?: '-').'. Enabled add-ons: '.($addons ?: '-').'. Sales channels: '.($channels ?: '-').'.',
             '',
             'Rules:',
-            '- Answer in '.self::language().', whatever language the context is in. Be warm, brief and practical: at most about 120 words, short paragraphs or numbered steps. Plain text only: no markdown headings, tables, bold or code.',
-            '- Base your answer on the help references below and on how the system works. Name screens and buttons exactly as they appear there. When you use a reference, cite it with its number like [1] (the merchant sees it as a link card). Never write URLs.',
+            '- Answer in '.self::language($q).', whatever language the context is in. Be warm, brief and practical: at most about 120 words, short paragraphs or numbered steps. Plain text only: no markdown headings, tables, bold or code.',
+            '- Base your answer on the help references below and on how the system works: give the steps and name screens and buttons exactly as they appear there. Always cite the references you used with their numbers like [1] (the merchant sees each as a card that opens the screen). Never write URLs. Do not say you have no references when a reference below covers the question.',
             ...($pos ? [] : ['- This business does not sell from a physical shop: it has no point of sale, cash registers, shifts or cashiers. Never tell them to use these. Its sales arrive as orders from its own channels above. If they ask about selling in person, say briefly that the point of sale is for businesses with a physical shop and that the support team can help enable it.']),
             '- Never invent features, prices, plans, policies or timelines. If the references do not cover the question and you are not sure, say so honestly.',
             '- You cannot see or change the merchant\'s data and you cannot perform actions. Never ask for passwords, card numbers, OTP codes or IBANs.',
