@@ -48,7 +48,8 @@ class AiSupportTest extends TestCase
 
     private static function claude(string $text, int $in = 1200, int $out = 80): array
     {
-        return ['content' => [['type' => 'text', 'text' => $text]], 'usage' => ['input_tokens' => $in, 'output_tokens' => $out]];
+        // جزء من الإدخال يأتي من التخزين المؤقت، فيُجمع مع input_tokens
+        return ['content' => [['type' => 'text', 'text' => $text]], 'usage' => ['input_tokens' => $in - intdiv($in, 2), 'cache_read_input_tokens' => intdiv($in, 2), 'output_tokens' => $out]];
     }
 
     public function test_admin_saves_encrypted_keys_and_tests_a_provider(): void

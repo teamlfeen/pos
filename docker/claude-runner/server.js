@@ -30,7 +30,9 @@ function run({ token, model, system, prompt }) {
             let j = null;
             try { j = JSON.parse(out); } catch { /* نص غير JSON */ }
             if (!j || j.is_error || code !== 0) return reject(new Error((j && j.result) || err.trim().slice(0, 300) || out.trim().slice(0, 300) || 'exit ' + code));
-            resolve({ text: String(j.result || ''), in: j.usage?.input_tokens | 0, out: j.usage?.output_tokens | 0 });
+            // Claude Code يخزّن التعليمات مؤقتًا، فرموز الإدخال موزعة على ثلاثة حقول
+            const u = j.usage || {};
+            resolve({ text: String(j.result || ''), in: (u.input_tokens | 0) + (u.cache_creation_input_tokens | 0) + (u.cache_read_input_tokens | 0), out: u.output_tokens | 0 });
         });
         p.stdin.end(prompt);
     });

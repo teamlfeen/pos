@@ -124,7 +124,7 @@ class AiModels
                     'messages' => array_map(fn ($m) => ['role' => $m['role'], 'content' => $m['text']], $turns),
                 ]));
 
-                return [$r, collect($r->json('content') ?? [])->where('type', 'text')->pluck('text')->implode(''), (int) $r->json('usage.input_tokens'), (int) $r->json('usage.output_tokens')];
+                return [$r, collect($r->json('content') ?? [])->where('type', 'text')->pluck('text')->implode(''), (int) $r->json('usage.input_tokens') + (int) $r->json('usage.cache_creation_input_tokens') + (int) $r->json('usage.cache_read_input_tokens'), (int) $r->json('usage.output_tokens')];
             })(),
             'openai' => (function () use ($http, $key, $model, $system, $turns, $max) {
                 $r = self::ok($http->withToken($key)->post('https://api.openai.com/v1/chat/completions', [
