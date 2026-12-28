@@ -295,13 +295,27 @@ class AiSupportTest extends TestCase
 
     public function test_a_runner_error_shows_its_cause_in_the_last_check(): void
     {
-        // خطأ من المشغّل (مثل توكن منتهٍ) يظهر سببه في «آخر فحص»
+        // أخطاء المشغّل المعروفة (توكن مرفوض، أو مشغول، أو مهلة) تُشرح في «آخر فحص»، وغيرها يظهر كما هو
         config(['services.claude_runner.url' => 'http://claude:8787', 'services.claude_runner.key' => 'runner-secret']);
         $this->configure(['primary' => 'anthropic', 'fallback' => null, 'providers' => ['anthropic' => ['key' => 'sk-ant-oat01-subscription-token-1234567890']]]);
-        Http::fake(['http://claude:8787/llm' => Http::response(['error' => 'Invalid API key · Please run /login'], 502)]);
-        $this->actingAs($this->admin, 'platform')->post(route('admin.ai-models.test'), ['provider' => 'anthropic'])->assertSessionHas('error');
-        $this->assertStringContainsString('Invalid API key', AiModels::settings()['check']['anthropic']['note']);
+        $cases = [
+            [502, 'Failed to authenticate. API Error: 401 OAuth access token is invalid.', 'claude setup-token'],
+            [502, 'Invalid API key · Please run /login', 'claude setup-token'],
+            [429, 'busy', 'مشغول'],
+            [502, 'timeout', 'خلال المهلة'],
+            [502, 'spawn claude ENOENT', 'spawn claude ENOENT'],
+        ];
+        $seq = Http::sequence();
+        foreach ($cases as [$status, $error]) {
+            $seq->push(['error' => $error], $status);
+        }
+        Http::fake(['http://claude:8787/llm' => $seq]);
+        foreach ($cases as [$status, $error, $note]) {
+            $this->actingAs($this->admin, 'platform')->post(route('admin.ai-models.test'), ['provider' => 'anthropic'])->assertSessionHas('error');
+            $this->assertStringContainsString($note, AiModels::settings()['check']['anthropic']['note'], $error);
+        }
     }
+
     public function test_a_token_pasted_from_the_terminal_with_wrapped_spaces_is_saved_clean(): void
     {
         // claude setup-token يلتف على أسطر في الطرفية، فيُنسخ بمسافات وأسطر وحروف خفية

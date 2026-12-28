@@ -25163,5 +25163,8 @@
     "أهلًا بك! أنا مساعد لفين. اختر موضوعًا مما يلي، أو اكتب سؤالك، أو تحدّث مع فريق الدعم:": "Hello! I'm the LFEEN assistant. Pick a topic below, type your question, or talk to the support team:",
     "التوكن يعمل عبر برنامج Claude Code في مشغّل الخادم، والتكلفة على الاشتراك.": "The token runs through the Claude Code program on the server runner, billed to the subscription.",
     "مشغّل Claude Code غير مضبوط على هذا الخادم، فلا يعمل إلا مفتاح API.": "The Claude Code runner isn't set up on this server, so only an API key works.",
-    "توكن الاشتراك يعمل عبر مشغّل Claude Code، ولم يُضبط المشغّل على هذا الخادم (CLAUDE_RUNNER_URL).": "The subscription token runs through the Claude Code runner, which isn't set up on this server (CLAUDE_RUNNER_URL)."
+    "توكن الاشتراك يعمل عبر مشغّل Claude Code، ولم يُضبط المشغّل على هذا الخادم (CLAUDE_RUNNER_URL).": "The subscription token runs through the Claude Code runner, which isn't set up on this server (CLAUDE_RUNNER_URL).",
+    "Anthropic رفض توكن الاشتراك: التوكن غير صالح أو انتهى أو أُلغي. أنشئ توكنًا جديدًا بالأمر «claude setup-token» والصقه مكانه.": "Anthropic rejected the subscription token: it is invalid, expired or revoked. Create a new one with “claude setup-token” and paste it in its place.",
+    "مشغّل Claude Code مشغول بأسئلة أخرى الآن. أعد المحاولة بعد قليل.": "The Claude Code runner is busy with other questions right now. Try again shortly.",
+    "لم يرد Claude Code خلال المهلة. أعد المحاولة بعد قليل.": "Claude Code didn't reply in time. Try again shortly."
 }

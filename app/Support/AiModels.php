@@ -170,8 +170,20 @@ class AiModels
         $last = array_pop($turns);
         $prompt = $turns === [] ? $last['text'] : "المحادثة السابقة:\n".implode("\n", array_map(fn ($m) => ($m['role'] === 'assistant' ? 'المساعد: ' : 'التاجر: ').$m['text'], $turns))
             ."\n\nرسالة التاجر الآن:\n".$last['text'];
-        $r = self::ok(Http::timeout(self::TIMEOUT + 45)->acceptJson()->asJson()->withHeaders(['X-Runner-Key' => config('services.claude_runner.key')])
-            ->post(rtrim(config('services.claude_runner.url'), '/').'/llm', ['token' => $token, 'model' => $model, 'system' => $system, 'prompt' => $prompt]));
+        $r = Http::timeout(self::TIMEOUT + 45)->acceptJson()->asJson()->withHeaders(['X-Runner-Key' => config('services.claude_runner.key')])
+            ->post(rtrim(config('services.claude_runner.url'), '/').'/llm', ['token' => $token, 'model' => $model, 'system' => $system, 'prompt' => $prompt]);
+        // أخطاء المشغّل المعروفة تُشرح في «آخر فحص» بدل نص Claude Code الإنجليزي
+        $err = (string) $r->json('error');
+        if ($r->status() === 502 && preg_match('/authenticate|\b401\b|invalid api key|token (is )?(invalid|expired|revoked)/i', $err)) {
+            throw new RuntimeException(__('Anthropic رفض توكن الاشتراك: التوكن غير صالح أو انتهى أو أُلغي. أنشئ توكنًا جديدًا بالأمر «claude setup-token» والصقه مكانه.'));
+        }
+        if ($r->status() === 429) {
+            throw new RuntimeException(__('مشغّل Claude Code مشغول بأسئلة أخرى الآن. أعد المحاولة بعد قليل.'));
+        }
+        if ($r->status() === 502 && $err === 'timeout') {
+            throw new RuntimeException(__('لم يرد Claude Code خلال المهلة. أعد المحاولة بعد قليل.'));
+        }
+        $r = self::ok($r);
 
         return [$r, (string) $r->json('text'), (int) $r->json('in'), (int) $r->json('out')];
     }
