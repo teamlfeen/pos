@@ -212,7 +212,7 @@ class AiSupportTest extends TestCase
         BranchChannels::forget();
         Http::fake([self::CLAUDE => Http::response(self::claude('من «الطلبات» تتابع طلبات متجرك.'))]);
         $this->actingAs($this->owner->fresh())->postJson(route('me.help.ask'), ['q' => $q])->assertOk()->assertJsonPath('ai', true);
-        Http::assertSent(fn (Request $req) => str_contains($req['system'], 'Sales channels: online store, digital menu.')
+        Http::assertSent(fn (Request $req) => str_contains($req['system'], 'Sales channels: online store («المتجر الإلكتروني»), digital menu («المنيو الإلكتروني»).')
             && str_contains($req['system'], 'does not sell from a physical shop') && ! str_contains($req['system'], 'أول عملية بيع في نقطة البيع'));
 
         // والبحث بلا ذكاء لا يقترحها أيضًا

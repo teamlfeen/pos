@@ -23,8 +23,8 @@ class AiSupport
     /** أقصى عدد من الرسائل السابقة تُرسل مع السؤال */
     public const HISTORY = 12;
 
-    /** أسماء قنوات البيع في تعليمات النموذج */
-    private const CHANNELS = ['shop' => 'physical shop (point of sale)', 'store' => 'online store', 'menu' => 'digital menu'];
+    /** أسماء قنوات البيع في تعليمات النموذج، ومعها اسمها في الواجهة العربية */
+    private const CHANNELS = ['shop' => 'physical shop (point of sale, «نقطة البيع»)', 'store' => 'online store («المتجر الإلكتروني»)', 'menu' => 'digital menu («المنيو الإلكتروني»)'];
 
     public static function on(): bool
     {
