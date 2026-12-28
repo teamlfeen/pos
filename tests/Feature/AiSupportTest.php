@@ -245,6 +245,12 @@ class AiSupportTest extends TestCase
         $this->owner->forceFill(['ui_prefs' => ['locale' => 'bn']])->save();
         $ask();
         Http::assertSent(fn (Request $r) => str_contains($r['system'], 'Answer in simple Bengali'));
+
+        // الرد الآلي ومواضيعه بلغة الواجهة أيضًا، لا بالإنجليزية الاحتياطية
+        $bn = json_decode(file_get_contents(lang_path('bn.json')), true);
+        $greet = $this->actingAs($this->owner->fresh())->postJson(route('me.help.ask'), ['q' => 'هلا'])->assertOk();
+        $this->assertSame($bn['أهلًا بك! أنا مساعد لفين. اختر موضوعًا مما يلي، أو اكتب سؤالك، أو تحدّث مع فريق الدعم:'], $greet->json('text'));
+        $this->assertContains($bn['الأصناف والأسعار'], $greet->json('choices'));
     }
 
     public function test_gemini_request_shape(): void
