@@ -126,6 +126,18 @@ class ManualStoreOrderTest extends TestCase
         $this->assertSame('merchant', PayRequest::where('online_order_id', $order->id)->sole()->source);
     }
 
+    public function test_the_pickup_branch_is_one_of_the_users_branches(): void
+    {
+        // تصحيح حسن #12: الموظف يطلب من فروعه فقط، والمالك من أي فرع. فرع خارج فروع المستخدم مرفوض، والصفحة تمرّر فروعه لقائمة الاستلام
+        $other = \App\Models\Branch::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'فرع خارجي', 'code' => 'X12', 'is_active' => true]);
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
+        $this->assertNotContains($other->id, $cashier->branchIds()->all());
+        $this->actingAs($cashier)->post(route('online-orders.store'), $this->data(['pickup_branch_id' => $other->id]))->assertSessionHasErrors('pickup_branch_id');
+        $this->assertContains($other->id, $this->owner->branchIds()->all());
+        $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()->assertSee('"myBranches":', false);
+        $this->assertSame(0, OnlineOrder::count());
+    }
+
     public function test_discounts_follow_the_user_limit_and_final_price_products(): void
     {
         $cashier = User::where('email', 'cashier@lfeen.test')->first();
@@ -228,12 +240,13 @@ class ManualStoreOrderTest extends TestCase
         $this->assertStringContainsString('id="moDiscDlg"', $page);
         $this->assertStringContainsString('data-ldisc', $page);
         $this->assertStringNotContainsString('data-f="discount" placeholder', $page);
-        // شركات التوصيل ومنطقة المندوب ورسومه داخل نافذة، واللوحة الجانبية تعرض المختار و«تغيير»
-        $dlg = strpos($page, 'id="moShipDlg"');
+        // تصحيح حسن #12: العنوان وشركات التوصيل ومنطقة المندوب ورسومه داخل نافذة الدفع كقسم التوصيل في نقطة البيع، لا نافذة منفصلة
+        $dlg = strpos($page, 'id="moPayDlg"');
         $this->assertNotFalse($dlg);
-        $this->assertGreaterThan($dlg, strpos($page, 'id="moShip"'));
-        $this->assertGreaterThan($dlg, strpos($page, 'id="moFee"'));
-        $this->assertLessThan($dlg, strpos($page, 'id="moShipSum"'));
+        $this->assertStringNotContainsString('id="moShipDlg"', $page);
+        foreach (['id="moAddrs"', 'id="moShip"', 'id="moFee"', 'id="moCarrier"'] as $el) {
+            $this->assertGreaterThan($dlg, strpos($page, $el), $el);
+        }
         // الشريط الجانبي يُطوى عند الدخول كنقطة البيع (تفضيل nav_pos_collapse نفسه)
         $this->assertMatchesRegularExpression('/<html[^>]*class="[^"]*nav-rail/', $page);
     }
@@ -242,7 +255,12 @@ class ManualStoreOrderTest extends TestCase
     {
         // تصحيح حسن 27/12: طريقة الاستلام فوق العميل، وطرق الدفع في نافذة كنقطة البيع يفتحها «إنشاء الطلب»
         $page = $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()->getContent();
-        $this->assertLessThan(strpos($page, 'id="moParty"'), strpos($page, 'data-mo-ful="pickup"'));
+        // وفي نافذة الدفع (تصحيح #12): طريقة الاستلام ثم بطاقة العميل ثم فرع الاستلام أو التوصيل
+        $dlg = strpos($page, 'id="moPayDlg"');
+        $this->assertGreaterThan($dlg, strpos($page, 'data-mo-ful="pickup"'));
+        $this->assertLessThan(strpos($page, 'data-mo-partychange'), strpos($page, 'data-mo-ful="pickup"'));
+        $this->assertGreaterThan(strpos($page, 'data-mo-partychange'), strpos($page, 'id="moPickup"'));
+        $this->assertGreaterThan(strpos($page, 'data-mo-partychange'), strpos($page, 'id="moDelivery"'));
         $this->assertLessThan(strpos($page, 'id="moPm"'), strpos($page, 'id="moPayDlg"'));
         $this->assertLessThan(strpos($page, 'id="moPayDlg"'), strpos($page, 'data-mo-submit'));
         $this->assertStringContainsString('id="moPayGo"', $page);

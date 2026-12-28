@@ -167,6 +167,7 @@ class OnlineOrderController extends Controller
                 ->where('track_serials', false)->where('track_batches', false)->orderBy('name')->get()
                 ->map(fn ($p) => ['id' => $p->id, 'name' => $p->label(), 'sku' => $p->sku, 'barcode' => $p->barcode ?? null, 'price' => (float) $p->price, 'unit' => Product::unitLabel($p->unit), 'nod' => (bool) $p->no_discount,
                     'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor])->values()])->values(),
+            'myBranches' => $user->branchIds()->values(),
             'parties' => Party::where('establishment_id', $est)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
             'terminals' => PaymentTerminal::whereIn('branch_id', $stores->pluck('branch_id'))->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'branch_id', 'name']),
             // حسابات التحويل المفعّلة كنقطة البيع (TAS-4033): البنك والمحفظة الإلكترونية ومزودو «اشترِ الآن وادفع لاحقًا» إن سمحت بهم سياسة البيع
@@ -205,7 +206,8 @@ class OnlineOrderController extends Controller
             'zone_id' => ['nullable', 'integer'],
             'carrier_id' => ['nullable', 'integer'],
             'courier_id' => ['nullable', 'string', 'max:20'],
-            'pickup_branch_id' => ['nullable', 'integer'],
+            // فرع الطلب (تصحيح حسن #12): الموظف من فروعه فقط، والمالك أو مدير أكثر من فرع يختار أيها
+            'pickup_branch_id' => ['nullable', 'integer', Rule::in($u->branchIds()->all())],
             'split' => ['nullable', 'boolean'],
             'payment' => [$preview ? 'nullable' : 'required', 'in:later,now,link'],
         ] + ($preview ? [] : [

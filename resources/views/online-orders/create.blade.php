@@ -51,36 +51,10 @@
                         <div><label class="label" for="moStore">{{ __('المتجر') }}</label><select id="moStore" name="online_store_id" class="input" required>@foreach ($m['stores'] as $s)<option value="{{ $s['id'] }}" @selected(old('online_store_id') == $s['id'])>{{ $s['name'] }}</option>@endforeach</select></div>
                     @endif
 
-                    {{-- طريقة الاستلام أولًا (تصحيح حسن 27/12): تحدد ما بعدها من فرع الاستلام أو عنوان التوصيل وشركته --}}
-                    <div>
-                        <div class="label">{{ __('طريقة الاستلام') }}</div>
-                        <div class="{{ $seg }}" role="radiogroup" aria-label="{{ __('طريقة الاستلام') }}">
-                            <label class="pk-seg" data-mo-ful="pickup"><input type="radio" name="fulfilment" value="pickup" class="sr-only" required @checked(old('fulfilment', 'pickup') === 'pickup')><span>{{ __('استلام من الفرع') }}</span></label>
-                            <label class="pk-seg" data-mo-ful="delivery"><input type="radio" name="fulfilment" value="delivery" class="sr-only" required @checked(old('fulfilment') === 'delivery')><span>{{ __('توصيل') }}</span></label>
-                        </div>
-                    </div>
                     {{-- العميل: حقل واحد بالبحث (F3)، والعميل الجديد يُضاف من البحث نفسه بالاسم والجوال كما في نقطة البيع --}}
                     <div>
                         <label class="label" for="moParty">{{ __('العميل') }} <kbd class="kbd max-lg:hidden">F3</kbd></label>
                         <select id="moParty" name="party_id" class="input" data-picker="customer"><option value="">{{ __('اختر العميل…') }}</option>@foreach ($m['parties'] as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}" @selected(old('party_id', $party) == $p->id)>{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select>
-                    </div>
-                    <div id="moPickup" class="space-y-2" hidden>
-                        <div class="text-sm font-semibold">{{ __('فرع الاستلام') }}</div>
-                        <div id="moBranches" class="grid gap-2" role="radiogroup" aria-label="{{ __('فرع الاستلام') }}"></div>
-                        <label id="moSplitBox" class="hidden items-start gap-2 text-xs text-slate-600 dark:text-slate-300"><input type="checkbox" name="split" value="1" class="mt-0.5" @checked(old('split'))> {{ __('تجهيز الطلب من أكثر من فرع إن لم يكفِ المتوفر في فرع الاستلام') }}</label>
-                    </div>
-                    <div id="moDelivery" class="space-y-4" hidden>
-                        <div>
-                            <div class="mb-2 flex items-center justify-between gap-2"><span class="text-sm font-semibold">{{ __('عنوان التوصيل') }}</span><button type="button" id="moAddrNew" class="text-sm font-semibold hover:underline" hidden>{{ __('تغيير') }}</button></div>
-                            <div id="moAddrs"></div>
-                            <div id="moAddrHidden"></div>
-                        </div>
-                        {{-- شركة التوصيل (TAS-4033): المختارة بسعرها و«تغيير»، والاختيار في نافذة كنافذة التوصيل في نقطة البيع --}}
-                        <div>
-                            <div class="mb-2 flex items-center justify-between gap-2"><span class="text-sm font-semibold">{{ __('طريقة التوصيل') }}</span><button type="button" id="moShipChange" class="text-sm font-semibold hover:underline" hidden>{{ __('تغيير') }}</button></div>
-                            <div id="moShipSum"></div>
-                            <input type="hidden" name="carrier_id" id="moCarrier"><input type="hidden" name="courier_id" id="moCourier">
-                        </div>
                     </div>
                 </div>
 
@@ -125,24 +99,6 @@
             <div class="min-w-0 flex-1 pe-16"><div class="text-xs text-slate-500">{{ __('الإجمالي') }}</div><div class="text-xl font-bold tabular-nums"><span id="moTotalM">0.00</span> <x-sar class="text-[0.8em]" /></div></div>
         </div>
 
-        {{-- نافذة طريقة التوصيل (TAS-4033): العنوان المختار في رأسها، ثم مندوب المتجر بمنطقته ورسومه، وشركات الشحن المفعّلة بأسعارها --}}
-        <dialog id="moShipDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="moShipT">
-            <div class="flex max-h-[calc(100dvh-2rem)] flex-col">
-                <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-                    <div class="min-w-0"><h3 id="moShipT" class="text-lg font-bold">{{ __('طريقة التوصيل') }}</h3><p class="flex min-w-0 items-center gap-2 text-xs text-slate-500"><span class="truncate" data-ship-addr></span><button type="button" class="shrink-0 font-semibold text-slate-900 hover:underline dark:text-white" data-ship-addrchange>{{ __('تغيير العنوان') }}</button></p></div>
-                    <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-ship-close aria-label="{{ __('إغلاق') }}">✕</button>
-                </div>
-                <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
-                    <div id="moShip" class="grid gap-2" role="radiogroup" aria-label="{{ __('طريقة التوصيل') }}"></div>
-                    <div id="moOwn" class="grid grid-cols-2 gap-2" hidden>
-                        <div id="moZoneBox" hidden><label class="label" for="moZone">{{ __('منطقة التوصيل') }}</label><select id="moZone" name="zone_id" class="input"></select></div>
-                        <div><label class="label" for="moFee">{{ __('رسوم التوصيل') }}</label><input id="moFee" name="delivery_fee" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" class="input" value="{{ old('delivery_fee') }}" placeholder="{{ __('حسب إعداد المتجر') }}"></div>
-                    </div>
-                </div>
-                <div class="shrink-0 border-t border-slate-200 px-5 py-4 dark:border-slate-800"><button type="button" class="btn btn-primary w-full py-3" data-ship-close>{{ __('تم') }}</button></div>
-            </div>
-        </dialog>
-
         {{-- خصم السطر (TAS-4033): زر في السطر يفتح هذه النافذة بنسبة أو مبلغ ونسب جاهزة، كلوحة الخصم في نقطة البيع. والمرسل مبلغ دائمًا --}}
         @if ($m['canDiscount'])
         <dialog id="moDiscDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="moDiscT">
@@ -174,6 +130,11 @@
                             <div class="whitespace-nowrap text-4xl font-bold"><span id="moPayDue" class="tabular-nums">0.00</span> <x-sar class="text-[0.7em]" /></div>
                             <div id="moPayItems" class="mt-1 text-xs text-slate-500"></div>
                         </div>
+                        {{-- طريقة الاستلام فوق العميل (تصحيح حسن 27/12 و28/12 #12)، وتحدد ما تحت العميل: فرع الاستلام، أو عنوان التوصيل وطريقته --}}
+                        <div class="{{ $seg }}" role="radiogroup" aria-label="{{ __('طريقة الاستلام') }}">
+                            <label class="pk-seg" data-mo-ful="pickup"><input type="radio" name="fulfilment" value="pickup" class="sr-only" required @checked(old('fulfilment', 'pickup') === 'pickup')><span>{{ __('استلام من الفرع') }}</span></label>
+                            <label class="pk-seg" data-mo-ful="delivery"><input type="radio" name="fulfilment" value="delivery" class="sr-only" required @checked(old('fulfilment') === 'delivery')><span>{{ __('توصيل') }}</span></label>
+                        </div>
                         <div class="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
                             <div class="flex items-center gap-3">
                                 <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M4 20a8 8 0 0 1 16 0"/></svg></span>
@@ -181,13 +142,32 @@
                                 <button type="button" class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500" data-mo-partychange aria-label="{{ __('تغيير العميل') }}">{{ __('تغيير') }}</button>
                             </div>
                         </div>
-                        <div class="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
-                            <div class="flex items-center gap-3">
-                                <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" data-mo-fulico aria-hidden="true"></span>
-                                <button type="button" class="min-w-0 flex-1 text-start" data-mo-fulchange><span class="block text-xs text-slate-500">{{ __('طريقة الاستلام') }}</span><b id="moPayFul" class="block truncate"></b><span id="moPayFulSub" class="block truncate text-xs text-slate-500"></span></button>
-                                <button type="button" class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500" data-mo-fulchange aria-label="{{ __('تغيير طريقة الاستلام') }}">{{ __('تغيير') }}</button>
+                        {{-- فرع الاستلام: فروع الموظف التي فيها مخزون الطلب، والمالك أو المدير يختار أي فرع --}}
+                        <section id="moPickup" class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700" hidden>
+                            <h4 class="text-sm font-bold">{{ __('فرع الاستلام') }}</h4>
+                            <div id="moBranches" class="grid max-h-60 gap-2 overflow-y-auto" role="radiogroup" aria-label="{{ __('فرع الاستلام') }}"></div>
+                            <label id="moSplitBox" class="hidden items-start gap-2 text-xs text-slate-600 dark:text-slate-300"><input type="checkbox" name="split" value="1" class="mt-0.5" @checked(old('split'))> {{ __('تجهيز الطلب من أكثر من فرع إن لم يكفِ المتوفر في فرع الاستلام') }}</label>
+                        </section>
+                        {{-- التوصيل كقسم التوصيل في نافذة الدفع بنقطة البيع: العنوان ثم طرق التوصيل بأسعارها (مندوب المتجر بمنطقته، وشركات الشحن المفعّلة) --}}
+                        <section id="moDelivery" class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" hidden aria-labelledby="moDelT">
+                            <h4 id="moDelT" class="flex items-center gap-2 text-sm font-bold"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg>{{ __('التوصيل') }}</h4>
+                            <div>
+                                <div class="mb-1 flex items-center justify-between gap-2"><span class="label !mb-0">{{ __('عنوان التوصيل') }}</span><button type="button" id="moAddrNew" class="text-xs font-semibold hover:underline" hidden>{{ __('تغيير') }}</button></div>
+                                <div id="moAddrs"></div>
+                                <div id="moAddrHidden"></div>
                             </div>
-                        </div>
+                            <div id="moShipBox">
+                                <span class="label">{{ __('طريقة التوصيل') }}</span>
+                                <div class="space-y-2">
+                                    <div id="moShip" class="grid gap-2" role="radiogroup" aria-label="{{ __('طريقة التوصيل') }}"></div>
+                                    <div id="moOwn" class="grid grid-cols-2 gap-2" hidden>
+                                        <div id="moZoneBox" hidden><label class="label" for="moZone">{{ __('منطقة التوصيل') }}</label><select id="moZone" name="zone_id" class="input"></select></div>
+                                        <div><label class="label" for="moFee">{{ __('رسوم التوصيل') }}</label><input id="moFee" name="delivery_fee" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" class="input" value="{{ old('delivery_fee') }}" placeholder="{{ __('حسب إعداد المتجر') }}"></div>
+                                    </div>
+                                </div>
+                                <input type="hidden" name="carrier_id" id="moCarrier"><input type="hidden" name="courier_id" id="moCourier">
+                            </div>
+                        </section>
                     </div>
                     <div class="space-y-4">
                         {{-- طرق الدفع المفعّلة في المنشأة (TAS-4033) بترتيب نقطة البيع: نقد، وشبكة إن وُجد جهاز في فرع المتجر، وتحويل بنكي، ومحفظة إلكترونية،
@@ -219,6 +199,7 @@
                         </div>
                         <div id="moPayNoteRow" hidden><label class="label" for="moPayNote">{{ __('ملاحظات الطلب') }}</label><input id="moPayNote" class="input" maxlength="500" autocomplete="off"></div>
                         @if ($errors->hasAny(['payment', 'payments', 'payments.*']))<p class="rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300" role="alert">{{ $errors->first() }}</p>@endif
+                        <p id="moPayErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300" role="alert"></p>
                         <button class="btn btn-primary w-full py-3 text-base" id="moPayGo" data-mo-go><span data-mo-golabel>{{ __('إنشاء الطلب') }}</span> <kbd class="kbd !border-current/40 !bg-transparent !text-current">Enter</kbd></button>
                         <p class="text-center text-[11px] text-slate-500 max-lg:hidden"><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> {{ __('تغيير طريقة الدفع · المبلغ الأقل من المطلوب يُكمَل عند التسليم') }}</p>
                     </div>
@@ -681,40 +662,22 @@
             [$('moFee'), $('moZone')].forEach((el) => el.disabled = ship.carrier !== '');
             shipSum();
         }
-        // اللوحة الجانبية (TAS-4033): الطريقة المختارة بسعرها و«تغيير»، والاختيار في نافذة التوصيل
-        const sdlg = $('moShipDlg');
+        // طرق التوصيل داخل نافذة الدفع (تصحيح حسن #12): تظهر بعد العنوان، والاختيار يحدّث الرسوم والإجمالي فيها
         let wantShip = false, lastFee = 0;
-        function shipSum() {
-            const b = $('moShip').querySelector('[aria-checked=true]');
-            $('moShipChange').hidden = !b;
-            if (!addr.sel) { $('moShipSum').innerHTML = `<p class="rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-500 dark:border-slate-700">${esc(__('اختر عنوان التوصيل لعرض شركات التوصيل وأسعارها.'))}</p>`; return; }
-            const own = ship.carrier === '' && b ? `<span class="shrink-0 font-semibold tabular-nums">${price(lastFee, 0)}</span>` : '';
-            $('moShipSum').innerHTML = b ? `<button type="button" class="flex w-full items-center gap-3 rounded-xl border border-slate-900 p-3 text-start text-sm ring-1 ring-slate-900 dark:border-white dark:ring-white" data-ship-open aria-label="${esc(__('تغيير طريقة التوصيل'))}">${b.innerHTML}${own}</button>`
-                : `<button type="button" class="w-full rounded-xl border-2 border-dashed border-slate-300 p-3 text-sm font-medium text-slate-600 hover:border-slate-500 dark:border-slate-700 dark:text-slate-300" data-ship-open>${esc(__('اختر طريقة التوصيل'))}</button>`;
-        }
-        function openShip() {
-            const cur = addrRows().find((a) => a.id === addr.sel);
-            sdlg.querySelector('[data-ship-addr]').textContent = cur ? [cur.label, cur.line].filter(Boolean).join(' — ') : '';
-            if (!sdlg.open) sdlg.showModal();
-            setTimeout(() => ($('moShip').querySelector('[aria-checked=true]') || $('moShip').querySelector('[data-ship]:not(:disabled)'))?.focus(), 30);
-        }
-        $('moShipChange').onclick = openShip;
-        $('moShipSum').addEventListener('click', (e) => { if (e.target.closest('[data-ship-open]')) openShip(); });
-        sdlg.querySelectorAll('[data-ship-close]').forEach((b) => b.addEventListener('click', () => sdlg.close()));
-        sdlg.querySelector('[data-ship-addrchange]').onclick = () => { sdlg.close(); wantShip = true; openAddr(); };
+        function shipSum() { $('moShipBox').hidden = !addr.sel; }
+        function openShip() { if (!pdlg.open) openPay(); setTimeout(() => ($('moShip').querySelector('[aria-checked=true]') || $('moShip').querySelector('[data-ship]:not(:disabled)'))?.focus(), 30); }
         $('moShip').addEventListener('click', (e) => {
             const b = e.target.closest('[data-ship]'); if (!b || b.disabled) return;
             [ship.carrier, ship.courier] = [b.dataset.ship.split('|')[0], b.dataset.ship.split('|')[1] || null];
             ship.picked = true;
             renderShip(); schedule();
-            // شركة الشحن تكفي باختيارها، ومندوب المتجر يبقي النافذة لمنطقته ورسومه
-            if (ship.carrier !== '') setTimeout(() => sdlg.close(), 150);
         });
 
         // ── فرع الاستلام: فروع مصدر المخزون والمتوفر فيها من أصناف الطلب ──
         let branchSel = OLD.pickup_branch_id ? +OLD.pickup_branch_id : null;
         function renderBranches(list) {
-            $('moPickup').hidden = ful() !== 'pickup' || list.length < 2;
+            list = list.filter((b) => (M.myBranches || []).includes(b.id));
+            $('moPickup').hidden = ful() !== 'pickup' || !list.length;
             if (!list.some((b) => b.id === branchSel)) branchSel = (list.find((b) => b.store) || list[0])?.id ?? null;
             const lines = [...body.children].map((tr) => [+tr.querySelector('[data-f="product_id"]').value, +tr.querySelector('[data-f="quantity"]').value || 0]);
             const short = (b) => lines.some(([id, q]) => b.qty[id] !== undefined && b.qty[id] < q);
@@ -795,12 +758,7 @@
             due();
             lastFee = +t.fee || 0;
             ship.data = data.delivery; if (ful() === 'delivery') renderShip();
-            // بعد اختيار العنوان تُفتح نافذة شركات التوصيل إن لم يختر الموظف شركة بعد
-            // تُفتح حين يكون أمام الموظف اختيار فعلي: أكثر من طريقة، أو مندوب المتجر ومناطقه بلا منطقة مختارة
-            if (wantShip && ful() === 'delivery' && ship.data && !document.querySelector('dialog[open]')) {
-                wantShip = false;
-                if ($('moShip').querySelectorAll('[data-ship]:not(:disabled)').length > 1 || (ship.carrier === '' && store().zones.length && !$('moZone').value)) openShip();
-            }
+            if (pdlg.open) { $('moPayDue').textContent = money(total); due(); }
             // النسبة تتبع سعر القائمة الذي وصل الآن من الخادم
             if (discSync()) schedule();
             renderBranches(data.pickup || []);
@@ -830,16 +788,11 @@
         const pdlg = $('moPayDlg');
         function openPay() {
             sync();
-            const s = store(), b = $('moBranches').querySelector('input:checked')?.closest('label')?.querySelector('b')?.textContent;
-            const cur = addrRows().find((a) => a.id === addr.sel), via = $('moShip').querySelector('[aria-checked=true] b')?.textContent;
+            $('moPayErr').classList.add('hidden');
             const o = $('moParty').selectedOptions?.[0], phone = o?.dataset.phone || '';
             $('moPayDue').textContent = money(total);
             $('moPayParty').textContent = (o?.text || '').replace(phone ? ' · ' + phone : '', '').trim();
             $('moPayPhone').textContent = phone;
-            const dl = ful() === 'delivery';
-            pdlg.querySelector('[data-mo-fulico]').innerHTML = dl ? ico('later') : `<svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10 5.5 4h13L20 10M4 10h16v10H4zM9 20v-5h6v5"/></svg>`;
-            $('moPayFul').textContent = dl ? [__('توصيل'), via].filter(Boolean).join(' · ') : __('استلام من الفرع');
-            $('moPayFulSub').textContent = dl ? (cur ? cur.label || cur.line : '') : (b || s.branch || '');
             const n = [...body.children].reduce((a, tr) => a + (+tr.querySelector('[data-f="quantity"]').value || 0), 0);
             $('moPayItems').textContent = __('الأصناف') + ': ' + n.toLocaleString('en-US');
             $('moPayNote').value = $('moNotes').value; $('moPayNoteRow').hidden = !$('moNotes').value; $('moPayNoteBtn').hidden = !!$('moNotes').value;
@@ -852,20 +805,18 @@
         pdlg.querySelectorAll('[data-mo-payclose]').forEach((b) => b.addEventListener('click', () => pdlg.close()));
         // «تغيير» العميل يفتح البحث فوق النافذة كنقطة البيع، و«تغيير» الاستلام يغلقها ويرجع إلى اللوحة (أو نافذة التوصيل)
         pdlg.querySelectorAll('[data-mo-partychange]').forEach((b) => b.addEventListener('click', () => ($('moParty-pk') || $('moParty')).click()));
-        $('moParty').addEventListener('change', () => { if (!pdlg.open) return; if (ful() === 'delivery') pdlg.close(); else openPay(); });
-        pdlg.querySelectorAll('[data-mo-fulchange]').forEach((b) => b.addEventListener('click', () => {
-            pdlg.close();
-            if (ful() === 'delivery' && addr.sel) openShip(); else form.querySelector('[name=fulfilment]:checked')?.focus();
-        }));
+        $('moParty').addEventListener('change', () => { if (pdlg.open) openPay(); });
+
         $('moPayNoteBtn').onclick = () => { $('moPayNoteRow').hidden = false; $('moPayNoteBtn').hidden = true; $('moPayNote').focus(); };
         $('moPayNote').addEventListener('input', () => { $('moNotes').value = $('moPayNote').value; $('moNoteBox').hidden = false; $('moNoteBtn').hidden = true; });
         form.addEventListener('submit', (e) => {
             renumberPays();
-            const fail = (t) => { e.preventDefault(); if (pdlg.open) pdlg.close(); $('moErr').textContent = t; $('moErr').classList.remove('hidden'); };
+            // الخطأ داخل النافذة المفتوحة يبقى فيها (العنوان والتوصيل فيها الآن)، وقبل فتحها تحت الإجمالي
+            const fail = (t) => { e.preventDefault(); const box = pdlg.open ? $('moPayErr') : $('moErr'); box.textContent = t; box.classList.remove('hidden'); };
             if (!body.children.length) { fail(__('أضف صنفًا واحدًا على الأقل.')); return scan.focus(); }
             if (!$('moParty').value) { fail(__('اختر العميل.')); return ($('moParty-pk') || $('moParty')).click(); }
-            if (ful() === 'delivery' && !addr.sel) return fail(__('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.'));
             if (!pdlg.open) { e.preventDefault(); return openPay(); }
+            if (ful() === 'delivery' && !addr.sel) { fail(__('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.')); return openAddr(); }
             // النقد المستلم أكبر من المطلوب: يُرسل المطلوب، والفرق باقٍ للعميل
             const c = oneCash()?.querySelector('[data-p="amount"]'); if (c && +c.value > total && total > 0) c.value = total.toFixed(2);
             form.querySelectorAll('[data-mo-submit], [data-mo-go]').forEach((b) => b.disabled = true);
