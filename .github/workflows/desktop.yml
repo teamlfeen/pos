@@ -36,12 +36,10 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # طلب الدمج يبني ويندوز فقط: أجهزة ماك في GitHub تنفد أحيانًا فيُلغى البناء ويصل بريد فشل لا علاقة له بالكود.
+      # وماك يُبنى عند الدفع إلى main وعند التشغيل اليدوي.
       matrix:
-        include:
-          - os: windows-latest
-            platform: win32
-          - os: macos-latest
-            platform: darwin
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"windows-latest","platform":"win32"}]' || '[{"os":"windows-latest","platform":"win32"},{"os":"macos-latest","platform":"darwin"}]') }}
     runs-on: ${{ matrix.os }}
     env:
       HAS_WIN_CERT: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
