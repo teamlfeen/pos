@@ -21,7 +21,7 @@ class HelpCenter
         $s = preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '', $s);
         $s = strtr($s, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ؤ' => 'و', 'ئ' => 'ي']);
 
-        return trim(preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $s)));
+        return trim(preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{M}\p{N}\s]+/u', ' ', $s)));
     }
 
     /** كلمات السؤال التي لا تحدد موضوعًا (أدوات السؤال وأفعال عامة)، فلا يُشترط وجودها في المقالة */
@@ -31,6 +31,23 @@ class HelpCenter
         'make', 'for', 'of', 'in', 'on', 'at', 'by', 'with', 'from', 'about', 'and', 'or', 'is', 'are', 'was', 'be', 'it', 'its', 'my', 'me', 'we', 'our', 'you', 'your',
         'can', 'could', 'should', 'would', 'will', 'does', 'did', 'have', 'has', 'where', 'why', 'when', 'which', 'who', 'this', 'that', 'there', 'want', 'need', 'please',
         'way', 'use', 'get', 'create', 'any', 'some'];
+
+    /** كلمات الموضوع بالهندية والبنغالية ومقابلها الإنجليزي في المقالات وشرح الشاشات */
+    private const GLOSSARY = [
+        'रिटर्न' => 'return', 'वापसी' => 'return', 'रिफंड' => 'refund', 'बिल' => 'invoice', 'चालान' => 'invoice', 'इनवॉइस' => 'invoice', 'रसीद' => 'receipt',
+        'शिफ्ट' => 'shift', 'पाली' => 'shift', 'कैश' => 'cash', 'नकद' => 'cash', 'कार्ड' => 'card', 'भुगतान' => 'payment', 'पेमेंट' => 'payment',
+        'उत्पाद' => 'product', 'प्रोडक्ट' => 'product', 'सामान' => 'product', 'आइटम' => 'item', 'कीमत' => 'price', 'दाम' => 'price', 'मूल्य' => 'price',
+        'स्टॉक' => 'stock', 'इन्वेंटरी' => 'inventory', 'ग्राहक' => 'customer', 'कस्टमर' => 'customer', 'छूट' => 'discount', 'डिस्काउंट' => 'discount',
+        'प्रिंट' => 'print', 'प्रिंटर' => 'printer', 'रिपोर्ट' => 'report', 'टैक्स' => 'tax', 'वैट' => 'vat', 'कर्मचारी' => 'employee', 'स्टाफ' => 'employee',
+        'शाखा' => 'branch', 'ब्रांच' => 'branch', 'ऑर्डर' => 'order', 'मेनू' => 'menu', 'श्रेणी' => 'category', 'कैटेगरी' => 'category', 'बारकोड' => 'barcode',
+        'सप्लायर' => 'supplier', 'खरीद' => 'purchase', 'बिक्री' => 'sale', 'सेल' => 'sale', 'वेतन' => 'payroll', 'सैलरी' => 'payroll', 'छुट्टी' => 'leave',
+        'ফেরত' => 'return', 'রিটার্ন' => 'return', 'রিফান্ড' => 'refund', 'বিল' => 'invoice', 'চালান' => 'invoice', 'ইনভয়েস' => 'invoice', 'রসিদ' => 'receipt',
+        'শিফট' => 'shift', 'ক্যাশ' => 'cash', 'নগদ' => 'cash', 'কার্ড' => 'card', 'পেমেন্ট' => 'payment', 'পণ্য' => 'product', 'প্রোডাক্ট' => 'product',
+        'দাম' => 'price', 'মূল্য' => 'price', 'স্টক' => 'stock', 'গ্রাহক' => 'customer', 'কাস্টমার' => 'customer', 'ছাড়' => 'discount', 'ডিসকাউন্ট' => 'discount',
+        'প্রিন্ট' => 'print', 'প্রিন্টার' => 'printer', 'রিপোর্ট' => 'report', 'ট্যাক্স' => 'tax', 'ভ্যাট' => 'vat', 'কর্মচারী' => 'employee', 'শাখা' => 'branch',
+        'অর্ডার' => 'order', 'মেনু' => 'menu', 'ক্যাটাগরি' => 'category', 'বারকোড' => 'barcode', 'সরবরাহকারী' => 'supplier', 'ক্রয়' => 'purchase',
+        'বিক্রি' => 'sale', 'বিক্রয়' => 'sale', 'বেতন' => 'payroll', 'ছুটি' => 'leave',
+    ];
 
     /**
      * جذر خفيف للكلمة المطبّعة (مراجعة TAS-3767): بلا «ال» وحروف الجر الملتصقة بها، وبلا ألف التنوين وجمع «ات»، وجمع «أفعال» إلى مفرده،
@@ -48,6 +65,10 @@ class HelpCenter
         if (preg_match('/^ا(\p{L}{2})ا(\p{L})$/u', $w, $m)) {
             $w = $m[1].$m[2];
         }
+        // فعل المتكلم إلى أصله: «أفتح» ← «فتح»، و«أغلق» ← «غلق» (كيف أفتح وردية؟ لم يجد «فتح الوردية»)
+        if (preg_match('/^ا([^ال\P{Arabic}]\p{Arabic}{2})$/u', $w, $m)) {
+            $w = $m[1];
+        }
         // جمع الإنجليزية إلى مفرده: invoices ← invoice، categories ← category
         if (preg_match('/^[a-z]{4,}$/', $w)) {
             $w = preg_replace(['/ies$/', '/(?<!s)s$/'], ['y', ''], $w);
@@ -59,7 +80,9 @@ class HelpCenter
     /** كلمات البحث المؤثرة في السؤال: بلا أدوات السؤال، وإن لم يبق شيء فكل الكلمات */
     public static function terms(string $q): array
     {
-        $words = array_values(array_unique(array_filter(explode(' ', self::norm($q)), fn ($w) => mb_strlen($w) > 1)));
+        // الهندية والبنغالية (TAS-4069): المقالات عربية وإنجليزية، فتُترجم كلمات الموضوع بالمعجم، وما سواها (أدوات وأفعال) يُهمل
+        $words = array_map(fn ($w) => preg_match('/[\p{Devanagari}\p{Bengali}]/u', $w) ? (self::GLOSSARY[$w] ?? '') : $w, explode(' ', self::norm($q)));
+        $words = array_values(array_unique(array_filter($words, fn ($w) => mb_strlen($w) > 1)));
         $content = array_values(array_filter($words, fn ($w) => ! in_array($w, self::STOP, true) && ! in_array(self::stem($w), self::STOP, true)));
 
         return $content ?: $words;

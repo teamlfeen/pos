@@ -149,8 +149,9 @@ class SupportBox
                 || ($a->screens && collect($a->screens)->every(fn ($s) => $s === 'pos' || str_starts_with($s, 'pos.'))))->values();
         }
         // شرح الشاشات (مراجعة TAS-3767) بالمطابقة نفسها، ويُرتَّب مع المقالات بالدرجة
+        // والنص الإنجليزي دائمًا: كلمات الهندية والبنغالية تُترجم إلى الإنجليزية (HelpCenter::terms)
         $terms = HelpCenter::terms($q);
-        $topics = collect(Explain::topics($u->establishment))->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0], 6], [__($t[2]).' '.$t[2], 1]])])
+        $topics = collect(Explain::topics($u->establishment))->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0].' '.__($t[0], [], 'en'), 6], [__($t[2]).' '.$t[2].' '.__($t[2], [], 'en'), 1]])])
             ->filter(fn ($x) => $x['score'] !== null);
 
         return $articles->map(fn ($a) => ['title' => $a->label(), 'text' => (string) $a->intro(), 'url' => HelpCenter::url('article', [$a->category, $a]), 'kind' => 'article', 'score' => $a->score]

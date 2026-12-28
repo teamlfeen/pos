@@ -209,5 +209,22 @@ class SupportBoxTest extends TestCase
         $this->assertSame(route('invoices.index'), $r->json('links.0.url'));
         $this->assertContains('Invoices & returns', array_column($this->postJson(route('me.help.ask'), ['q' => 'Where are my invoices?'])->json('links'), 'title'));
         $this->assertSame('Items and prices', $this->postJson(route('me.help.ask'), ['q' => 'How can I add new items?'])->json('links.0.title'));
+        $this->assertSame('Shifts', $this->postJson(route('me.help.ask'), ['q' => 'How do I close my shift?'])->json('links.0.title'));
+    }
+
+    public function test_shift_questions_and_hindi_or_bengali_questions_find_their_screen(): void
+    {
+        // «أفتح» تطابق «فتح الوردية»، والوردية لها شرح وصفحتها
+        $r = $this->actingAs($this->owner)->postJson(route('me.help.ask'), ['q' => 'كيف أفتح وردية جديدة؟'])->assertOk();
+        $this->assertSame('الورديات', $r->json('links.0.title'));
+        $this->assertSame(route('sessions.index'), $r->json('links.0.url'));
+
+        // الهندية والبنغالية: كلمات الموضوع تُترجم فتجد الشاشة نفسها، والأدوات والأفعال لا تُشترط
+        $this->owner->forceFill(['ui_prefs' => ['locale' => 'hi']])->save();
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'मैं बिल का रिटर्न कैसे करूँ?'])->assertOk();
+        $this->assertSame(route('invoices.index'), $r->json('links.0.url'));
+        $this->owner->forceFill(['ui_prefs' => ['locale' => 'bn']])->save();
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'শিফট কীভাবে বন্ধ করব?'])->assertOk();
+        $this->assertSame(route('sessions.index'), $r->json('links.0.url'));
     }
 }
