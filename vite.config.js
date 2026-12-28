@@ -124,6 +124,10 @@ export default defineConfig({
         target: LEGACY_JS,
         // التنسيق يبقى بهدفه الحديث، ونسخة المحركات القديمة يكتبها legacyCss
         cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4'],
+        // ملف ‎.mjs (عامل pdf.js في تعبئة المستندات، TAS-4065) يُكتب ‎.js: خوادم النشر ترسل ‎.mjs بنوع application/octet-stream فيرفض المتصفح تشغيله
+        rolldownOptions: {
+            output: { assetFileNames: (a) => ((a.names?.[0] ?? a.name ?? '').endsWith('.mjs') ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]') },
+        },
     },
     plugins: [
         laravel({
