@@ -305,9 +305,9 @@
         <main class="w-full flex-1 px-6 pb-6 pt-3 2xl:px-10">
             {{-- عنوان الصفحة وأزرارها ثابتة تحت الرأس عند التمرير (الشاشات من sm؛ --stick = ارتفاع الرأس، من app.js) --}}
             {{-- العنوان والأزرار في صف واحد، والوصف تحتهما بكامل العرض (الجوال: العنوان ثم الوصف ثم الأزرار) --}}
-            <div id="pageHead" @class(['-mx-6 grid items-center gap-x-4 bg-slate-50 px-6 transition-shadow print:hidden sm:grid-cols-[minmax(min(50%,24rem),1fr)_auto] 2xl:-mx-10 2xl:px-10 dark:bg-slate-950', 'mb-3 gap-y-1 py-3 sm:sticky sm:top-[var(--stick,0px)] sm:z-[25]' => ! request()->routeIs('pos'), 'mb-2 gap-y-0 py-1.5 grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[auto_1fr]' => request()->routeIs('pos')])>
+            <div id="pageHead" @class(['-mx-6 grid items-center gap-x-4 bg-slate-50 px-6 transition-shadow print:hidden sm:grid-cols-[minmax(min(50%,24rem),1fr)_auto] 2xl:-mx-10 2xl:px-10 dark:bg-slate-950', 'mb-3 gap-y-1 py-3 sm:sticky sm:top-[var(--stick,0px)] sm:z-[25]' => ! request()->routeIs('pos', 'online-orders.create'), 'mb-2 gap-y-0 py-1.5 grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[auto_1fr]' => request()->routeIs('pos', 'online-orders.create')])>
                 {{-- نقطة البيع: رأس مضغوط — العنوان ووصفه في عمود، والأزرار صف واحد بمحاذاتهما، بلا فراغ تحته --}}
-                @php $compactHead = request()->routeIs('pos'); @endphp
+                @php $compactHead = request()->routeIs('pos', 'online-orders.create'); @endphp
                 @isset($titleAside)
                     {{-- عنصر بجوار العنوان (مثل مبدّل لوحة الفروع والمتجر، طلب حسن #35) --}}
                     <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 max-sm:flex-nowrap sm:col-start-1 sm:row-start-1 sm:justify-start">

@@ -149,7 +149,9 @@ class ManualStoreOrderTest extends TestCase
     {
         $this->actingAs($this->owner)->get(route('online-orders.index'))->assertOk()->assertSee(route('online-orders.create'), false);
         $this->get(route('online-orders.create'))->assertOk()
-            ->assertSee('moScan', false)->assertSee(__('الطلب فارغ'))->assertSee(__('طريقة الاستلام'))->assertSee(__('طريقة التوصيل'))->assertSee(__('إنشاء الطلب'));
+            ->assertSee('moScan', false)->assertSee(__('الطلب فارغ'))->assertSee(__('طريقة الاستلام'))->assertSee(__('طريقة التوصيل'))->assertSee(__('إنشاء الطلب'))
+            // تصحيح حسن #10: نافذة الدفع كنافذة نقطة البيع (منتقي الطريقة، وفئات النقد والباقي)، ولا زر مساعدة عائم كنقطة البيع
+            ->assertSee('id="moPick"', false)->assertSee('id="moPmList"', false)->assertSee('id="moNotesBox"', false)->assertDontSee('id="helpFab"', false);
     }
 
     public function test_payment_is_picked_from_method_buttons_like_the_pos_and_prices_carry_the_riyal_symbol(): void

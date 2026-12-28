@@ -2087,5 +2087,10 @@
     "اختر عنوان التوصيل لعرض شركات التوصيل وأسعارها.": "Choose the delivery address to see the delivery companies and their prices.",
     "تغيير طريقة التوصيل": "Change delivery method",
     "اختر طريقة التوصيل": "Choose a delivery method",
-    "عند التسليم": "On delivery"
+    "عند التسليم": "On delivery",
+    "يدفع العميل من رابط LFEEN Pay": "The customer pays from an LFEEN Pay link",
+    "يُحصَّل كاملًا عند التسليم": "Collected in full on delivery",
+    "المبلغ المستلم": "Amount received",
+    "الباقي عند التسليم": "Due on delivery",
+    "الأصناف": "Items"
 }

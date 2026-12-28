@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Route;
 class HelpPanel
 {
     /** شاشات لا يظهر فيها الزر: البيع والمطبخ والعرض، حيث يغطي أزرار العمل */
-    public const HIDDEN_ON = ['pos', 'pos.*', 'rentals.pos', 'kitchen.*', 'display.*', 'customer-screen.*', 'price-checkers.*', 'screen', 'onboarding*'];
+    public const HIDDEN_ON = ['pos', 'pos.*', 'rentals.pos', 'online-orders.create', 'kitchen.*', 'display.*', 'customer-screen.*', 'price-checkers.*', 'screen', 'onboarding*'];
 
     public static function visible(?User $u): bool
     {
