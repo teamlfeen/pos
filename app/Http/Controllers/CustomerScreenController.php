@@ -238,6 +238,9 @@ class CustomerScreenController extends Controller
 
         return [
             'uuid' => $tx->uuid,
+            // استرداد مرتجع إلى البطاقة نفسها (BUG-5211): refund_of = intentUUID لعملية الشراء في نير باي
+            'type' => $tx->type,
+            'refund_of' => $tx->type === 'refund' ? ($tx->raw['refund_of'] ?? null) : null,
             'amount' => (float) $tx->amount,
             'minor' => (int) round($tx->amount * 100),
             'currency' => 'SAR',

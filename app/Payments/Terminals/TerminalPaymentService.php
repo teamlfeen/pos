@@ -189,11 +189,17 @@ class TerminalPaymentService
         });
     }
 
-    /** يفتح استردادًا على البطاقة لعملية مقبولة صدرت بها فاتورة (التطبيق يقرأ البطاقة ثم يرسل النتيجة إلى complete) */
-    public function startRefund(TerminalTransaction $purchase, float $amount, User $user): TerminalTransaction
+    /**
+     * يفتح استردادًا على البطاقة لعملية مقبولة صدرت بها فاتورة (التطبيق يقرأ البطاقة ثم يرسل النتيجة إلى complete).
+     * ومن مرتجع نقطة البيع (BUG-5211) يُفتح على صندوق المرتجع لتلتقطه شاشة العميل المربوطة به.
+     */
+    public function startRefund(TerminalTransaction $purchase, float $amount, User $user, ?CashRegister $register = null, array $raw = []): TerminalTransaction
     {
         if ($purchase->type !== 'purchase' || $purchase->status !== 'approved') {
             throw new InvalidArgumentException('لا يُسترد إلا من عملية شراء مقبولة.');
+        }
+        if ($register && $register->branch_id !== $purchase->terminal->branch_id) {
+            throw new InvalidArgumentException('الجهاز تابع لفرع آخر.');
         }
         $refunded = (float) TerminalTransaction::where('raw->refund_of', $purchase->uuid)->where('status', 'approved')->sum('amount');
         if ($amount - ((float) $purchase->amount - $refunded) > 0.004) {
@@ -203,13 +209,13 @@ class TerminalPaymentService
         return TerminalTransaction::create([
             'uuid' => (string) Str::uuid(),
             'payment_terminal_id' => $purchase->payment_terminal_id,
-            'cash_register_id' => $purchase->cash_register_id,
+            'cash_register_id' => $register?->id ?? $purchase->cash_register_id,
             'source_type' => $purchase->source_type,
             'source_id' => $purchase->source_id,
             'type' => 'refund',
             'amount' => round($amount, 2),
             'user_id' => $user->id,
-            'raw' => ['category' => 'sale_return', 'refund_of' => $purchase->uuid],
+            'raw' => ['category' => 'sale_return', 'refund_of' => $purchase->uuid] + $raw,
         ]);
     }
 }

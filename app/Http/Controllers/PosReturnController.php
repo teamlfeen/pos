@@ -50,6 +50,7 @@ class PosReturnController extends Controller
             'items.*.serials.*' => ['string', 'max:60'],
             'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'exchange', 'bnpl', 'online'])],
             'refund.payment_terminal_id' => ['nullable', 'integer'],
+            'refund.terminal_transaction' => ['nullable', 'uuid'], // استرداد نير باي من شاشة العميل (BUG-5211)
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],
             'reason' => ['nullable', 'string', 'max:255'],
@@ -134,6 +135,9 @@ class PosReturnController extends Controller
             'bnpl' => collect(ReturnService::bnplPayments($invoice))->map(fn ($b) => ['name' => $b['name'], 'amount' => $b['amount'], 'left' => $b['left'], 'online' => (bool) $b['online_payment_id']])->values(),
             // رابط الدفع بالبطاقة (TAS-3358): الرد إلى البطاقة نفسها عبر البوابة
             'cards' => collect(ReturnService::cardPayments($invoice))->map(fn ($c) => ['name' => $c['name'], 'amount' => $c['amount'], 'left' => $c['left']])->values(),
+            // «شبكة» بنير باي (BUG-5211): تُرد إلى البطاقة نفسها على شاشة العميل
+            'tap' => collect(ReturnService::tapPayments($invoice))->map(fn ($t) => ['amount' => $t['amount'], 'left' => $t['left'], 'label' => $t['label'], 'masked_pan' => $t['masked_pan']])->values(),
+            'tap_url' => route('pos.returns.tap', $invoice),
             'bnpl_refund' => SalesPolicy::for($invoice->establishment)['returns']['bnpl_refund'],
             'returned_total' => (float) $notes->sum('total'),
             'returns' => $notes->map(fn ($n) => ['number' => $n->number, 'total' => (float) $n->total, 'url' => route('invoices.show', $n)])->values(),

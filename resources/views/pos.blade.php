@@ -2446,6 +2446,9 @@
 
         // ===== المرتجع والاستبدال السريع =====
         let rInv = null, rM = 'exchange', exCredit = null;
+        // استرداد نير باي المقبول على البطاقة (BUG-5211): يبقى للمرتجع فلا يُسترد مرتين إن رُفض الإصدار لسبب آخر
+        let rTap = null;
+        const rTapLeft = () => (rInv?.tap || []).reduce((s, t) => s + t.left, 0);
         const RM = [{k: 'exchange', n: __('استبدال')}, {k: 'cash', n: __('نقد')}, {k: 'card', n: __('شبكة')}, {k: 'transfer', n: __('تحويل')}, {k: 'credit', n: __('على الحساب')}, {k: 'gift_card', n: __('قسيمة رصيد')}];
         const qty3 = n => String(Math.round(n * 1000) / 1000);
         function returns(number = null) {
@@ -2548,7 +2551,7 @@
                 const res = await fetch(`{{ route('pos.returns.lookup') }}?q=${encodeURIComponent(q)}`, {headers: {'Accept': 'application/json'}});
                 const data = await res.json();
                 if (!res.ok) throw new Error(errText(data));
-                rInv = data; rM = data.bnpl.some(b => b.left > 0) && data.bnpl_refund !== 'any' ? 'bnpl' : data.cards.some(c => c.left > 0) ? 'online' : 'exchange'; renderReturn(); $('rForm').classList.remove('hidden'); $('rHint').classList.add('hidden');
+                rInv = data; rTap = null; rM = data.bnpl.some(b => b.left > 0) && data.bnpl_refund !== 'any' ? 'bnpl' : data.cards.some(c => c.left > 0) ? 'online' : 'exchange'; renderReturn(); $('rForm').classList.remove('hidden'); $('rHint').classList.add('hidden');
                 $('rItems').querySelector('input[data-rq]:not([disabled])')?.focus();
             } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? __('المرتجع يحتاج إلى اتصال بالخادم.') : err.message; $('rErr').classList.remove('hidden'); $('rForm').classList.add('hidden'); $('rQ').select(); }
         });
@@ -2569,17 +2572,20 @@
             const bOnly = v.bnpl.length && v.bnpl_refund !== 'any' && v.bnpl.reduce((s, b) => s + b.amount, 0) >= v.total - 0.01;
             // رابط الدفع بالبطاقة (TAS-3358): الرد إلى البطاقة نفسها عبر البوابة، وهو الافتراضي
             const cLeft = v.cards.reduce((s, c) => s + c.left, 0), cName = v.cards.map(c => c.name).join(__('، '));
-            const off = {credit: !v.party, card: !terminals.length, transfer: !accounts.length, bnpl: bLeft <= 0, online: cLeft <= 0};
+            // نير باي (BUG-5211): «شبكة» تُرد إلى البطاقة نفسها على شاشة العميل، وإلا تُسجَّل على جهاز يدوي
+            const tLeft = rTapLeft(), tCard = (v.tap || []).find(t => t.left > 0);
+            const off = {credit: !v.party, card: !cardTerms.length && tLeft <= 0, transfer: !accounts.length, bnpl: bLeft <= 0, online: cLeft <= 0};
             if (bOnly) ['cash', 'card', 'transfer', 'credit', 'gift_card', ...(v.bnpl_refund === 'same' ? ['exchange'] : [])].forEach(k => off[k] = 'policy');
             if (off[rM]) rM = bLeft > 0 ? 'bnpl' : cLeft > 0 ? 'online' : 'exchange';
             const RMs = [...(v.bnpl.length ? [{k: 'bnpl', n: bName}] : []), ...(v.cards.length ? [{k: 'online', n: __('إلى البطاقة')}] : []), ...RM];
             $('rMethods').innerHTML = RMs.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (off[x.k] === 'policy' ? __('سياسة المنشأة: يُرد المبلغ عبر :x').replace(':x', bName) : x.k === 'credit' ? __('الفاتورة بدون عميل') : x.k === 'online' ? __('رُدّ كل ما دُفع بالبطاقة') : __('غير متاح')) + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
-            $('rCard').classList.toggle('hidden', rM !== 'card'); $('rCard').classList.toggle('grid', rM === 'card');
+            const manualCard = rM === 'card' && tLeft <= 0;
+            $('rCard').classList.toggle('hidden', !manualCard); $('rCard').classList.toggle('grid', manualCard);
             $('rTransfer').classList.toggle('hidden', rM !== 'transfer'); $('rTransfer').classList.toggle('grid', rM === 'transfer');
             const pre = v.paid_by.filter(m => ['points', 'cashback', 'lfeen_points', 'gift_card'].includes(m)).map(m => m === 'points' ? __('النقاط') : m === 'cashback' ? __('الكاش باك') : m === 'lfeen_points' ? __('نقاط لفين') : __('بطاقة الهدية'));
             if (bLeft > 0 && rM !== 'bnpl' && v.bnpl_refund !== 'any' && !(rM === 'exchange' && v.bnpl_refund === 'same_or_exchange')) pre.push(bName);
             const bOnline = v.bnpl.some(b => b.online && b.left > 0);
-            $('rNote').textContent = ({bnpl: bOnline ? __('يُسترد المبلغ آليًا عبر :x، وتُخفَّض أقساط العميل بقدره.').replace(':x', bName) : __('يُسجَّل ردًا على حساب :x. نفّذ الاسترداد من بوابة :x.').replaceAll(':x', bName),online: __('يُسترد المبلغ آليًا إلى :x عبر بوابة الدفع، بحد أقصى :y، ويصل إلى العميل حسب بنكه.').replace(':x', cName).replace(':y', money(cLeft)), exchange: __('يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.'), gift_card: __('يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.'), credit: __('يُخصم المبلغ من رصيد العميل.'), cash: __('يُصرف من درج هذا الصندوق.'), card: __('يُسجَّل ردًا على البطاقة من جهاز الشبكة.'), transfer: __('يُسجَّل تحويلًا من الحساب المختار.')}[rM])
+            $('rNote').textContent = ({bnpl: bOnline ? __('يُسترد المبلغ آليًا عبر :x، وتُخفَّض أقساط العميل بقدره.').replace(':x', bName) : __('يُسجَّل ردًا على حساب :x. نفّذ الاسترداد من بوابة :x.').replaceAll(':x', bName),online: __('يُسترد المبلغ آليًا إلى :x عبر بوابة الدفع، بحد أقصى :y، ويصل إلى العميل حسب بنكه.').replace(':x', cName).replace(':y', money(cLeft)), exchange: __('يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.'), gift_card: __('يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.'), credit: __('يُخصم المبلغ من رصيد العميل.'), cash: __('يُصرف من درج هذا الصندوق.'), card: tLeft > 0 ? __('يُرد المبلغ إلى البطاقة نفسها :x على شاشة العميل، بحد أقصى :y. يقرّب العميل بطاقته عند التنفيذ.').replace(':x', [tCard?.label, tCard?.masked_pan ? '⁦' + tCard.masked_pan.slice(-4) + '⁩' : ''].filter(Boolean).join(' ')).replace(':y', money(tLeft)) : __('يُسجَّل ردًا على البطاقة من جهاز الشبكة.'), transfer: __('يُسجَّل تحويلًا من الحساب المختار.')}[rM])
                 + (pre.length ? ' ' + __('ما سُدِّد بـ:x يُردّ إليها تلقائيًا بنسبته.').replace(':x', pre.join(__(' و'))) : '');
             rSum();
         }
@@ -2601,7 +2607,23 @@
             const items = rLines(); if (!items.length) return;
             if (!OPEN) { $('rErr').textContent = __('افتح وردية على الصندوق أولًا.'); return $('rErr').classList.remove('hidden'); }
             const refund = {method: rM};
-            if (rM === 'card') Object.assign(refund, {payment_terminal_id: +$('rTerm').value, reference: $('rCardRef').value || null});
+            if (rM === 'card' && rTapLeft() > 0) {
+                // نير باي (BUG-5211): الاسترداد على شاشة العميل أولًا، ثم يصدر المرتجع بعمليته
+                const amt = Math.round(items.reduce((s, l) => s + l.refund, 0) * 100) / 100;
+                if (rTap && Math.abs(rTap.amount - amt) > 0.004) { $('rErr').textContent = __('استُرد :x إلى بطاقة العميل في محاولة سابقة. أعد الكميات لتطابقه.').replace(':x', money(rTap.amount)); return $('rErr').classList.remove('hidden'); }
+                if (!rTap) {
+                    $('rBtn').disabled = true; $('rErr').classList.add('hidden');
+                    try {
+                        const r = await tapRun({}, {terminal_id: SCREEN_CARD?.terminal_id, name: __('شبكة — على شاشة العميل')}, amt, {url: rInv.tap_url, refund: true});
+                        rTap = {uuid: r.uuid, amount: amt};
+                    } catch (err) {
+                        $('rBtn').disabled = false;
+                        if (err.tap === 'retry') return setTimeout(() => $('rForm').requestSubmit(), 0);
+                        $('rErr').textContent = err.message; return $('rErr').classList.remove('hidden');
+                    }
+                }
+                refund.terminal_transaction = rTap.uuid;
+            } else if (rM === 'card') Object.assign(refund, {payment_terminal_id: +$('rTerm').value, reference: $('rCardRef').value || null});
             if (rM === 'transfer') Object.assign(refund, {financial_account_id: +$('rAcc').value, reference: $('rTrRef').value || null});
             const reason = $('rReason').value || $('rReasonText').value.trim() || null;
             $('rBtn').disabled = true; $('rErr').classList.add('hidden');
@@ -3161,8 +3183,12 @@
             });
         }
         function tapBadge(text, kind) { $('tapBadge').textContent = text; $('tapBadge').className = 'badge shrink-0 badge-' + kind; }
-        async function tapRun(p, t, amt) {
+        // o.refund: استرداد مرتجع إلى البطاقة نفسها (BUG-5211) برابط بدئه o.url، وبعد الفشل: إعادة المحاولة أو طريقة أخرى
+        async function tapRun(p, t, amt, o = {}) {
             const d = $('tapDlg');
+            $('tapTitle').textContent = o.refund ? __('الاسترداد إلى البطاقة على شاشة العميل') : __('الدفع بالبطاقة على شاشة العميل');
+            $('tapHint').textContent = o.refund ? __('اطلب من العميل أن يقرّب البطاقة التي دفع بها من شاشة العميل.') : __('اطلب من العميل أن يقرّب بطاقته أو جواله من شاشة العميل.');
+            $('tapAmount').classList.toggle('hidden', !!o.refund); $('tapFailAct').classList.toggle('grid-cols-3', !o.refund); $('tapFailAct').classList.toggle('grid-cols-2', !!o.refund);
             $('tapAmt').textContent = money(amt); $('tapTerm').textContent = t.terminal_id ? __('نير باي · جهاز :t').replace(':t', t.terminal_id) : t.name;
             $('tapErr').classList.add('hidden'); $('tapWaitAct').classList.remove('hidden'); $('tapFailAct').classList.add('hidden'); $('tapFailAct').classList.remove('grid');
             $('tapHint').classList.remove('hidden'); tapBadge(__('بانتظار العميل'), 'warn'); tapSteps(-1); $('tapSt').textContent = TAP_TEXT.sent;
@@ -3172,13 +3198,13 @@
             d.showModal();
             let r;
             try {
-                r = await Terminals.pay(BRIDGE.replace('__T__', t.id), register, amt, (m, x) => {
+                r = await Terminals.pay(o.url || BRIDGE.replace('__T__', t.id), register, amt, (m, x) => {
                     if (x?.resumed) { $('tapSt').textContent = m; return; }
                     const stage = x?.claimed ? (x.stage || 'waiting') : null;
                     tapSteps(stage ? TAP_STEP[stage] : -1);
                     $('tapSt').textContent = stage ? TAP_TEXT[stage] : TAP_TEXT.sent;
                     if (x?.amount) $('tapAmt').textContent = money(x.amount);
-                    tapBadge(stage ? __('العميل يدفع') : __('بانتظار العميل'), 'warn');
+                    tapBadge(stage ? (o.refund ? __('جارٍ الاسترداد') : __('العميل يدفع')) : __('بانتظار العميل'), 'warn');
                     c.disabled = !!x?.claimed; c.textContent = x?.claimed ? __('يلغي العميل من شاشته') : __('إلغاء');
                 });
             } catch (e) { r = {status: 'failed', message: e.message || __('تعذّر الاتصال بالخادم.')}; }
@@ -3188,20 +3214,21 @@
                 $('tapWaitAct').classList.add('hidden');
                 await new Promise(ok => setTimeout(ok, 900));
                 d.close();
+                if (o.refund) return r;
                 const got = +(r.amount ?? amt);
                 p.tx = {uuid: r.uuid, amount: got, terminal: t.id}; p.reference = r.rrn;
                 // وافق العميل على مبلغ محاولة سابقة: تُسجَّل دفعة به، والباقي بطريقة أخرى
                 if (Math.abs(got - amt) > 0.004) { p.amount = money(got); p.fixed = true; renderPays(); throw new Error(__('وافقت البطاقة على :x من المحاولة السابقة، وسُجّلت دفعة به. أكمل الباقي.').replace(':x', money(got))); }
                 return;
             }
-            tapBadge(__('لم يتم الدفع'), 'bad'); $('tapHint').classList.add('hidden');
+            tapBadge(o.refund ? __('لم يتم الاسترداد') : __('لم يتم الدفع'), 'bad'); $('tapHint').classList.add('hidden');
             $('tapSt').textContent = '';
             $('tapErr').textContent = (TAP_WHY[r.status] || TAP_WHY.failed) + (r.message && r.message !== TAP_WHY[r.status] ? ' ' + r.message : '');
             $('tapErr').classList.remove('hidden'); $('tapWaitAct').classList.add('hidden'); $('tapFailAct').classList.remove('hidden'); $('tapFailAct').classList.add('grid');
             $('tapRetry').focus();
             const choice = await new Promise(ok => { $('tapRetry').onclick = () => ok('retry'); $('tapAmount').onclick = () => ok('amount'); $('tapOther').onclick = () => ok('other'); d.oncancel = e => { e.preventDefault(); ok('other'); }; });
             d.close();
-            const err = new Error(__('لم يتم الدفع على شاشة العميل: ') + $('tapErr').textContent); err.tap = choice; throw err;
+            const err = new Error((o.refund ? __('لم يتم الاسترداد على شاشة العميل: ') : __('لم يتم الدفع على شاشة العميل: ')) + $('tapErr').textContent); err.tap = choice; throw err;
         }
         // بعد الفشل: إعادة المحاولة بالمبلغ نفسه، أو مبلغ أقل بالبطاقة (والباقي بطريقة أخرى)، أو اختيار طريقة أخرى
         function tapAfter(choice) {

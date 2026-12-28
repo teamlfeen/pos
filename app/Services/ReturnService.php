@@ -12,8 +12,10 @@ use App\Models\InvoicePayment;
 use App\Models\OnlinePayment;
 use App\Models\Product;
 use App\Models\SerialNumber;
+use App\Models\TerminalTransaction;
 use App\Models\User;
 use App\Payments\Bnpl;
+use App\Payments\Terminals\TerminalManager;
 use App\Support\DocumentNumber;
 use App\Support\SalesPolicy;
 use App\Support\ZatcaQr;
@@ -232,7 +234,16 @@ class ReturnService
                 ...$cardRefunds,
                 ['amount' => $rest] + $refund,
             ];
-            $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
+            // نير باي (BUG-5211): الحركة سجّلتها عملية الاسترداد على البطاقة، فتُربط بالإشعار ولا تتكرر
+            $charged = [];
+            if ($refund['method'] === 'card' && ! empty($refund['terminal_transaction'])) {
+                $tx = $this->tapRefund($original, $refund['terminal_transaction'], $rest, $user);
+                $refunds[count($refunds) - 1] = ['method' => 'card', 'amount' => $rest, 'payment_terminal_id' => $tx->payment_terminal_id, 'reference' => $tx->rrn,
+                    'meta' => array_filter(['card_scheme' => $tx->card_scheme, 'masked_pan' => $tx->masked_pan, 'auth_code' => $tx->auth_code,
+                        'terminal_transaction' => $tx->uuid, 'refund_of' => $tx->raw['refund_of'] ?? null, 'provider' => $tx->terminal->driver])];
+                $charged[count($refunds) - 1] = $tx;
+            }
+            $this->sales->applyPayments($note, $register, $refunds, $charged, $original->party, $user, 'out', 'sale_return');
             // الاسترداد الآلي من المزود آخر خطوة: إن رفضه المزود يُلغى المرتجع كله
             foreach ([...$bnplRefunds, ...$cardRefunds] as $r) {
                 if ($online = OnlinePayment::find($r['meta']['online_payment_id'] ?? 0)) {
@@ -322,6 +333,45 @@ class ReturnService
                 'left' => max(0, StorePayments::refundable($p)),
                 'reference' => $p->merchant_reference,
             ])->values()->all();
+    }
+
+    /**
+     * دفعات «شبكة» بنير باي على الفاتورة (BUG-5211): تُرد إلى البطاقة نفسها بقراءتها على شاشة العميل، لا بجهاز يدوي.
+     * left = المدفوع ناقص ما استُرد منه على البطاقة.
+     *
+     * @return list<array{tx: TerminalTransaction, amount: float, left: float, label: ?string, masked_pan: ?string}>
+     */
+    public static function tapPayments(Invoice $original): array
+    {
+        $uuids = $original->payments->where('method', 'card')->map(fn ($p) => $p->meta['terminal_transaction'] ?? null)->filter()->values();
+        if ($uuids->isEmpty()) {
+            return [];
+        }
+        $manager = app(TerminalManager::class);
+
+        return TerminalTransaction::with('terminal')->whereIn('uuid', $uuids)->where('type', 'purchase')->where('status', 'approved')->orderBy('id')->get()
+            ->filter(fn (TerminalTransaction $tx) => $tx->terminal && $manager->runsOnApp($tx->terminal))
+            ->map(function (TerminalTransaction $tx) {
+                $refunded = (float) TerminalTransaction::where('raw->refund_of', $tx->uuid)->where('status', 'approved')->sum('amount');
+
+                return ['tx' => $tx, 'amount' => (float) $tx->amount, 'left' => max(0, round((float) $tx->amount - $refunded, 2)),
+                    'label' => TerminalTransaction::schemeLabel($tx->card_scheme), 'masked_pan' => $tx->masked_pan];
+            })->values()->all();
+    }
+
+    /** الرد بالشبكة بعملية استرداد قبلتها شاشة العميل لهذه الفاتورة بالمبلغ نفسه ولم تُربط بمرتجع آخر */
+    private function tapRefund(Invoice $original, string $uuid, float $rest, User $user): TerminalTransaction
+    {
+        $tx = TerminalTransaction::with('terminal')->lockForUpdate()->where('uuid', $uuid)->first();
+        if (! $tx || $tx->type !== 'refund' || $tx->status !== 'approved' || $tx->user_id !== $user->id
+            || $tx->source_type !== $original->getMorphClass() || (int) $tx->source_id !== $original->id) {
+            throw ValidationException::withMessages(['refund' => __('استرد المبلغ على بطاقة العميل من شاشة العميل أولًا.')]);
+        }
+        if (abs((float) $tx->amount - $rest) > 0.004) {
+            throw ValidationException::withMessages(['refund' => __('المسترد على البطاقة (:x) لا يساوي مبلغ المرتجع (:y). أعد الكميات كما كانت عند الاسترداد.', ['x' => number_format((float) $tx->amount, 2), 'y' => number_format($rest, 2)])]);
+        }
+
+        return $tx;
     }
 
     /** أسطر الرد إلى البطاقة: الباقي كله، بحد ما بقي للاسترداد من دفعات البطاقة بالترتيب */

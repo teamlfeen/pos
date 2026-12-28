@@ -2135,5 +2135,12 @@
     "NFC مطفأ في جهاز شاشة العميل. شغّله من إعدادات الجهاز.": "NFC is off on the customer screen device. Turn it on in the device settings.",
     "شاشة العميل ليست تطبيق لفين على جهاز أندرويد فيه NFC.": "The customer screen is not the LFEEN app on an Android device with NFC.",
     "جهاز شاشة العميل لا يدعم NFC، فلا يقرأ البطاقات.": "The customer screen device has no NFC, so it cannot read cards.",
-    "ابدأ الدفع من الشاشة أولًا.": "Start the payment on the screen first."
+    "ابدأ الدفع من الشاشة أولًا.": "Start the payment on the screen first.",
+    "الاسترداد إلى البطاقة على شاشة العميل": "Refund to card on the customer display",
+    "اطلب من العميل أن يقرّب البطاقة التي دفع بها من شاشة العميل.": "Ask the customer to tap the card they paid with on the customer display.",
+    "جارٍ الاسترداد": "Refunding",
+    "لم يتم الاسترداد": "Not refunded",
+    "لم يتم الاسترداد على شاشة العميل: ": "The refund on the customer display did not complete: ",
+    "يُرد المبلغ إلى البطاقة نفسها :x على شاشة العميل، بحد أقصى :y. يقرّب العميل بطاقته عند التنفيذ.": "The amount is refunded to the same card :x on the customer display, up to :y. The customer taps the card when you confirm.",
+    "استُرد :x إلى بطاقة العميل في محاولة سابقة. أعد الكميات لتطابقه.": ":x was already refunded to the customer's card in a previous attempt. Set the quantities to match it."
 }

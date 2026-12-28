@@ -1428,6 +1428,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
     Route::get('/pos/returns/lookup', [PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
     Route::post('/pos/returns', [PosReturnController::class, 'store'])->name('pos.returns.store');
+    Route::post('/pos/returns/{invoice}/tap', [TerminalBridgeController::class, 'refund'])->middleware('throttle:30,1')->name('pos.returns.tap');
 
     // البريد (TAS-2689): الوارد والمرسل وسلاسل الرد، وإرسال المستندات من بريد المنشأة أو الفرع
     Route::controller(MailController::class)->group(function () {

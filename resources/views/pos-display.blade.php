@@ -189,7 +189,7 @@
 <div id="tap" hidden class="fixed inset-0 z-40 flex items-center justify-center bg-slate-50/95 p-8 dark:bg-slate-950/95" role="dialog" aria-modal="true" aria-labelledby="tapTitle">
     <div class="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-xl dark:border-slate-800 dark:bg-slate-900">
         <svg class="mx-auto size-20 text-slate-900 dark:text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8.5 6.5a8 8 0 0 1 0 11M12 4a11.5 11.5 0 0 1 0 16M5 9a4.5 4.5 0 0 1 0 6"/><path d="M15.5 2a15 15 0 0 1 0 20"/></svg>
-        <div class="mt-6 text-sm text-slate-500">{{ __('المبلغ المطلوب') }}</div>
+        <div id="tapLabel" class="mt-6 text-sm text-slate-500">{{ __('المبلغ المطلوب') }}</div>
         <div class="text-6xl font-bold tabular-nums" dir="ltr"><span id="tapAmount"></span> <span class="text-2xl font-semibold text-slate-500">{{ __('ر.س') }}</span></div>
         <div id="tapTitle" class="mt-6 text-2xl font-bold">{{ __('قرّب بطاقتك أو جوالك من خلف الشاشة') }}</div>
         <div id="tapSt" class="mt-2 min-h-6 text-lg text-slate-500" role="status" aria-live="polite"></div>
@@ -328,6 +328,10 @@
                 processing: {{ Js::from(__('بانتظار موافقة البنك…')) }},
             },
             reversed: {{ Js::from(__('لم تصل النتيجة إلى المتجر، فأُلغيت العملية على بطاقتك.')) }},
+            // استرداد مرتجع إلى البطاقة نفسها (BUG-5211)
+            pay: [{{ Js::from(__('المبلغ المطلوب')) }}, {{ Js::from(__('قرّب بطاقتك أو جوالك من خلف الشاشة')) }}, {{ Js::from(__('إلغاء الدفع')) }}],
+            refund: [{{ Js::from(__('المبلغ المسترد إلى بطاقتك')) }}, {{ Js::from(__('قرّب البطاقة التي دفعت بها من خلف الشاشة')) }}, {{ Js::from(__('إلغاء الاسترداد')) }}],
+            refunded: {{ Js::from(__('أُعيد المبلغ إلى بطاقتك. شكرًا لك')) }},
         };
         const bridge = window.LfeenSoftPos;
         // نتيجة العملية الجارية تأتي من أول ما يصل: الجسر، أو المحاكي، أو زر «إلغاء الدفع»
@@ -362,6 +366,8 @@
             if (!p) { if (paying && !paying.claimed) finish?.(null); return; } // ألغاها الكاشير قبل أن تبدأ
             if (paying?.uuid === p.uuid || settled.has(p.uuid)) return;
             paying = {uuid: p.uuid, claimed: false};
+            const refund = p.type === 'refund', words = refund ? T.refund : T.pay;
+            $('tapLabel').textContent = words[0]; $('tapTitle').textContent = words[1]; $('tapCancel').textContent = words[2];
             $('tapAmount').textContent = money(p.amount); tapSt.textContent = ''; $('tapCancel').hidden = false; tap.hidden = false;
             let r = null;
             try {
@@ -373,15 +379,15 @@
                     tapSt.textContent = p.provider.simulator ? T.sim : T.wait;
                     const out = outcome();
                     if (p.provider.simulator) simulate(p);
-                    else bridge.postMessage(JSON.stringify({cmd: 'pay', uuid: p.uuid, amount: p.amount, minor: p.minor, currency: p.currency, reference: p.reference, provider: p.provider}));
+                    else bridge.postMessage(JSON.stringify({cmd: refund ? 'refund' : 'pay', uuid: p.uuid, refund_of: p.refund_of, amount: p.amount, minor: p.minor, currency: p.currency, reference: p.reference, provider: p.provider}));
                     r = await out;
                 }
             } catch (e) { tapSt.textContent = e.message; }
             if (r) {
                 $('tapCancel').hidden = true; tapSt.textContent = T.sending;
-                try { await send(p.result_url, r); tapSt.textContent = r.status === 'approved' ? T.ok : (r.message || T.no); } catch (e) {
+                try { await send(p.result_url, r); tapSt.textContent = r.status === 'approved' ? (refund ? T.refunded : T.ok) : (r.message || T.no); } catch (e) {
                     // موافقة لم تصل إلى الخادم: نير باي يعكسها على البطاقة خلال دقيقة، فلا يُخصم العميل بلا فاتورة
-                    if (r.status === 'approved' && p.provider.driver === 'nearpay' && bridge) { bridge.postMessage(JSON.stringify({cmd: 'reverse', uuid: p.uuid, provider: p.provider})); tapSt.textContent = T.reversed; }
+                    if (r.status === 'approved' && !refund && p.provider.driver === 'nearpay' && bridge) { bridge.postMessage(JSON.stringify({cmd: 'reverse', uuid: p.uuid, provider: p.provider})); tapSt.textContent = T.reversed; }
                     else tapSt.textContent = e.message;
                 }
             }

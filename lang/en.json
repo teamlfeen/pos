@@ -25039,5 +25039,16 @@
     "شاشة العميل غير متصلة. شغّلها أو اختر طريقة دفع أخرى.": "The customer screen is offline. Turn it on or choose another payment method.",
     "NFC مطفأ في جهاز شاشة العميل. شغّله من إعدادات الجهاز.": "NFC is off on the customer screen device. Turn it on in the device settings.",
     "شاشة العميل ليست تطبيق لفين على جهاز أندرويد فيه NFC.": "The customer screen is not the LFEEN app on an Android device with NFC.",
-    "جهاز شاشة العميل لا يدعم NFC، فلا يقرأ البطاقات.": "The customer screen device has no NFC, so it cannot read cards."
+    "جهاز شاشة العميل لا يدعم NFC، فلا يقرأ البطاقات.": "The customer screen device has no NFC, so it cannot read cards.",
+    "الجهاز تابع لفرع آخر.": "The terminal belongs to another branch.",
+    "استرد المبلغ على بطاقة العميل من شاشة العميل أولًا.": "Refund the amount to the customer's card on the customer display first.",
+    "المسترد على البطاقة (:x) لا يساوي مبلغ المرتجع (:y). أعد الكميات كما كانت عند الاسترداد.": "The amount refunded to the card (:x) does not match the return amount (:y). Set the quantities back to what they were at the refund.",
+    "الباقي للرد إلى بطاقة العميل هو :left فقط. اختر طريقة أخرى.": "Only :left can still be refunded to the customer's card. Choose another method.",
+    "الفاتورة غير مدفوعة بنير باي.": "The invoice was not paid with NearPay.",
+    "دُفعت الفاتورة بجهاز فرع آخر. استرد المبلغ من صندوق في ذلك الفرع، أو اختر طريقة أخرى.": "The invoice was paid on another branch's terminal. Refund it from a register in that branch, or choose another method.",
+    "يُسترد :amount على شاشة العميل من محاولة سابقة. انتظر نتيجتها.": ":amount is being refunded on the customer display from a previous attempt. Wait for its result.",
+    "المبلغ المسترد إلى بطاقتك": "Amount refunded to your card",
+    "قرّب البطاقة التي دفعت بها من خلف الشاشة": "Tap the card you paid with on the back of the screen",
+    "إلغاء الاسترداد": "Cancel refund",
+    "أُعيد المبلغ إلى بطاقتك. شكرًا لك": "The amount was returned to your card. Thank you"
 }

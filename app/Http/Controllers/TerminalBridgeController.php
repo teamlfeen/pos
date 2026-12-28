@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Models\Invoice;
 use App\Models\PaymentTerminal;
 use App\Models\TerminalTransaction;
 use App\Payments\Terminals\ScreenCard;
@@ -11,6 +12,7 @@ use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
 use App\Payments\Terminals\TerminalResult;
 use App\Services\CustomerScreens;
+use App\Services\ReturnService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -52,20 +54,8 @@ class TerminalBridgeController extends Controller
             $this->assertScreenReady($terminal, $register);
         }
 
-        // محاولة سابقة على شاشة الصندوق لم تنتهِ تُستعلم أولًا: إن لم يبدأها العميل تُلغى، وإن بدأها تُنتظر نتيجتها فلا يُخصم مرتين
-        if ($nearpay || $manager->runsOnScreen($terminal)) {
-            foreach (TerminalTransaction::where('cash_register_id', $register->id)->where('status', 'pending')->where('type', 'purchase')
-                ->where('created_at', '>=', now()->subMinutes(self::TTL_MINUTES))
-                ->where(fn ($q) => $q->whereHas('terminal', fn ($t) => $t->whereIn('driver', TerminalManager::SCREEN))->orWhere('raw->via', 'screen'))->get() as $old) {
-                if ($old->screenClaimed()) {
-                    return response()->json(['message' => __('العميل يدفع :amount على شاشة العميل من محاولة سابقة. انتظر نتيجتها.', ['amount' => number_format((float) $old->amount, 2)]),
-                        'pending' => $this->started($old, $manager)], 409);
-                }
-                try {
-                    $payments->complete($old, new TerminalResult('cancelled', message: __('أُلغيت لأن الكاشير بدأ محاولة جديدة.'), raw: ['via' => 'pos']));
-                } catch (InvalidArgumentException) {
-                }
-            }
+        if (($nearpay || $manager->runsOnScreen($terminal)) && $busy = $this->screenBusy($register, $payments, $manager, 'purchase')) {
+            return $busy;
         }
 
         $tx = $payments->start($terminal, $register, (float) $data['amount'], $request->user(),
@@ -75,6 +65,71 @@ class TerminalBridgeController extends Controller
         }
 
         return response()->json($this->started($tx, $manager));
+    }
+
+    /**
+     * مرتجع فاتورة دُفعت «شبكة» بنير باي (BUG-5211): الاسترداد يُرسل إلى شاشة العميل لصندوق المرتجع، فيقرّب العميل البطاقة
+     * نفسها، وتتابعه نقطة البيع كالدفع، ثم يصدر المرتجع بالعملية المقبولة (ReturnService).
+     */
+    public function refund(Request $request, Invoice $invoice, TerminalManager $manager, TerminalPaymentService $payments): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('return'), 403);
+        abort_unless($invoice->establishment_id === $user->establishment_id, 404);
+        $data = $request->validate([
+            'cash_register_id' => ['required', 'integer'],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:999999'],
+        ]);
+        $register = CashRegister::forUser($user)->findOrFail($data['cash_register_id']);
+        $amount = round((float) $data['amount'], 2);
+        $taps = ReturnService::tapPayments($invoice);
+        $tap = collect($taps)->first(fn ($t) => $t['left'] - $amount > -0.005);
+        if (! $tap) {
+            throw ValidationException::withMessages(['amount' => $taps
+                ? __('الباقي للرد إلى بطاقة العميل هو :left فقط. اختر طريقة أخرى.', ['left' => number_format(max(array_column($taps, 'left')), 2)])
+                : __('الفاتورة غير مدفوعة بنير باي.')]);
+        }
+        $purchase = $tap['tx'];
+        if ($purchase->terminal->branch_id !== $register->branch_id) {
+            throw ValidationException::withMessages(['amount' => __('دُفعت الفاتورة بجهاز فرع آخر. استرد المبلغ من صندوق في ذلك الفرع، أو اختر طريقة أخرى.')]);
+        }
+        if ($reason = ScreenCard::reason($register, $purchase->terminal)) {
+            throw ValidationException::withMessages(['amount' => $reason]);
+        }
+        if ($busy = $this->screenBusy($register, $payments, $manager, 'refund')) {
+            return $busy;
+        }
+        try {
+            $tx = $payments->startRefund($purchase, $amount, $user, $register, ['via' => 'screen']);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['amount' => __($e->getMessage())]);
+        }
+
+        return response()->json($this->started($tx->refresh(), $manager));
+    }
+
+    /**
+     * محاولة سابقة على شاشة الصندوق لم تنتهِ تُستعلم أولًا: إن لم يبدأها العميل تُلغى، وإن بدأها تُنتظر نتيجتها فلا يُخصم مرتين.
+     * المعلّقة من النوع نفسه تُستأنف (pending)، ومن نوع آخر (دفع أثناء استرداد) تُرفض حتى تنتهي.
+     */
+    private function screenBusy(CashRegister $register, TerminalPaymentService $payments, TerminalManager $manager, string $type): ?JsonResponse
+    {
+        foreach (TerminalTransaction::where('cash_register_id', $register->id)->where('status', 'pending')
+            ->where('created_at', '>=', now()->subMinutes(self::TTL_MINUTES))
+            ->where(fn ($q) => $q->whereHas('terminal', fn ($t) => $t->whereIn('driver', TerminalManager::SCREEN))->orWhere('raw->via', 'screen'))->get() as $old) {
+            if ($old->screenClaimed()) {
+                return response()->json(['message' => $old->type === 'refund'
+                    ? __('يُسترد :amount على شاشة العميل من محاولة سابقة. انتظر نتيجتها.', ['amount' => number_format((float) $old->amount, 2)])
+                    : __('العميل يدفع :amount على شاشة العميل من محاولة سابقة. انتظر نتيجتها.', ['amount' => number_format((float) $old->amount, 2)]),
+                ] + ($old->type === $type ? ['pending' => $this->started($old, $manager)] : []), 409);
+            }
+            try {
+                $payments->complete($old, new TerminalResult('cancelled', message: __('أُلغيت لأن الكاشير بدأ محاولة جديدة.'), raw: ['via' => 'pos']));
+            } catch (InvalidArgumentException) {
+            }
+        }
+
+        return null;
     }
 
     private function started(TerminalTransaction $tx, TerminalManager $manager): array
