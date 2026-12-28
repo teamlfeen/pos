@@ -38,7 +38,7 @@
                             <div class="mt-0.5 text-xs text-slate-500">
                                 {{ $pagesText(max(1, count($doc->pages))) }} · {{ trans_choice('{0} بلا حقول|{1} حقل واحد|{2} حقلان|[3,10] :count حقول|[11,*] :count حقلًا', count($doc->fields ?? []), ['count' => count($doc->fields ?? [])]) }}
                             </div>
-                            <div class="text-xs text-slate-500">{{ __('آخر تعديل :time', ['time' => $doc->updated_at->diffForHumans()]) }}@if ($doc->editor) · {{ $doc->editor->name }}@endif</div>
+                            <div class="text-xs text-slate-500">{{ __('آخر تعديل :time', ['time' => $doc->updated_at->gt(now()->subMinute()) ? __('الآن') : $doc->updated_at->diffForHumans()]) }}@if ($doc->editor) · {{ $doc->editor->name }}@endif</div>
                         </div>
                     </div>
                     <div class="mt-auto flex flex-wrap gap-2">
