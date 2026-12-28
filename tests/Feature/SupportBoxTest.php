@@ -202,5 +202,12 @@ class SupportBoxTest extends TestCase
         $this->owner->forceFill(['ui_prefs' => ['locale' => 'en']])->save();
         $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('Messages')->assertSee('News')->assertSee('Tickets');
         $this->get(route('me.help'))->assertOk()->assertSee('LFEEN assistant')->assertSee('LFEEN support')->assertDontSee('جاهزون لمساعدتك.');
+
+        // السؤال الإنجليزي بكلماته العامة (make وfor وwhere وmy) وصيغة الجمع يجد الشاشة نفسها التي يجدها العربي
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'How do I make a return for an invoice?'])->assertOk();
+        $this->assertSame('Invoices & returns', $r->json('links.0.title'));
+        $this->assertSame(route('invoices.index'), $r->json('links.0.url'));
+        $this->assertContains('Invoices & returns', array_column($this->postJson(route('me.help.ask'), ['q' => 'Where are my invoices?'])->json('links'), 'title'));
+        $this->assertSame('Items and prices', $this->postJson(route('me.help.ask'), ['q' => 'How can I add new items?'])->json('links.0.title'));
     }
 }
