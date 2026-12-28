@@ -21,6 +21,9 @@ if (root) {
     let tool = 'text';
     let bind = null;
     let size = 11;
+    // الخط (طلب حسن: Arial افتراضيًا)، والملفات نفسها في PDF (DocumentFiller::FONTS). الحقول القديمة بلا خط كُتبت بـ Cairo
+    const FONTS = { arial: "'LfArial', sans-serif", times: "'LfTimes', serif", cairo: 'Cairo, sans-serif' };
+    let font = 'arial';
     let zoom = 1;
     let selected = null;
     let pdf = null;
@@ -32,7 +35,7 @@ if (root) {
     const round = (v) => Math.round(v * 1e5) / 1e5;
     const today = () => {
         const d = new Date();
-        return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+        return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; // 2026/12/28 (طلب حسن)
     };
 
     // ---------- الحفظ ----------
@@ -144,6 +147,24 @@ if (root) {
             layout(f);
             fit(f);
             changed();
+        }
+    }));
+    const fontMenu = root.querySelector('[data-fill-fonts]');
+    const showFont = (k) => {
+        const b = fontMenu?.querySelector(`[data-font="${k}"]`);
+        if (!b) return;
+        fontMenu.querySelector('[data-font-value]').textContent = b.dataset.label;
+        fontMenu.querySelectorAll('[data-font]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+    };
+    fontMenu?.querySelectorAll('[data-font]').forEach((b) => b.addEventListener('click', () => {
+        font = b.dataset.font;
+        showFont(font);
+        fontMenu.open = false;
+        const f = selected;
+        if (f && (f.type === 'text' || f.type === 'date')) {
+            f.font = font;
+            layout(f);
+            document.fonts.load(`16px ${FONTS[font]}`, 'aا').finally(() => { fit(f); changed(); });
         }
     }));
     const zoomValue = root.querySelector('[data-zoom-value]');
@@ -266,6 +287,7 @@ if (root) {
         el.style.width = `${f.w * 100}%`;
         el.style.height = `${f.h * 100}%`;
         el.style.setProperty('--size', f.size);
+        if (f.type === 'text' || f.type === 'date') el.style.fontFamily = FONTS[f.font] ?? FONTS.cairo;
         el.classList.toggle('ff-end', f.x + f.w / 2 > 0.5);
     }
     // النص يُكتب على الصفحة مباشرة: عرض الحقل يتبع أطول سطر فيه، فلا يغطي مربع خفي ما حوله،
@@ -342,6 +364,8 @@ if (root) {
         if (cfg.canEdit) chrome(f);
         layout(f);
         p.layer.append(el);
+        // القياس بعد تحميل خط الحقل، فيأخذ عرض نصه الحقيقي
+        if (f.type === 'text' || f.type === 'date') document.fonts?.load(`16px ${FONTS[f.font] ?? FONTS.cairo}`, 'aا').finally(() => fit(f));
     }
     function refresh(f) {
         if (f.type === 'check') {
@@ -462,8 +486,13 @@ if (root) {
         selected?.el?.classList.remove('ff-sel');
         selected = f;
         f?.el?.classList.add('ff-sel');
-        if (f && (f.type === 'text' || f.type === 'date')) sizeValue.textContent = f.size;
-        else if (sizeValue) sizeValue.textContent = size;
+        if (f && (f.type === 'text' || f.type === 'date')) {
+            sizeValue.textContent = f.size;
+            showFont(f.font ?? 'cairo');
+        } else {
+            if (sizeValue) sizeValue.textContent = size;
+            showFont(font);
+        }
     }
     // نسخة من الحقل بقيمته وحجمه تحت الأصل مباشرة (أو فوقه إن لم يبقَ مكان في الصفحة)
     function duplicate(f) {
@@ -506,7 +535,7 @@ if (root) {
     function add(page, cx, cy) {
         const s = pages[page];
         const type = tool;
-        const f = { id: uid(), type, page, size, align: null, bind, value: '' };
+        const f = { id: uid(), type, page, size, font, align: null, bind, value: '' };
         if (type === 'text' || type === 'date') {
             f.h = lineFrac(f);
             f.w = type === 'date' ? 0.2 : bind ? 0.35 : 0.3;

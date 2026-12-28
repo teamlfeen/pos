@@ -29,6 +29,16 @@ class DocumentFiller
     /** ارتفاع السطر نسبةً إلى حجم الخط، وهو نفسه في المحرر */
     public const LINE = 1.5;
 
+    /**
+     * خطوط الكتابة (طلب حسن: Arial افتراضيًا): المفتاح ← [الاسم، ملف الحروف اللاتينية، ملف العربية] في public/fonts/doc.
+     * Arimo وTinos مفتوحا الترخيص بمقاسات Arial وTimes New Roman نفسها، والعربية IBM Plex Sans Arabic وXB Riyaz (خطوط يقرأ mPDF جداول تشكيلها؛ Noto وAmiri لا). والمحرر يحمّل الملفات نفسها فيطابق PDF.
+     */
+    public const FONTS = [
+        'arial' => ['Arial', 'arimo', 'plexarabic'],
+        'times' => ['Times New Roman', 'tinos', 'xbriyaz'],
+        'cairo' => ['Cairo', 'cairo', 'cairo'],
+    ];
+
     /** النقطة بالملم */
     private const PT = 25.4 / 72;
 
@@ -128,7 +138,7 @@ class DocumentFiller
             'bank_name' => $payout?->bank_name,
             'holder' => $payout?->holder,
             'signer' => $user?->name,
-            'today' => now()->format('d/m/Y'),
+            'today' => now()->format('Y/m/d'),
         ], 'filled');
     }
 
@@ -166,6 +176,8 @@ class DocumentFiller
                 'w' => $w,
                 'h' => $h,
                 'size' => $num('size', 5, 48, 11),
+                // الحقول المحفوظة قبل اختيار الخط كُتبت بـ Cairo
+                'font' => isset(self::FONTS[$f['font'] ?? '']) ? $f['font'] : 'cairo',
                 'align' => in_array($f['align'] ?? null, ['right', 'center', 'left'], true) ? $f['align'] : null,
                 'bind' => isset(self::BINDS[$f['bind'] ?? '']) ? $f['bind'] : null,
                 // عرض اختاره المستخدم بالسحب، فلا يتبع النص في المحرر
@@ -278,14 +290,27 @@ class DocumentFiller
         // الحقل يتسع لنصه في المحرر حتى سطر إضافي، فلا يُقص شيء: الارتفاع يسع كل الأسطر المكتوبة
         $lines = max(1, substr_count($value, "\n") + 1);
         $h = max($h, $lines * $size * self::LINE * self::PT);
-        $html = '<div style="font-family:cairo;font-size:'.$size.'pt;line-height:'.self::LINE.';color:#000;text-align:'.$align.';direction:'.($rtl ? 'rtl' : 'ltr').'">'
-            .nl2br(e($value)).'</div>';
+        [, $latin, $arabic] = self::FONTS[$f['font'] ?? 'cairo'] ?? self::FONTS['cairo'];
+        $text = e($value);
+        if ($latin !== $arabic) {
+            // الكلمات العربية (وما بينها من مسافات) بخط العربية، والباقي بالخط اللاتيني، كما يفعل المتصفح بـ unicode-range
+            $ar = '\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08FF}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}'; // نطاق ملف العربية في app.css
+            $text = preg_replace('/['.$ar.'](?:['.$ar.'\x{200C}-\x{200F} ]*['.$ar.'])?/u', '<span style="font-family:'.$arabic.'">$0</span>', $text);
+        }
+        $html = '<div style="font-family:'.$latin.';font-size:'.$size.'pt;line-height:'.self::LINE.';color:#000;text-align:'.$align.';direction:'.($rtl ? 'rtl' : 'ltr').'">'
+            .nl2br($text).'</div>';
         $mpdf->WriteFixedPosHTML($html, $x, $y, $w, $h, 'visible');
     }
 
     private static function mpdf(): Mpdf
     {
         $config = InvoicePdf::config();
+        $config['fontDir'][] = public_path('fonts/doc');
+        $config['fontdata'] += [
+            'arimo' => ['R' => 'arimo.ttf'],
+            'tinos' => ['R' => 'tinos.ttf'],
+            'plexarabic' => ['R' => 'plexarabic.ttf', 'useOTL' => 0xFF, 'useKashida' => 75],
+        ];
         if (! is_dir($config['tempDir'])) {
             mkdir($config['tempDir'], 0775, true);
         }

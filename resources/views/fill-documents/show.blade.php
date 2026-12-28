@@ -76,6 +76,20 @@
                     </div>
                 </details>
                 <span class="mx-1 hidden h-6 w-px bg-slate-200 sm:block dark:bg-slate-700"></span>
+                {{-- الخط: Arial افتراضيًا، وكل خيار مكتوب بخطه --}}
+                <details class="relative" data-menu data-fill-fonts>
+                    <summary class="fill-tool list-none [&::-webkit-details-marker]:hidden" aria-label="{{ __('الخط') }}" title="{{ __('الخط') }}">
+                        <span class="text-sm font-semibold" aria-hidden="true">Aa</span><span class="fill-tool-label" data-font-value>Arial</span>
+                        <svg class="size-3.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                    </summary>
+                    <div class="absolute start-0 top-full z-40 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900" role="menu">
+                        @foreach (\App\Services\DocumentFiller::FONTS as $key => [$name])
+                            <button type="button" role="menuitemradio" aria-checked="{{ $key === 'arial' ? 'true' : 'false' }}" class="menu-item w-full justify-between aria-checked:font-semibold" data-font="{{ $key }}" data-label="{{ $name }}">
+                                <span style="font-family: {{ ['arial' => "'LfArial'", 'times' => "'LfTimes'", 'cairo' => 'Cairo'][$key] }}">{{ $name }} — {{ __('نص عربي') }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                </details>
                 <div class="flex items-center gap-1" aria-label="{{ __('حجم الخط') }}">
                     <button type="button" class="fill-icon" data-size="-1" aria-label="{{ __('تصغير الخط') }}">A−</button>
                     <span class="min-w-8 text-center text-sm tabular-nums" data-size-value>11</span>
