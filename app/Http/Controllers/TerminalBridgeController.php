@@ -28,6 +28,9 @@ class TerminalBridgeController extends Controller
     /** دقائق صلاحية العملية المفتوحة قبل أن تُرفض نتيجتها */
     public const TTL_MINUTES = 15;
 
+    /** مهلة رد الجهاز على إلغاء الكاشير قبل أن تُقفل العملية «أُلغيت» */
+    public const CANCEL_WAIT_SECONDS = 20;
+
     public function start(Request $request, PaymentTerminal $terminal, TerminalManager $manager, TerminalPaymentService $payments): JsonResponse
     {
         $this->authorizeTerminal($request, $terminal);
@@ -161,9 +164,18 @@ class TerminalBridgeController extends Controller
     }
 
     /** حالة العملية لنقطة البيع أثناء انتظار شاشة العميل */
-    public function status(Request $request, string $uuid): JsonResponse
+    public function status(Request $request, string $uuid, TerminalPaymentService $payments): JsonResponse
     {
         $tx = $this->own($request, $uuid);
+        // إلغاء الكاشير لم يرد عليه الجهاز (BUG-5211: قارئ لم يفتح): لا تبقى نقطة البيع على «جارٍ الإلغاء». وموافقة متأخرة يعكسها التطبيق
+        $asked = $tx->raw['cancel'] ?? null;
+        if ($tx->status === 'pending' && $asked && now()->subSeconds(self::CANCEL_WAIT_SECONDS)->gte($asked)) {
+            try {
+                $tx = $payments->complete($tx, new TerminalResult('cancelled', message: __('ألغاها الكاشير، ولم يرد الجهاز.'), raw: ['no_reply' => true] + array_intersect_key($tx->raw ?? [], ['via' => 1, 'screen' => 1, 'device' => 1, 'cancel' => 1])));
+            } catch (InvalidArgumentException) {
+                $tx->refresh();
+            }
+        }
 
         return $this->payload($tx);
     }

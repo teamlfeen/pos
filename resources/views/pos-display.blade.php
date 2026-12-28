@@ -402,9 +402,14 @@
                 // النتيجة هي العنوان، فلا يبقى «جارٍ تجهيز الدفع» ولا التعليمات
                 const say = t => { $('tapTitle').textContent = t; tapSt.textContent = ''; };
                 $('tapSpin').hidden = true; $('tapIcon').hidden = false; say(T.sending);
-                try { await send(p.result_url, r); say(r.status === 'approved' ? (refund ? T.refunded : T.ok) : (r.message || T.no)); } catch (e) {
-                    // موافقة لم تصل إلى الخادم: نير باي يعكسها على البطاقة خلال دقيقة، فلا يُخصم العميل بلا فاتورة
-                    if (r.status === 'approved' && !refund && p.provider.driver === 'nearpay' && bridge) { bridge.postMessage(JSON.stringify({cmd: 'reverse', uuid: p.uuid, provider: p.provider})); say(T.reversed); }
+                // موافقة لم يسجّلها الخادم (لم تصل، أو وصلت بعد أن أُقفلت العملية بإلغاء الكاشير): نير باي يعكسها على البطاقة خلال دقيقة، فلا يُخصم العميل بلا فاتورة
+                const reverse = () => r.status === 'approved' && !refund && p.provider.driver === 'nearpay' && bridge;
+                try {
+                    const d = await send(p.result_url, r);
+                    if (reverse() && d.approved === false) { bridge.postMessage(JSON.stringify({cmd: 'reverse', uuid: p.uuid, provider: p.provider})); say(T.reversed); }
+                    else say(r.status === 'approved' ? (refund ? T.refunded : T.ok) : (r.message || T.no));
+                } catch (e) {
+                    if (reverse()) { bridge.postMessage(JSON.stringify({cmd: 'reverse', uuid: p.uuid, provider: p.provider})); say(T.reversed); }
                     else say(e.message);
                 }
             }

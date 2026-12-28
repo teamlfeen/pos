@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\TerminalBridgeController;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\DisplayPairing;
@@ -178,6 +179,27 @@ class NearPayScreenTest extends TestCase
         $this->assertTrue($this->getJson(route('screens.state', $screen->secret))->json('pay.cancel'));
         $this->postJson($pay['result_url'], ['status' => 'cancelled'])->assertOk();
         $this->actingAs($this->cashier)->getJson($start->json('status_url'))->assertJson(['status' => 'cancelled']);
+    }
+
+    public function test_a_cancel_the_device_never_answers_closes_after_the_wait_and_a_late_approval_is_not_recorded(): void
+    {
+        $screen = $this->screen();
+        $start = $this->start(19.5)->assertOk();
+        auth()->logout();
+        $pay = $this->getJson(route('screens.state', $screen->secret))->json('pay');
+        $this->postJson($pay['claim_url'])->assertOk();
+        $this->postJson($pay['stage_url'], ['stage' => 'waiting'])->assertOk();
+
+        // BUG-5211: قارئ نير باي لم يفتح، فلا يرد الجهاز على الإلغاء. لا تبقى نقطة البيع على «جارٍ الإلغاء»
+        $this->actingAs($this->cashier)->postJson($start->json('cancel_url'))->assertOk()->assertJson(['status' => 'pending']);
+        $this->getJson($start->json('status_url'))->assertJson(['status' => 'pending']);
+        $this->travel(TerminalBridgeController::CANCEL_WAIT_SECONDS + 1)->seconds();
+        $this->getJson($start->json('status_url'))->assertJson(['status' => 'cancelled']);
+
+        // موافقة متأخرة بعد الإقفال: لا تُسجَّل، فتعكسها الشاشة على البطاقة
+        auth()->logout();
+        $this->postJson($pay['result_url'], ['status' => 'approved', 'rrn' => '601234567891', 'amount' => 19.5])->assertOk()->assertJson(['approved' => false, 'status' => 'cancelled']);
+        $this->sell(19.5, $start->json('uuid'))->assertUnprocessable();
     }
 
     public function test_phone_payments_never_reach_the_customer_screen(): void

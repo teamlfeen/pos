@@ -25053,5 +25053,6 @@
     "جارٍ تجهيز الدفع…": "Preparing the payment…",
     "ألغى الكاشير العملية.": "The cashier cancelled the transaction.",
     "أُرسل الإلغاء إلى شاشة العميل…": "Cancellation sent to the customer display…",
-    "جارٍ تجهيز الاسترداد…": "Preparing the refund…"
+    "جارٍ تجهيز الاسترداد…": "Preparing the refund…",
+    "ألغاها الكاشير، ولم يرد الجهاز.": "Cancelled by the cashier; the device did not respond."
 }
