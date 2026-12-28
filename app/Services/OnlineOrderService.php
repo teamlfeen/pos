@@ -346,7 +346,7 @@ class OnlineOrderService
         // الدفع الآن: عربون للعميل بطريقة أو أكثر على صندوق القناة (فرع بلا محل) أو صندوق بوردية مفتوحة في الفرع
         $payment = in_array($data['payment'] ?? null, ['later', 'now', 'link'], true) ? $data['payment'] : 'later';
         [$payments, $register] = $payment === 'now' ? $this->manualPayments($store, $data['payments'] ?? [], $total) : [[], null];
-        if ($payment === 'link' && ! app(LfeenPay::class)->on($store)) {
+        if ($payment === 'link' && ! app(LfeenPay::class)->forStaff($store)) {
             throw ValidationException::withMessages(['payment' => __('روابط الدفع غير مفعّلة في هذا المتجر — فعّل LFEEN Pay من إعدادات الدفع.')]);
         }
 
@@ -648,7 +648,12 @@ class OnlineOrderService
         $load = Load::of($items);
         $weight = $carrier?->weightFor($load);
         $manualFee = ! $carrier && isset($data['delivery_fee']) && $data['delivery_fee'] !== '' && $data['delivery_fee'] !== null;
+        $zoneRequired = ! $carrier && ! $manualFee && ! $zone && $store->activeZones()->exists();
         $fee = $carrier ? $carrier->rateFor($subtotal, $weight) : ($manualFee ? round(max(0, (float) $data['delivery_fee']), 2) : $store->deliveryFeeFor($subtotal, $zone));
+        // المعاينة بلا عنوان أو بلا منطقة مطلوبة: لا رسوم حتى يختار الموظف (TAS-4033)، فلا يزيد المطلوب برسوم افتراضية
+        if (! $strict && ! $carrier && ! $manualFee && (($address === '' && $lat === null) || $zoneRequired)) {
+            $fee = 0;
+        }
         // شركات الشحن بالسعر الفعلي (شحن لفين): خياراتها لمدينة العنوان، والسعر من الخادم لا من المتصفح. الدفع عند التسليم قد يضيف رسومًا
         $couriers = [];
         foreach ($carriers as $c) {
@@ -665,7 +670,7 @@ class OnlineOrderService
 
         return ['address' => $address !== '' ? $address : __('الموقع المحدد على الخريطة'), 'meta' => $saved ? $saved->payload() : null, 'lat' => $lat, 'lng' => $lng, 'city' => $city, 'new' => $new,
             'carrier' => $carrier, 'courier' => $courier, 'zone' => $zone, 'fee' => round($fee, 2), 'weight' => $weight, 'own' => $own, 'couriers' => $couriers,
-            'zone_required' => ! $carrier && ! $manualFee && ! $zone && $store->activeZones()->exists(),
+            'zone_required' => $zoneRequired,
             'carriers' => $carriers->map(fn (ShippingCarrier $c) => ['id' => $c->id, 'code' => $c->code, 'name' => $c->publicName(), 'logo' => Carriers::localLogo($c->code), 'eta' => $c->eta, 'live' => Carriers::live($c),
                 'fee' => $c->rateFor($subtotal, $c->weightFor($load)), 'base' => (float) $c->base_fee, 'covers' => $city ? $c->covers($city) : true])->values()->all()];
     }

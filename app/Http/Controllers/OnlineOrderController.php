@@ -158,9 +158,9 @@ class OnlineOrderController extends Controller
         $lfeen = app(LfeenPay::class);
 
         return [
-            'stores' => $stores->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'branch_id' => $s->branch_id, 'branch' => $s->branch?->name, 'pickup' => $s->offersPickup(), 'delivery' => (bool) $s->delivery, 'link' => $lfeen->on($s),
+            'stores' => $stores->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'branch_id' => $s->branch_id, 'branch' => $s->branch?->name, 'pickup' => $s->offersPickup(), 'delivery' => (bool) $s->delivery, 'link' => $lfeen->forStaff($s),
                 // طرق رابط الدفع المفعّلة (مدى، Apple Pay، تابي…) تحت زر «رابط دفع» (TAS-4033)
-                'linkLabels' => collect($lfeen->tree($s))->flatMap(fn ($g) => array_column($g['children'], 'label'))->unique()->values(),
+                'linkLabels' => collect($lfeen->tree($s, 'merchant'))->flatMap(fn ($g) => array_column($g['children'], 'label'))->unique()->values(),
                 'own' => $s->delivery && $s->ownDelivery(), 'carriers' => $s->carriers()->count(),
                 'zones' => $s->delivery ? $s->activeZones()->get()->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (float) $z->fee, 'eta' => $z->eta_minutes])->values() : []])->values(),
             'products' => Product::with('units')->where('establishment_id', $est)->where('is_active', true)->where('is_sellable', true)->where('has_variants', false)
@@ -312,7 +312,7 @@ class OnlineOrderController extends Controller
             'sources' => $this->service->sourceOptions($order),
             // LFEEN Pay (TAS-2824): روابط الدفع للطلب وحالتها
             'payRequests' => $order->payRequests()->with('user:id,name')->latest('id')->get(),
-            'lfeenOn' => $order->status === 'pending_payment' && app(LfeenPay::class)->on($order->store),
+            'lfeenOn' => $order->status === 'pending_payment' && app(LfeenPay::class)->forStaff($order->store),
             // TAS-3561: ما سُلِّم رقميًا، وإرساله بواتساب من هنا
             'digital' => DigitalDelivery::with('product', 'code')->where('online_order_id', $order->id)->orderBy('id')->get(),
             // TAS-3960: طلبات الاسترجاع من العميل، وإلغاء الطلب الرقمي في أي حالة

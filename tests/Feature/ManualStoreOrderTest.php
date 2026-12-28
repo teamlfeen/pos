@@ -153,8 +153,42 @@ class ManualStoreOrderTest extends TestCase
     public function test_preview_prices_like_the_order_and_delivery_needs_an_address(): void
     {
         $this->actingAs($this->owner)->postJson(route('online-orders.manual.preview'), $this->data(['order_discount' => 20, 'fulfilment' => 'delivery']))
-            ->assertOk()->assertJsonPath('totals.total', 185)->assertJsonPath('totals.fee', 15)->assertJsonPath('totals.discount', 30);
+            ->assertOk()->assertJsonPath('totals.total', 170)->assertJsonPath('totals.fee', 0)->assertJsonPath('totals.discount', 30);
+        // رسوم المتجر تُضاف بعد العنوان فقط، لا قبله (مراجعة TAS-4033)
+        $this->postJson(route('online-orders.manual.preview'), $this->data(['order_discount' => 20, 'fulfilment' => 'delivery', 'new_address' => ['city' => 'الرياض', 'street' => 'شارع العليا']]))
+            ->assertOk()->assertJsonPath('totals.total', 185)->assertJsonPath('totals.fee', 15);
         $this->post(route('online-orders.store'), $this->data(['fulfilment' => 'delivery']))->assertSessionHasErrors('address');
+    }
+
+    public function test_payment_link_is_offered_when_only_the_pos_payment_link_is_enabled(): void
+    {
+        // مراجعة TAS-4033: إضافة LFEEN Pay للمتجر موقوفة، ورابط الدفع في نقطة البيع مفعّل، فـ«رابط دفع» متاح للموظف ببطاقاته
+        $this->store->update(['addons' => ['store_online_payment'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->where('addon_key', 'store_online_payment')->delete();
+        $lfeen = app(\App\Services\LfeenPay::class);
+        $this->assertFalse($lfeen->on($this->store->fresh()));
+        $this->assertTrue($lfeen->forStaff($this->store->fresh()));
+        $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()->assertSee('"link":true', false);
+
+        $this->post(route('online-orders.store'), $this->data(['payment' => 'link']))->assertRedirect()->assertSessionHasNoErrors();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $req = PayRequest::where('online_order_id', $order->id)->sole();
+        $this->assertSame('merchant', $req->source);
+        auth()->logout();
+        $this->get(route('store.lfeen', ['token' => $req->token, 'choose' => 1]))->assertOk()->assertSee('data-pay-methods', false);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect()->assertSessionMissing('error');
+        // العميل لا يرسل رابطًا من طلبه ما دامت الإضافة موقوفة
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $lfeen->create($order->fresh(), 'customer');
+    }
+
+    public function test_payment_link_is_refused_when_the_pos_payment_link_is_also_off(): void
+    {
+        $this->store->update(['addons' => ['store_online_payment'], 'payments_status' => 'approved', 'payment_settings' => ['pos_link' => ['on' => false]]]);
+        DB::table('addon_prices')->where('addon_key', 'store_online_payment')->delete();
+        $this->assertFalse(app(\App\Services\LfeenPay::class)->forStaff($this->store->fresh()));
+        $this->actingAs($this->owner)->post(route('online-orders.store'), $this->data(['payment' => 'link']))->assertSessionHasErrors('payment');
+        $this->assertSame(0, OnlineOrder::count());
     }
 
     public function test_new_order_is_a_full_page_like_the_pos_with_pickup_and_delivery(): void

@@ -101,6 +101,31 @@ class LfeenPay
         return $this->methods($store) !== [];
     }
 
+    /**
+     * بطاقات رابط نقطة البيع حين تكون إضافة LFEEN Pay للمتجر موقوفة (TAS-4033): إعداده مستقل (TAS-3008)، فيرسل به التاجر أو موظفه
+     * رابط الطلب أيضًا، بالبطاقات وحدها كروابط LFEEN Pay (BUG-4011) @return list<string> أنواع البطاقة المسموحة (mada، card، applepay)
+     */
+    public function posBrands(OnlineStore $store): array
+    {
+        if ($this->on($store)) {
+            return [];
+        }
+
+        return array_values(array_intersect(PosPayLinks::CARD_BRANDS, array_column(app(PosPayLinks::class)->options($store), 'key')));
+    }
+
+    /** طرق رابط الطلب حسب مرسله: العميل بإعداد LFEEN Pay وحده، والتاجر به أو برابط نقطة البيع @return list<string> */
+    public function methodsFor(OnlineStore $store, string $source): array
+    {
+        return $this->methods($store) ?: ($source !== 'customer' && $this->posBrands($store) ? ['card'] : []);
+    }
+
+    /** يستطيع التاجر أو موظفه إرسال رابط دفع للطلب (من «طلب جديد» أو صفحة الطلب) */
+    public function forStaff(OnlineStore $store): bool
+    {
+        return $this->methodsFor($store, 'merchant') !== [];
+    }
+
     /** يستطيع العميل إرسال الرابط من طلبه */
     public function forCustomers(OnlineStore $store): bool
     {
@@ -108,10 +133,13 @@ class LfeenPay
     }
 
     /** شجرة الطرق للدافع (البطاقة البنكية ← مدى / فيزا وماستركارد / Apple Pay، وادفع لاحقًا ← تابي / تمارا) مقصورة على المسموح */
-    public function tree(OnlineStore $store): array
+    public function tree(OnlineStore $store, string $source = 'customer'): array
     {
-        $allowed = $this->methods($store);
-        $tree = array_map(fn ($g) => ['children' => array_values(array_filter($g['children'], fn ($c) => in_array($c['method'], $allowed, true)))] + $g, $this->payments->methodTree($store));
+        $allowed = $this->methodsFor($store, $source);
+        // رابط نقطة البيع: الطرق الجاهزة ولو أخفاها التاجر من إتمام الطلب، بأنواع البطاقة التي سمح بها
+        $pos = $this->methods($store) === [] && $allowed !== [] ? $this->posBrands($store) : null;
+        $tree = array_map(fn ($g) => ['children' => array_values(array_filter($g['children'], fn ($c) => in_array($c['method'], $allowed, true)
+            && ($pos === null || in_array($c['brand'] ?? null, $pos, true))))] + $g, $this->payments->methodTree($store, $pos === null ? null : $this->payments->configured($store)));
 
         return array_values(array_filter($tree, fn ($g) => $g['children'] !== []));
     }
@@ -130,7 +158,7 @@ class LfeenPay
     public function create(OnlineOrder $order, string $source, ?User $user = null, ?string $message = null): PayRequest
     {
         $store = $order->store;
-        if (! $this->on($store) || ($source === 'customer' && ! self::settings($store)['customer'])) {
+        if ($this->methodsFor($store, $source) === [] || ($source === 'customer' && ! self::settings($store)['customer'])) {
             throw ValidationException::withMessages(['lfeen_pay' => __('LFEEN Pay غير متاح في هذا المتجر.')]);
         }
         if ($order->status !== 'pending_payment') {
@@ -174,11 +202,13 @@ class LfeenPay
         if ($request->order?->awaitsAddress()) {
             throw ValidationException::withMessages(['address' => __('حدّد عنوان التوصيل أولًا.')]);
         }
-        if (! in_array($method, $this->methods($request->store), true)) {
+        $store = $request->store;
+        $pos = $this->methods($store) === [] ? $this->posBrands($store) : null;
+        if (! in_array($method, $this->methodsFor($store, (string) $request->source), true) || ($pos !== null && ! in_array($brand ?? $pos[0] ?? null, $pos, true))) {
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
 
-        return $this->payments->start($request->order, $method, $brand, $ip);
+        return $this->payments->start($request->order, $method, $pos === null ? $brand : ($brand ?? $pos[0]), $ip, $pos !== null);
     }
 
     public function cancel(PayRequest $request): void

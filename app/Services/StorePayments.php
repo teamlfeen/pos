@@ -477,9 +477,9 @@ class StorePayments
      *
      * @throws GatewayException|ValidationException
      */
-    public function start(OnlineOrder $order, string $method, ?string $brand = null, ?string $ip = null): OnlinePayment
+    public function start(OnlineOrder $order, string $method, ?string $brand = null, ?string $ip = null, bool $configured = false): OnlinePayment
     {
-        $payment = $this->createLink($order, $method, $brand);
+        $payment = $this->createLink($order, $method, $brand, $configured);
         try {
             return $this->checkout($payment, $ip);
         } catch (PaymentLinkException $e) {
@@ -558,15 +558,17 @@ class StorePayments
      * رابط دفع موحّد للطلب (/pay/{token}، صلاحيته 30 دقيقة) بطريقة واحدة مقفلة عليه، كما في إقامتك.
      * رابط واحد مفتوح لكل طلب: الجديد يُنهي الأقدم، ويُرفض ما دام دفعٌ سابق قيد التأكيد لدى المزود.
      *
+     * ‏$configured: الطريقة جاهزة في الحساب ولو أخفاها التاجر من إتمام الطلب (رابط نقطة البيع للطلب، TAS-4033).
+     *
      * @throws ValidationException
      */
-    public function createLink(OnlineOrder $order, string $method, ?string $brand = null): OnlinePayment
+    public function createLink(OnlineOrder $order, string $method, ?string $brand = null, bool $configured = false): OnlinePayment
     {
         $store = $order->store;
         if ($order->status !== 'pending_payment') {
             throw ValidationException::withMessages(['order' => __('هذا الطلب لا ينتظر الدفع.')]);
         }
-        if (! in_array($method, $this->methods($store), true)) {
+        if (! in_array($method, $configured ? $this->configured($store) : $this->methods($store), true)) {
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
         if ($method === 'card') {

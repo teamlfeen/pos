@@ -63,7 +63,7 @@ class LfeenPayController extends Controller
             'cur' => Currency::symbol($store->establishment->currency),
             'needsAddress' => $needs, 'addr' => $addr, 'ship' => $addr ? app(OnlineOrderService::class)->customerDeliveryOptions($order, $addr) : null,
             'zones' => $needs ? $store->activeZones()->get() : collect(), 'mapsKey' => $needs ? GoogleMaps::key() : null,
-            'tree' => $open && ! $needs ? $this->lfeen->tree($store) : [],
+            'tree' => $open && ! $needs ? $this->lfeen->tree($store, (string) $req->source) : [],
             'closed' => $open ? null : $this->lfeen->closedMessage($req),
             'simulator' => ($gw = app(StorePayments::class)->gateway($store))->mode() === 'simulator', 'live' => $gw->isLive(),
         ]);
@@ -80,7 +80,7 @@ class LfeenPayController extends Controller
         }
         $store = $req->order->store;
         $payments = app(StorePayments::class);
-        $keys = array_merge([], ...array_map(fn ($g) => array_map(fn ($c) => $c['brand'] ?? $c['method'], $g['children']), $this->lfeen->tree($store)));
+        $keys = array_merge([], ...array_map(fn ($g) => array_map(fn ($c) => $c['brand'] ?? $c['method'], $g['children']), $this->lfeen->tree($store, (string) $req->source)));
         if (! $keys || array_diff($keys, array_keys(HyperPay::BRANDS)) || array_filter($keys, fn ($k) => ! $payments->viaLfeen($store, $k))) {
             return null;
         }
