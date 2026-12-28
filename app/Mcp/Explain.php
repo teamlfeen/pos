@@ -98,6 +98,27 @@ class Explain
     /** مواضيع نقطة البيع والصندوق: لا يشرحها المساعد لمنشأة لا تبيع من نقطة البيع (TAS-3922) */
     public const POS_TOPICS = ['pos', 'shifts', 'printers', 'cash'];
 
+    /**
+     * كلمات يكتبها التاجر للموضوع ولا ترد في عنوانه، وتُطابق بوزن العنوان في صندوق الدعم (TAS-4069):
+     * «How do I add an employee?» كان يقترح «المستند الحر» لأن employee لم ترد إلا في نصه
+     */
+    public const KEYWORDS = [
+        'users' => 'موظف كاشير محاسب دخول employee staff cashier login account',
+        'hr' => 'موظف راتب رواتب حضور اجازة سلفة employee staff payroll salary attendance leave',
+        'customers' => 'عميل مورد زبون customer client supplier vendor',
+        'products' => 'صنف منتج سلعة باركود سعر item product barcode price',
+        'inventory' => 'مخزون رصيد نواقص stock inventory',
+        'stock_counts' => 'جرد stocktake count',
+        'transfers' => 'تحويل نقل مستودع transfer warehouse',
+        'purchases' => 'شراء مشتريات مورد امر purchase order supplier',
+        'invoices' => 'فاتورة مرتجع استرجاع invoice refund return receipt',
+        'shifts' => 'وردية اغلاق فتح عهدة shift close',
+        'printers' => 'طابعة طباعة باركود printer print label',
+        'reports' => 'تقرير تقارير مبيعات report sales',
+        'promotions' => 'خصم عرض كوبون discount coupon offer',
+        'vat' => 'ضريبة tax vat',
+    ];
+
     /** شرح بديل بلا ذكر لنقطة البيع أو الصندوق لمنشأة لا تبيع منها */
     public const NO_POS_TEXTS = [
         'quotations' => 'عرض السعر مستند للعميل بأسعار قائمته وعروضه وصلاحية محددة، يُرسل برابط يقبله العميل أو يرفضه منه. والمقبول يتحول إلى أمر بيع يحجز الكميات ثم يُفوتر كله أو بعضه.',

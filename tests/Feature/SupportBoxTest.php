@@ -210,6 +210,12 @@ class SupportBoxTest extends TestCase
         $this->assertContains('Invoices & returns', array_column($this->postJson(route('me.help.ask'), ['q' => 'Where are my invoices?'])->json('links'), 'title'));
         $this->assertSame('Items and prices', $this->postJson(route('me.help.ask'), ['q' => 'How can I add new items?'])->json('links.0.title'));
         $this->assertSame('Shifts', $this->postJson(route('me.help.ask'), ['q' => 'How do I close my shift?'])->json('links.0.title'));
+
+        // كلمات التاجر غير الواردة في العنوان (employee، purchase order) تجد الشاشة، وما طابق بنصه فقط لا يُعرض بعد ما طابق بعنوانه
+        $urls = fn ($q) => array_column($this->postJson(route('me.help.ask'), ['q' => $q])->assertOk()->json('links'), 'url');
+        $this->assertContains(route('users.index'), $urls('How do I add an employee?'));
+        $this->assertSame([route('customers')], $urls('How do I add a customer?'));
+        $this->assertSame(route('purchases.index'), $urls('How do I create a purchase order?')[0]);
     }
 
     public function test_shift_questions_and_hindi_or_bengali_questions_find_their_screen(): void

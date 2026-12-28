@@ -163,14 +163,18 @@ class SupportBox
         // والنص الإنجليزي دائمًا: كلمات الهندية والبنغالية تُترجم إلى الإنجليزية (HelpCenter::terms)
         $terms = HelpCenter::terms($q);
         // ومفتاح الموضوع (products، users…) مع العنوان: الواجهة الإنجليزية تقول Items والتاجر يكتب product
-        $topics = collect(Explain::topics($u->establishment))->map(fn ($t, $k) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0].' '.__($t[0], [], 'en').' '.str_replace('_', ' ', $k), 6], [__($t[2]).' '.$t[2].' '.__($t[2], [], 'en'), 1]], $loose)])
+        $topics = collect(Explain::topics($u->establishment))->map(fn ($t, $k) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0].' '.__($t[0], [], 'en').' '.str_replace('_', ' ', $k).' '.(Explain::KEYWORDS[$k] ?? ''), 6], [__($t[2]).' '.$t[2].' '.__($t[2], [], 'en'), 1]], $loose)])
             ->filter(fn ($x) => $x['score'] !== null);
 
         return $articles->map(fn ($a) => ['title' => $a->label(), 'text' => (string) $a->intro(), 'url' => HelpCenter::url('article', [$a->category, $a]), 'kind' => 'article', 'score' => $a->score]
                 + ($body ? ['body' => $a->text()] : []))
             ->merge($topics->map(fn ($x) => ['title' => __($x['t'][0]), 'text' => Str::limit(__($x['t'][2]), 220), 'url' => Route::has($x['t'][1]) ? route($x['t'][1]) : null, 'kind' => 'topic', 'score' => $x['score']]
                 + ($body ? ['body' => __($x['t'][2])] : [])))
-            ->sortByDesc('score')->take($limit)->map(fn ($l) => Arr::except($l, 'score'))->values();
+            ->sortByDesc('score')
+            // الروابط المعروضة للتاجر: إن طابق أقربها بعنوانه (وزنه 6) فلا يُعرض ما طابق بنصه فقط،
+            // فـ«add a customer» لا يقترح شركات الشحن لأن ملخصها ذكر العميل، وإلا فما لا يقل عن ثلث أقربها
+            ->pipe(fn ($all) => $loose ? $all : $all->filter(fn ($l) => $all->max('score') >= 6 ? $l['score'] >= 6 : $l['score'] * 3 >= $all->max('score')))
+            ->take($limit)->map(fn ($l) => Arr::except($l, 'score'))->values();
     }
 
     /** ينقل محادثة المساعد إلى محادثة دعم لفين (TAS-4069) ليكمل الفريق من حيث وقف */
