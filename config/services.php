@@ -105,4 +105,10 @@ return [
         'timeout' => (int) env('NPHIES_TIMEOUT', 60),
     ],
 
+    // مشغّل Claude Code (TAS-4069، docker/claude-runner): توكن اشتراك Claude يعمل عبر البرنامج نفسه، لا عبر API
+    'claude_runner' => [
+        'url' => env('CLAUDE_RUNNER_URL'), // مثل http://claude:8787
+        'key' => env('CLAUDE_RUNNER_KEY'),
+    ],
+
 ];

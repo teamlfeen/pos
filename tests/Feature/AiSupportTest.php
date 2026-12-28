@@ -204,28 +204,44 @@ class AiSupportTest extends TestCase
         $this->assertSame(['gemini', 700, 12], [AiUsage::sole()->provider, AiUsage::sole()->input_tokens, AiUsage::sole()->output_tokens]);
     }
 
-    public function test_claude_subscription_token_is_sent_as_bearer(): void
+    public function test_claude_subscription_token_runs_through_the_claude_code_runner(): void
     {
+        // توكن الاشتراك لا يُرسل إلى API، بل إلى مشغّل Claude Code (docker/claude-runner) مع المحادثة نصًّا واحدًا
+        config(['services.claude_runner.url' => 'http://claude:8787', 'services.claude_runner.key' => 'runner-secret']);
         $token = 'sk-ant-oat01-subscription-token-1234567890';
         $this->configure(['primary' => 'anthropic', 'fallback' => null, 'providers' => ['anthropic' => ['key' => $token]]]);
         $this->assertTrue(AiModels::isClaudeToken($token));
-        Http::fake([self::CLAUDE => Http::response(self::claude('من المنتجات ← إضافة صنف.'))]);
-        $this->actingAs($this->owner)->postJson(route('me.help.ask'), ['q' => 'كيف أضيف صنفًا'])->assertOk()->assertJsonPath('text', 'من المنتجات ← إضافة صنف.');
-        Http::assertSent(fn (Request $r) => $r->url() === self::CLAUDE && $r->hasHeader('Authorization', 'Bearer '.$token)
-            && $r->hasHeader('anthropic-beta', 'oauth-2025-04-20') && ! $r->hasHeader('x-api-key'));
-        $this->actingAs($this->admin, 'platform')->get(route('admin.ai-models.edit'))->assertOk()->assertSee('claude setup-token')->assertDontSee($token);
+        Http::fake(['http://claude:8787/llm' => Http::response(['text' => 'من المنتجات ← إضافة صنف.', 'in' => 800, 'out' => 20])]);
+        $history = [['role' => 'user', 'text' => 'مرحبا'], ['role' => 'assistant', 'text' => 'أهلًا، كيف أساعدك؟']];
+        $this->actingAs($this->owner)->postJson(route('me.help.ask'), ['q' => 'كيف أضيف صنفًا', 'history' => $history])->assertOk()->assertJsonPath('text', 'من المنتجات ← إضافة صنف.');
+        Http::assertSent(fn (Request $r) => $r->url() === 'http://claude:8787/llm' && $r->hasHeader('X-Runner-Key', 'runner-secret') && $r['token'] === $token
+            && $r['model'] === 'claude-sonnet-5-5' && $r['system'] !== '' && str_contains($r['prompt'], 'التاجر: مرحبا') && str_ends_with($r['prompt'], 'كيف أضيف صنفًا'));
+        Http::assertNotSent(fn (Request $r) => str_starts_with($r->url(), 'https://api.anthropic.com'));
+        $this->assertSame([800, 20], [AiUsage::sole()->input_tokens, AiUsage::sole()->output_tokens]);
+        $this->actingAs($this->admin, 'platform')->get(route('admin.ai-models.edit'))->assertOk()->assertSee('claude setup-token')->assertSee('في مشغّل الخادم')->assertDontSee($token);
+
     }
 
-    public function test_a_rejected_subscription_token_explains_the_cause_in_the_last_check(): void
+    public function test_a_subscription_token_without_a_runner_explains_the_cause(): void
     {
-        // Anthropic يرفض توكن الاشتراك من خارج Claude Code بـ 429 «Error»: «آخر فحص» يشرح السبب والبديل
+        config(['services.claude_runner.url' => null]);
         $this->configure(['primary' => 'anthropic', 'fallback' => null, 'providers' => ['anthropic' => ['key' => 'sk-ant-oat01-subscription-token-1234567890']]]);
-        Http::fake([self::CLAUDE => Http::response(['type' => 'error', 'error' => ['type' => 'rate_limit_error', 'message' => 'Error']], 429)]);
+        Http::fake();
         $this->actingAs($this->admin, 'platform')->post(route('admin.ai-models.test'), ['provider' => 'anthropic'])->assertSessionHas('error');
-        $this->assertStringContainsString('console.anthropic.com', AiModels::settings()['check']['anthropic']['note']);
-        $this->actingAs($this->admin, 'platform')->get(route('admin.ai-models.edit'))->assertSee('مخصص لـ Claude Code');
+        $this->assertStringContainsString('CLAUDE_RUNNER_URL', AiModels::settings()['check']['anthropic']['note']);
+        Http::assertNothingSent();
+        $this->actingAs($this->admin, 'platform')->get(route('admin.ai-models.edit'))->assertSee('فلا يعمل إلا مفتاح API');
     }
 
+    public function test_a_runner_error_shows_its_cause_in_the_last_check(): void
+    {
+        // خطأ من المشغّل (مثل توكن منتهٍ) يظهر سببه في «آخر فحص»
+        config(['services.claude_runner.url' => 'http://claude:8787', 'services.claude_runner.key' => 'runner-secret']);
+        $this->configure(['primary' => 'anthropic', 'fallback' => null, 'providers' => ['anthropic' => ['key' => 'sk-ant-oat01-subscription-token-1234567890']]]);
+        Http::fake(['http://claude:8787/llm' => Http::response(['error' => 'Invalid API key · Please run /login'], 502)]);
+        $this->actingAs($this->admin, 'platform')->post(route('admin.ai-models.test'), ['provider' => 'anthropic'])->assertSessionHas('error');
+        $this->assertStringContainsString('Invalid API key', AiModels::settings()['check']['anthropic']['note']);
+    }
     public function test_a_token_pasted_from_the_terminal_with_wrapped_spaces_is_saved_clean(): void
     {
         // claude setup-token يلتف على أسطر في الطرفية، فيُنسخ بمسافات وأسطر وحروف خفية

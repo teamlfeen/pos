@@ -115,17 +115,14 @@ class AiModels
 
         [$r, $text, $in, $out] = match ($p) {
             'anthropic' => (function () use ($http, $key, $model, $system, $turns, $max) {
-                // توكن اشتراك Claude (claude setup-token) يُرسل Bearer، ومفتاح API يُرسل x-api-key
-                $auth = self::isClaudeToken($key) ? ['Authorization' => 'Bearer '.$key, 'anthropic-beta' => 'oauth-2025-04-20'] : ['x-api-key' => $key];
-                $r = $http->withHeaders($auth + ['anthropic-version' => '2023-06-01'])->post('https://api.anthropic.com/v1/messages', [
+                // توكن اشتراك Claude (claude setup-token) يعمل عبر برنامج Claude Code في حاوية المشغّل، كوكيل Flow
+                if (self::isClaudeToken($key)) {
+                    return self::claudeCode($key, $model, $system, $turns);
+                }
+                $r = self::ok($http->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01'])->post('https://api.anthropic.com/v1/messages', [
                     'model' => $model, 'max_tokens' => $max, 'system' => $system,
                     'messages' => array_map(fn ($m) => ['role' => $m['role'], 'content' => $m['text']], $turns),
-                ]);
-                // Anthropic يقصر توكن الاشتراك على Claude Code، ويرفضه من غيره بـ 429 ورسالة «Error» وحدها
-                if (self::isClaudeToken($key) && $r->status() === 429 && $r->json('error.message') === 'Error') {
-                    throw new RuntimeException(__('Anthropic رفض توكن الاشتراك (HTTP 429): توكن «claude setup-token» مخصص لـ Claude Code ولا يعمل من خادم آخر. أنشئ مفتاح API ‏(sk-ant-api…) من console.anthropic.com والصقه مكانه.'));
-                }
-                $r = self::ok($r);
+                ]));
 
                 return [$r, collect($r->json('content') ?? [])->where('type', 'text')->pluck('text')->implode(''), (int) $r->json('usage.input_tokens'), (int) $r->json('usage.output_tokens')];
             })(),
@@ -155,10 +152,35 @@ class AiModels
         return ['text' => $text, 'provider' => $p, 'model' => $model, 'in' => $in, 'out' => $out];
     }
 
+    /** هل ضُبط مشغّل Claude Code (للاشتراك) */
+    public static function runner(): bool
+    {
+        return filled(config('services.claude_runner.url')) && filled(config('services.claude_runner.key'));
+    }
+
+    /**
+     * سؤال Claude Code في حاوية المشغّل (POST /llm): البرنامج يأخذ نصًّا واحدًا، فتُكتب المحادثة السابقة قبل السؤال الأخير.
+     * التكلفة على الاشتراك، فلا سعر لكل طلب.
+     */
+    private static function claudeCode(string $token, string $model, string $system, array $turns): array
+    {
+        if (! self::runner()) {
+            throw new RuntimeException(__('توكن الاشتراك يعمل عبر مشغّل Claude Code، ولم يُضبط المشغّل على هذا الخادم (CLAUDE_RUNNER_URL).'));
+        }
+        $last = array_pop($turns);
+        $prompt = $turns === [] ? $last['text'] : "المحادثة السابقة:\n".implode("\n", array_map(fn ($m) => ($m['role'] === 'assistant' ? 'المساعد: ' : 'التاجر: ').$m['text'], $turns))
+            ."\n\nرسالة التاجر الآن:\n".$last['text'];
+        $r = self::ok(Http::timeout(self::TIMEOUT + 45)->acceptJson()->asJson()->withHeaders(['X-Runner-Key' => config('services.claude_runner.key')])
+            ->post(rtrim(config('services.claude_runner.url'), '/').'/llm', ['token' => $token, 'model' => $model, 'system' => $system, 'prompt' => $prompt]));
+
+        return [$r, (string) $r->json('text'), (int) $r->json('in'), (int) $r->json('out')];
+    }
+
     private static function ok(Response $r): Response
     {
         if ($r->failed()) {
-            $msg = $r->json('error.message') ?? $r->json('error.type') ?? $r->json('0.error.message') ?? mb_substr($r->body(), 0, 160);
+            $err = $r->json('error');
+            $msg = (is_string($err) ? $err : null) ?? $r->json('error.message') ?? $r->json('error.type') ?? $r->json('0.error.message') ?? mb_substr($r->body(), 0, 160);
             throw new RuntimeException('HTTP '.$r->status().': '.(is_string($msg) ? $msg : json_encode($msg)));
         }
 
