@@ -218,6 +218,11 @@ class SupportBoxTest extends TestCase
         $r = $this->actingAs($this->owner)->postJson(route('me.help.ask'), ['q' => 'كيف أفتح وردية جديدة؟'])->assertOk();
         $this->assertSame('الورديات', $r->json('links.0.title'));
         $this->assertSame(route('sessions.index'), $r->json('links.0.url'));
+        // جموع التكسير والتاء المربوطة وأفعال المتكلم: كل سؤال يجد شاشته
+        foreach (['كيف أربط الطابعة؟' => 'printers.index', 'كيف أطبع الفاتورة؟' => 'printers.index', 'كيف أحوّل مخزونًا بين الفروع؟' => 'transfers.index',
+            'أين تقرير المبيعات اليومي؟' => 'reports.index', 'كيف أعمل عرضًا ترويجيًا؟' => 'promotions.index', 'كيف أضيف عميلًا؟' => 'customers'] as $q => $route) {
+            $this->assertContains(route($route), array_column($this->postJson(route('me.help.ask'), ['q' => $q])->assertOk()->json('links'), 'url'), $q);
+        }
 
         // الهندية والبنغالية: كلمات الموضوع تُترجم فتجد الشاشة نفسها، والأدوات والأفعال لا تُشترط
         $this->owner->forceFill(['ui_prefs' => ['locale' => 'hi']])->save();
@@ -226,5 +231,6 @@ class SupportBoxTest extends TestCase
         $this->owner->forceFill(['ui_prefs' => ['locale' => 'bn']])->save();
         $r = $this->postJson(route('me.help.ask'), ['q' => 'শিফট কীভাবে বন্ধ করব?'])->assertOk();
         $this->assertSame(route('sessions.index'), $r->json('links.0.url'));
+        $this->assertContains(route('printers.index'), array_column($this->postJson(route('me.help.ask'), ['q' => 'প্রিন্টার কীভাবে যুক্ত করব?'])->json('links'), 'url'));
     }
 }
