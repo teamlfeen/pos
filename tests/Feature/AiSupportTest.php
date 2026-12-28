@@ -7,10 +7,12 @@ use App\Models\Conversation;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Services\BranchChannels;
 use App\Support\AiModels;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -192,6 +194,31 @@ class AiSupportTest extends TestCase
         $this->postJson(route('me.help.ask'), ['q' => 'كيف أعمل مرتجعًا؟'])->assertOk()->assertJsonMissingPath('ai');
         Http::assertSentCount(5);
         $this->get(route('me.help', ['screen' => 'products']))->assertOk()->assertSee('إجابة فورية من الشرح والمقالات');
+    }
+
+    public function test_a_business_without_a_shop_is_never_sent_to_the_point_of_sale(): void
+    {
+        $this->configure();
+        Http::fake([self::CLAUDE => Http::response(self::claude('من «الطلبات» تتابع طلبات متجرك.'))]);
+        $q = 'كيف أسجّل أول عملية بيع في نقطة البيع؟';
+
+        // المحل: مقالة نقطة البيع مرجع، ولا قاعدة تمنعها
+        $this->actingAs($this->owner)->postJson(route('me.help.ask'), ['q' => $q])->assertOk();
+        Http::assertSent(fn (Request $req) => str_contains($req['system'], 'Your first sale at the POS') || str_contains($req['system'], 'أول عملية بيع في نقطة البيع'));
+        Http::assertNotSent(fn (Request $req) => str_contains($req['system'], 'does not sell from a physical shop'));
+
+        // متجر إلكتروني ومنيو بلا محل: لا مقالة لنقطة البيع، والقنوات والقاعدة في التعليمات
+        DB::table('branches')->where('establishment_id', $this->owner->establishment_id)->update(['channels' => json_encode(['store', 'menu']), 'site_type' => 'cloud']);
+        BranchChannels::forget();
+        Http::fake([self::CLAUDE => Http::response(self::claude('من «الطلبات» تتابع طلبات متجرك.'))]);
+        $this->actingAs($this->owner->fresh())->postJson(route('me.help.ask'), ['q' => $q])->assertOk()->assertJsonPath('ai', true);
+        Http::assertSent(fn (Request $req) => str_contains($req['system'], 'Sales channels: online store, digital menu.')
+            && str_contains($req['system'], 'does not sell from a physical shop') && ! str_contains($req['system'], 'أول عملية بيع في نقطة البيع'));
+
+        // والبحث بلا ذكاء لا يقترحها أيضًا
+        AiModels::save(['on' => false]);
+        $titles = collect($this->postJson(route('me.help.ask'), ['q' => $q])->assertOk()->json('links'))->pluck('title');
+        $this->assertNotContains('أول عملية بيع في نقطة البيع', $titles);
     }
 
     public function test_gemini_request_shape(): void

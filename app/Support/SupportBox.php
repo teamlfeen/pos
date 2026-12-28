@@ -9,6 +9,7 @@ use App\Models\PlatformAdmin;
 use App\Models\PlatformNews;
 use App\Models\PlatformNewsRead;
 use App\Models\User;
+use App\Platform\PosControls;
 use App\Services\Messaging;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -138,6 +139,11 @@ class SupportBox
     {
         $articles = HelpCenter::search($q, $limit);
         HelpCenter::record($q, $articles->count());
+        // من لا يبيع من محل لا تُقترح له مقالات نقطة البيع، كما في المواضيع (TAS-4069)
+        if (! PosControls::sellsPos($u->establishment)) {
+            $articles = $articles->reject(fn ($a) => $a->category?->slug === 'pos'
+                || ($a->screens && collect($a->screens)->every(fn ($s) => $s === 'pos' || str_starts_with($s, 'pos.'))))->values();
+        }
         // شرح الشاشات (مراجعة TAS-3767) بالمطابقة نفسها، ويُرتَّب مع المقالات بالدرجة
         $terms = HelpCenter::terms($q);
         $topics = collect(Explain::topics($u->establishment))->map(fn ($t) => ['t' => $t, 'score' => HelpCenter::score($terms, [[__($t[0]).' '.$t[0], 6], [__($t[2]).' '.$t[2], 1]])])

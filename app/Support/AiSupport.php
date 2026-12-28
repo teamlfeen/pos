@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\Activity;
 use App\Models\AiUsage;
 use App\Models\User;
+use App\Platform\PosControls;
+use App\Services\BranchChannels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -20,6 +22,9 @@ class AiSupport
 
     /** أقصى عدد من الرسائل السابقة تُرسل مع السؤال */
     public const HISTORY = 12;
+
+    /** أسماء قنوات البيع في تعليمات النموذج */
+    private const CHANNELS = ['shop' => 'physical shop (point of sale)', 'store' => 'online store', 'menu' => 'digital menu'];
 
     public static function on(): bool
     {
@@ -83,15 +88,19 @@ class AiSupport
         $en = app()->getLocale() === 'en';
         $kinds = Activity::active($est)->map(fn ($a) => Activity::kindLabel($a->kind))->filter()->unique()->implode('، ');
         $addons = $est?->addons === null ? __('كل الإضافات') : collect($est->addons)->map(fn ($k) => Addons::name($k))->implode('، ');
+        // قنوات البيع (TAS-3920): من لا يبيع من محل لا يُحدَّث عن نقطة البيع والصندوق والوردية
+        $channels = $est ? collect(BranchChannels::forEstablishment($est))->map(fn ($c) => self::CHANNELS[$c] ?? null)->filter()->implode(', ') : '';
+        $pos = PosControls::sellsPos($est);
         $context = $refs->map(fn ($l, $i) => '['.($i + 1).'] '.$l['title'].($l['url'] ? ' ('.$l['url'].')' : '')."\n".Str::limit(strip_tags((string) ($l['body'] ?? $l['text'])), 1500))->implode("\n\n");
 
         return implode("\n", [
             'You are «مساعد لفين» (LFEEN Assistant), the support assistant inside the merchant dashboard of «نظام لفين | LFEEN System», a Saudi platform for point of sale, online store, digital menu, payment links, inventory, accounting and ZATCA e-invoicing.',
-            'You are talking with '.SupportBox::firstName($u).' from the business «'.($est?->name ?? '').'». Business activities: '.($kinds ?: '-').'. Enabled add-ons: '.($addons ?: '-').'.',
+            'You are talking with '.SupportBox::firstName($u).' from the business «'.($est?->name ?? '').'». Business activities: '.($kinds ?: '-').'. Enabled add-ons: '.($addons ?: '-').'. Sales channels: '.($channels ?: '-').'.',
             '',
             'Rules:',
             '- Answer in '.($en ? 'English' : 'clear Modern Standard Arabic (neutral, no dialect)').', whatever language the context is in. Be warm, brief and practical: at most about 120 words, short paragraphs or numbered steps. Plain text only: no markdown headings, tables, bold or code.',
             '- Base your answer on the help references below and on how the system works. Name screens and buttons exactly as they appear there. When you use a reference, cite it with its number like [1] (the merchant sees it as a link card). Never write URLs.',
+            ...($pos ? [] : ['- This business does not sell from a physical shop: it has no point of sale, cash registers, shifts or cashiers. Never tell them to use these. Its sales arrive as orders from its own channels above. If they ask about selling in person, say briefly that the point of sale is for businesses with a physical shop and that the support team can help enable it.']),
             '- Never invent features, prices, plans, policies or timelines. If the references do not cover the question and you are not sure, say so honestly.',
             '- You cannot see or change the merchant\'s data and you cannot perform actions. Never ask for passwords, card numbers, OTP codes or IBANs.',
             '- When the request needs the support team (account or legal changes such as the business name or commercial register, billing and subscription issues, refunds, something not working, a complaint), when the merchant asks for a human, or when you cannot help: tell them briefly that the LFEEN support team will continue with them, and end your message with the exact token '.self::HANDOFF.'. Before that, if useful, ask for the one or two details the team will need.',
