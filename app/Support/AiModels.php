@@ -117,10 +117,15 @@ class AiModels
             'anthropic' => (function () use ($http, $key, $model, $system, $turns, $max) {
                 // توكن اشتراك Claude (claude setup-token) يُرسل Bearer، ومفتاح API يُرسل x-api-key
                 $auth = self::isClaudeToken($key) ? ['Authorization' => 'Bearer '.$key, 'anthropic-beta' => 'oauth-2025-04-20'] : ['x-api-key' => $key];
-                $r = self::ok($http->withHeaders($auth + ['anthropic-version' => '2023-06-01'])->post('https://api.anthropic.com/v1/messages', [
+                $r = $http->withHeaders($auth + ['anthropic-version' => '2023-06-01'])->post('https://api.anthropic.com/v1/messages', [
                     'model' => $model, 'max_tokens' => $max, 'system' => $system,
                     'messages' => array_map(fn ($m) => ['role' => $m['role'], 'content' => $m['text']], $turns),
-                ]));
+                ]);
+                // Anthropic يقصر توكن الاشتراك على Claude Code، ويرفضه من غيره بـ 429 ورسالة «Error» وحدها
+                if (self::isClaudeToken($key) && $r->status() === 429 && $r->json('error.message') === 'Error') {
+                    throw new RuntimeException(__('Anthropic رفض توكن الاشتراك (HTTP 429): توكن «claude setup-token» مخصص لـ Claude Code ولا يعمل من خادم آخر. أنشئ مفتاح API ‏(sk-ant-api…) من console.anthropic.com والصقه مكانه.'));
+                }
+                $r = self::ok($r);
 
                 return [$r, collect($r->json('content') ?? [])->where('type', 'text')->pluck('text')->implode(''), (int) $r->json('usage.input_tokens'), (int) $r->json('usage.output_tokens')];
             })(),

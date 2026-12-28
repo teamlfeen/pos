@@ -210,6 +210,16 @@ class AiSupportTest extends TestCase
         $this->actingAs($this->admin, 'platform')->get(route('admin.ai-models.edit'))->assertOk()->assertSee('claude setup-token')->assertDontSee($token);
     }
 
+    public function test_a_rejected_subscription_token_explains_the_cause_in_the_last_check(): void
+    {
+        // Anthropic يرفض توكن الاشتراك من خارج Claude Code بـ 429 «Error»: «آخر فحص» يشرح السبب والبديل
+        $this->configure(['primary' => 'anthropic', 'fallback' => null, 'providers' => ['anthropic' => ['key' => 'sk-ant-oat01-subscription-token-1234567890']]]);
+        Http::fake([self::CLAUDE => Http::response(['type' => 'error', 'error' => ['type' => 'rate_limit_error', 'message' => 'Error']], 429)]);
+        $this->actingAs($this->admin, 'platform')->post(route('admin.ai-models.test'), ['provider' => 'anthropic'])->assertSessionHas('error');
+        $this->assertStringContainsString('console.anthropic.com', AiModels::settings()['check']['anthropic']['note']);
+        $this->actingAs($this->admin, 'platform')->get(route('admin.ai-models.edit'))->assertSee('مخصص لـ Claude Code');
+    }
+
     public function test_a_token_pasted_from_the_terminal_with_wrapped_spaces_is_saved_clean(): void
     {
         // claude setup-token يلتف على أسطر في الطرفية، فيُنسخ بمسافات وأسطر وحروف خفية
