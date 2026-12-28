@@ -68,7 +68,7 @@
                     </div>
                     <p class="text-xs text-slate-500">{{ __('السعر بالدولار لكل مليون رمز كما في صفحة أسعار المزود، ليُحسب تقدير التكلفة في الاستخدام.') }}</p>
                     <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
-                        <dl class="min-w-0 flex-1 text-sm">@include('admin.partials.integration-check', ['check' => $settings['check'][$p] ?? null])</dl>
+                        <dl class="min-w-[13rem] flex-1 text-sm">@include('admin.partials.integration-check', ['check' => $settings['check'][$p] ?? null])</dl>
                         <div class="flex gap-2">
                             @if ($hasKey[$p])
                                 <label class="fd-check text-xs"><input type="checkbox" name="remove[]" value="{{ $p }}"><span>{{ __('حذف المفتاح') }}</span></label>
