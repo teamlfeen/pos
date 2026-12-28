@@ -113,7 +113,11 @@ if (root) {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.target.closest('textarea, input')) { e.preventDefault(); undo(); }
         if ((e.key === 'Delete' || e.key === 'Backspace') && selected && !e.target.closest('textarea, input')) { e.preventDefault(); remove(selected); }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && selected && cfg.canEdit) { e.preventDefault(); duplicate(selected); }
-        if (e.key === 'Escape') select(null);
+        // Ctrl+C ينسخ الحقل المحدد (إلا إذا كان في الحقل نص محدد فيُنسخ النص)، وCtrl+V يلصقه في الصفحة الظاهرة
+        const ta = e.target.closest('textarea, input');
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selected && cfg.canEdit && !(ta && ta.selectionStart !== ta.selectionEnd)) copy(selected, false);
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip && cfg.canEdit && !ta) { e.preventDefault(); pasteVisible(); }
+        if (e.key === 'Escape') { select(null); if (tool === 'paste') setTool('text'); }
     });
 
     // ---------- الأدوات ----------
@@ -127,7 +131,7 @@ if (root) {
             hint.hidden = false;
             hint.classList.remove('hidden');
             hint.textContent = b ? __('اضغط في المستند حيث تريد كتابة: :name').replace(':name', binds[b].label)
-                : { text: __('اضغط في أي موضع لتكتب فيه'), date: __('اضغط حيث تريد كتابة التاريخ'), check: __('اضغط على المربع الذي تريد التأشير عليه'), sign: __('اضغط حيث تريد التوقيع') }[t];
+                : { text: __('اضغط في أي موضع لتكتب فيه'), date: __('اضغط حيث تريد كتابة التاريخ'), check: __('اضغط على المربع الذي تريد التأشير عليه'), sign: __('اضغط حيث تريد التوقيع'), paste: __('اضغط في أي صفحة حيث تريد لصق الحقل المنسوخ، وEsc للإنهاء') }[t];
         }
     };
     toolBtns.forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
@@ -424,6 +428,7 @@ if (root) {
             })));
         }
         if (f.type === 'sign') bar.append(btn(__('توقيع'), '✎', () => openSign(f)));
+        bar.append(btn(__('نسخ للصق في صفحة أخرى'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM9 5.5H6a1 1 0 00-1 1V20a1 1 0 001 1h12a1 1 0 001-1V6.5a1 1 0 00-1-1h-3"/></svg>', () => copy(f)));
         bar.append(btn(__('تكرار'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>', () => duplicate(f)));
         bar.append(btn(__('حذف'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', () => remove(f)));
         f.el.append(bar);
@@ -441,25 +446,42 @@ if (root) {
         }
     }
 
+    // الصفحة التي تحت المؤشر (للنقل بين الصفحات)
+    const pageAt = (x, y) => pageEls.find((p) => { const r = p.el.getBoundingClientRect(); return y >= r.top && y <= r.bottom && x >= r.left && x <= r.right; });
+    // نقل الحقل إلى صفحة أخرى بمقاسه الحقيقي بالملم (الصفحات قد تختلف مقاساتها)
+    function moveToPage(f, to) {
+        const [a, b] = [pages[f.page], pages[to]];
+        f.w = round(Math.min(1, (f.w * a.w) / b.w));
+        f.h = round(Math.min(1, (f.h * a.h) / b.h));
+        f.page = to;
+        pageEls[to].layer.append(f.el);
+    }
+
     function drag(handle, f, mode, onTap = null) {
         handle.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 || (e.target.closest('.ff-bar') && handle === f.el)) return;
             e.preventDefault();
             e.stopPropagation();
             select(f);
-            const rect = pageEls[f.page].el.getBoundingClientRect();
-            const start = { x: e.clientX, y: e.clientY, fx: f.x, fy: f.y, fw: f.w, fh: f.h };
+            const r0 = pageEls[f.page].el.getBoundingClientRect();
+            // موضع المؤشر داخل الحقل بالبكسل، فيبقى الحقل تحت الإصبع حتى لو انتقل إلى صفحة أخرى
+            const grab = { x: e.clientX - (r0.left + f.x * r0.width), y: e.clientY - (r0.top + f.y * r0.height) };
+            const start = { x: e.clientX, y: e.clientY, fw: f.w, fh: f.h };
             let moved = false;
             handle.setPointerCapture(e.pointerId);
             const onMove = (ev) => {
-                const dx = (ev.clientX - start.x) / rect.width;
-                const dy = (ev.clientY - start.y) / rect.height;
                 if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4) return;
                 moved = true;
                 if (mode === 'move') {
-                    f.x = round(clamp(start.fx + dx, 0, 1 - f.w));
-                    f.y = round(clamp(start.fy + dy, 0, 1 - f.h));
+                    const to = pageAt(ev.clientX, ev.clientY);
+                    if (to && to.index !== f.page) moveToPage(f, to.index);
+                    const r = pageEls[f.page].el.getBoundingClientRect();
+                    f.x = round(clamp((ev.clientX - grab.x - r.left) / r.width, 0, 1 - f.w));
+                    f.y = round(clamp((ev.clientY - grab.y - r.top) / r.height, 0, 1 - f.h));
                 } else {
+                    const r = pageEls[f.page].el.getBoundingClientRect();
+                    const dx = (ev.clientX - start.x) / r.width;
+                    const dy = (ev.clientY - start.y) / r.height;
                     f.w = round(clamp(start.fw + dx, 0.01, 1 - f.x));
                     if (f.type === 'text' || f.type === 'date') f.fixed = true; // عرض اختاره المستخدم: لا يتبع النص بعدها
                     f.h = round(clamp(start.fh + dy, f.type === 'text' || f.type === 'date' ? lineFrac(f) * 0.8 : 0.005, 1 - f.y));
@@ -493,6 +515,39 @@ if (root) {
             if (sizeValue) sizeValue.textContent = size;
             showFont(font);
         }
+    }
+    // النسخ واللصق في أي صفحة (طلب حسن): الحقل بقيمته وخطه ومقاسه الحقيقي، ويبقى في الحافظة لهذا التبويب
+    let clip = (() => { try { return JSON.parse(sessionStorage.getItem('fill-clip')); } catch { return null; } })();
+    function copy(f, paste = true) {
+        const { el, ...data } = f;
+        clip = { ...data, mm: { w: pages[f.page].w, h: pages[f.page].h } };
+        try { sessionStorage.setItem('fill-clip', JSON.stringify(clip)); } catch { /* تجاوز السعة */ }
+        if (paste) { select(null); setTool('paste'); }
+        window.toast?.(__('نُسخ الحقل، اضغط في أي صفحة للصقه'), 'success');
+    }
+    // cx وcy نقطة الضغط، أو null لموضع الأصل نفسه
+    function pasteAt(page, cx = null, cy = null) {
+        if (!clip || !pages[page]) return;
+        const { mm, ...data } = clip;
+        const c = { ...data, id: uid(), page };
+        c.w = round(Math.min(1, (c.w * mm.w) / pages[page].w));
+        c.h = round(Math.min(1, (c.h * mm.h) / pages[page].h));
+        if (cx !== null) {
+            const text = c.type === 'text' || c.type === 'date';
+            c.x = text ? (isRtl ? cx - c.w : cx) : cx - c.w / 2;
+            c.y = cy - c.h / 2;
+        }
+        c.x = round(clamp(c.x, 0, 1 - c.w));
+        c.y = round(clamp(c.y, 0, 1 - c.h));
+        fields.push(c);
+        mount(c);
+        select(c);
+        changed();
+    }
+    // Ctrl+V: في الصفحة التي في وسط الشاشة، بموضع الأصل
+    function pasteVisible() {
+        const p = pageAt(innerWidth / 2, innerHeight / 2) ?? pageEls.find((x) => x.el.getBoundingClientRect().bottom > 0);
+        if (p) pasteAt(p.index);
     }
     // نسخة من الحقل بقيمته وحجمه تحت الأصل مباشرة (أو فوقه إن لم يبقَ مكان في الصفحة)
     function duplicate(f) {
@@ -533,6 +588,7 @@ if (root) {
         });
     }
     function add(page, cx, cy) {
+        if (tool === 'paste') return pasteAt(page, cx, cy);
         const s = pages[page];
         const type = tool;
         const f = { id: uid(), type, page, size, font, align: null, bind, value: '' };
