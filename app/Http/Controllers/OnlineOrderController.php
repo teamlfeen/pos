@@ -57,6 +57,7 @@ use App\Support\CustomTheme;
 use App\Support\FulfilmentWays;
 use App\Support\OrderUpdates;
 use App\Support\ProductImage;
+use App\Support\SalesPolicy;
 use App\Support\SaudiCities;
 use App\Support\Sms;
 use App\Support\SocialBrand;
@@ -85,6 +86,12 @@ class OnlineOrderController extends Controller
     public const TABS = ['active' => 'المفتوحة', 'awaiting_pay' => 'بانتظار الدفع', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'preorder' => 'طلبات مسبقة', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
 
     public function __construct(private readonly OnlineOrderService $service) {}
+
+    /** أنواع حسابات «الدفع الآن» في الطلب اليدوي (TAS-4033) كنقطة البيع: البنك والمحفظة، ومزودو التقسيط إن سمحت بهم سياسة البيع @return list<string> */
+    private static function manualPayTypes(\App\Models\Establishment $est): array
+    {
+        return SalesPolicy::for($est)['pos']['bnpl'] ? ['bank', 'wallet', 'bnpl'] : ['bank', 'wallet'];
+    }
 
     public function index(Request $request): View
     {
@@ -152,6 +159,8 @@ class OnlineOrderController extends Controller
 
         return [
             'stores' => $stores->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'branch_id' => $s->branch_id, 'branch' => $s->branch?->name, 'pickup' => $s->offersPickup(), 'delivery' => (bool) $s->delivery, 'link' => $lfeen->on($s),
+                // طرق رابط الدفع المفعّلة (مدى، Apple Pay، تابي…) تحت زر «رابط دفع» (TAS-4033)
+                'linkLabels' => collect($lfeen->tree($s))->flatMap(fn ($g) => array_column($g['children'], 'label'))->unique()->values(),
                 'own' => $s->delivery && $s->ownDelivery(), 'carriers' => $s->carriers()->count(),
                 'zones' => $s->delivery ? $s->activeZones()->get()->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (float) $z->fee, 'eta' => $z->eta_minutes])->values() : []])->values(),
             'products' => Product::with('units')->where('establishment_id', $est)->where('is_active', true)->where('is_sellable', true)->where('has_variants', false)
@@ -160,7 +169,9 @@ class OnlineOrderController extends Controller
                     'units' => $p->units->map(fn ($x) => ['id' => $x->id, 'name' => $x->name, 'factor' => (float) $x->factor])->values()])->values(),
             'parties' => Party::where('establishment_id', $est)->where('is_customer', true)->orderBy('name')->get(['id', 'name', 'phone']),
             'terminals' => PaymentTerminal::whereIn('branch_id', $stores->pluck('branch_id'))->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'branch_id', 'name']),
-            'banks' => FinancialAccount::where('establishment_id', $est)->where('is_active', true)->where('type', 'bank')->get(['id', 'name']),
+            // حسابات التحويل المفعّلة كنقطة البيع (TAS-4033): البنك والمحفظة الإلكترونية ومزودو «اشترِ الآن وادفع لاحقًا» إن سمحت بهم سياسة البيع
+            'accounts' => PosController::payAccounts($user)->filter(fn ($a) => in_array($a['type'], self::manualPayTypes($user->establishment), true))->map(fn ($a) => array_intersect_key($a, array_flip(['id', 'name', 'type'])))->values(),
+            'bnpl' => (bool) SalesPolicy::for($user->establishment)['pos']['bnpl'],
             'canPrice' => $user->can('price-override'),
             'canDiscount' => PosApprovalService::limit($user) !== 0.0,
         ];
@@ -205,7 +216,7 @@ class OnlineOrderController extends Controller
             'payments.*.method' => ['required', 'in:cash,card,transfer'],
             'payments.*.amount' => ['required', 'numeric', 'gt:0'],
             'payments.*.payment_terminal_id' => ['nullable', 'integer', 'required_if:payments.*.method,card'],
-            'payments.*.financial_account_id' => ['nullable', 'integer', 'required_if:payments.*.method,transfer'],
+            'payments.*.financial_account_id' => ['nullable', 'integer', 'required_if:payments.*.method,transfer', Rule::exists('financial_accounts', 'id')->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->whereIn('type', self::manualPayTypes($request->user()->establishment))],
             'payments.*.reference' => ['nullable', 'string', 'max:60', 'required_if:payments.*.method,transfer'],
         ]);
     }
@@ -263,7 +274,7 @@ class OnlineOrderController extends Controller
             'payments.*.method' => ['required', 'in:cash,card,transfer'],
             'payments.*.amount' => ['required', 'numeric', 'gt:0'],
             'payments.*.payment_terminal_id' => ['nullable', 'integer', 'required_if:payments.*.method,card', Rule::exists('payment_terminals', 'id')->where('branch_id', $order->branch_id)],
-            'payments.*.financial_account_id' => ['nullable', 'integer', 'required_if:payments.*.method,transfer', Rule::exists('financial_accounts', 'id')->where('establishment_id', $order->establishment_id)->where('type', 'bank')],
+            'payments.*.financial_account_id' => ['nullable', 'integer', 'required_if:payments.*.method,transfer', Rule::exists('financial_accounts', 'id')->where('establishment_id', $order->establishment_id)->whereIn('type', self::manualPayTypes($request->user()->establishment))],
             'payments.*.reference' => ['nullable', 'string', 'max:60', 'required_if:payments.*.method,transfer'],
         ]);
         $order = $this->service->payDraft($order, $request->user(), $data['payments']);

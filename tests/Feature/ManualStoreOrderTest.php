@@ -155,12 +155,85 @@ class ManualStoreOrderTest extends TestCase
     public function test_payment_is_picked_from_method_buttons_like_the_pos_and_prices_carry_the_riyal_symbol(): void
     {
         // طلب حسن: أزرار طرق الدفع كنقطة البيع (الحقل payment يبقى later|now|link للخادم)، ورمز الريال بجانب أسعار الشحن لا «ر.س»
-        $page = $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()
-            ->assertSee('id="moPm"', false)->assertSee('id="moPayment"', false)->assertSee('\\u20C1', false)->getContent();
-        foreach (['cash', 'card', 'transfer', 'link', 'later'] as $m) {
-            $this->assertStringContainsString('name="pay_method" value="'.$m.'"', $page);
-        }
-        $this->assertStringContainsString('name="payment" id="moPayment" value="later"', $page);
+        $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()
+            ->assertSee('id="moPm"', false)->assertSee('id="moPayment"', false)->assertSee('\\u20C1', false)
+            ->assertSee('name="payment" id="moPayment" value="later"', false)->assertSee('name="pay_method"', false);
+    }
+
+    private function account(string $type, string $name): \App\Models\FinancialAccount
+    {
+        return \App\Models\FinancialAccount::create(['establishment_id' => $this->owner->establishment_id, 'type' => $type, 'name' => $name, 'is_active' => true, 'all_branches' => true]);
+    }
+
+    private function manualData(): array
+    {
+        $html = $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/const M = (\{.*?\}), OLD = /s', $html, $m));
+
+        return json_decode($m[1], true);
+    }
+
+    public function test_payment_methods_are_the_ones_enabled_in_the_business_like_the_pos(): void
+    {
+        // طلب حسن 28/12 (TAS-4033): طرق الدفع ليست ثابتة، بل المفعّلة في المنشأة كنقطة البيع: المحفظة، وكل مزود تقسيط (تابي، تمارا)، والبنك
+        $wallet = $this->account('wallet', 'STC Pay');
+        $tabby = $this->account('bnpl', 'تابي');
+        $off = $this->account('wallet', 'محفظة موقوفة');
+        $off->update(['is_active' => false]);
+        $m = $this->manualData();
+        $types = collect($m['accounts'])->pluck('type', 'id');
+        $this->assertSame('wallet', $types[$wallet->id]);
+        $this->assertSame('bnpl', $types[$tabby->id]);
+        $this->assertArrayNotHasKey($off->id, $types->all());
+        $this->assertTrue($types->contains('bank'));
+        $this->assertTrue($m['bnpl']);
+        $this->assertArrayHasKey('linkLabels', $m['stores'][0]);
+
+        // سياسة البيع تخفي «اشترِ الآن وادفع لاحقًا» كما في نقطة البيع
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['policies' => ['pos' => ['credit' => true, 'bnpl' => false]]])]);
+        $this->owner->refresh();
+        $m = $this->manualData();
+        $this->assertFalse($m['bnpl']);
+        $this->assertNotContains('bnpl', collect($m['accounts'])->pluck('type')->all());
+    }
+
+    public function test_paying_now_by_wallet_or_bnpl_provider_is_a_deposit_on_that_account_and_foreign_or_hidden_accounts_are_refused(): void
+    {
+        $wallet = $this->account('wallet', 'STC Pay');
+        $tabby = $this->account('bnpl', 'تابي');
+        $this->actingAs($this->owner)->post(route('online-orders.store'), $this->data([
+            'payment' => 'now', 'payments' => [['method' => 'transfer', 'amount' => 90, 'financial_account_id' => $wallet->id, 'reference' => 'STC-1'], ['method' => 'transfer', 'amount' => 100, 'financial_account_id' => $tabby->id, 'reference' => 'TB-9']],
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $this->assertEquals(190, $order->deposit_paid);
+        $this->assertSame(2, CustomerDeposit::where('party_id', $order->party_id)->count());
+
+        // حساب منشأة أخرى، أو مزود تقسيط والسياسة تمنعه، يُرفض
+        $other = \App\Models\FinancialAccount::create(['establishment_id' => \App\Models\Establishment::where('id', '!=', $this->owner->establishment_id)->value('id') ?? \App\Models\Establishment::factory()->create()->id, 'type' => 'wallet', 'name' => 'غريب', 'is_active' => true]);
+        $this->post(route('online-orders.store'), $this->data(['payment' => 'now', 'payments' => [['method' => 'transfer', 'amount' => 50, 'financial_account_id' => $other->id, 'reference' => 'X']]]))
+            ->assertSessionHasErrors('payments.0.financial_account_id');
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['policies' => ['pos' => ['credit' => true, 'bnpl' => false]]])]);
+        $this->actingAs($this->owner->fresh())->post(route('online-orders.store'), $this->data(['payment' => 'now', 'payments' => [['method' => 'transfer', 'amount' => 50, 'financial_account_id' => $tabby->id, 'reference' => 'TB-2']]]))
+            ->assertSessionHasErrors('payments.0.financial_account_id');
+    }
+
+    public function test_line_discount_is_a_button_with_a_dialog_delivery_companies_open_in_a_dialog_and_the_sidebar_folds_like_the_pos(): void
+    {
+        $page = $this->actingAs($this->owner)->get(route('online-orders.create'))->assertOk()->getContent();
+        // خصم السطر زر يفتح نافذة النسبة أو المبلغ، لا خانة في السطر
+        $this->assertStringContainsString('id="moDiscDlg"', $page);
+        $this->assertStringContainsString('data-ldisc', $page);
+        $this->assertStringNotContainsString('data-f="discount" placeholder', $page);
+        // شركات التوصيل ومنطقة المندوب ورسومه داخل نافذة، واللوحة الجانبية تعرض المختار و«تغيير»
+        $dlg = strpos($page, 'id="moShipDlg"');
+        $this->assertNotFalse($dlg);
+        $this->assertGreaterThan($dlg, strpos($page, 'id="moShip"'));
+        $this->assertGreaterThan($dlg, strpos($page, 'id="moFee"'));
+        $this->assertLessThan($dlg, strpos($page, 'id="moShipSum"'));
+        // الشريط الجانبي يُطوى عند الدخول كنقطة البيع (تفضيل nav_pos_collapse نفسه)
+        $this->assertMatchesRegularExpression('/<html[^>]*class="[^"]*nav-rail/', $page);
     }
 
     public function test_fulfilment_comes_before_the_customer_and_payment_methods_open_in_a_pay_dialog(): void

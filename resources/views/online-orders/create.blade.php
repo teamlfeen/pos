@@ -71,13 +71,10 @@
                             <div id="moAddrs"></div>
                             <div id="moAddrHidden"></div>
                         </div>
+                        {{-- شركة التوصيل (TAS-4033): المختارة بسعرها و«تغيير»، والاختيار في نافذة كنافذة التوصيل في نقطة البيع --}}
                         <div>
-                            <div class="mb-2 text-sm font-semibold">{{ __('طريقة التوصيل') }}</div>
-                            <div id="moShip" class="grid gap-2" role="radiogroup" aria-label="{{ __('طريقة التوصيل') }}"></div>
-                            <div id="moOwn" class="mt-2 grid grid-cols-2 gap-2" hidden>
-                                <div id="moZoneBox" hidden><label class="label" for="moZone">{{ __('منطقة التوصيل') }}</label><select id="moZone" name="zone_id" class="input"></select></div>
-                                <div><label class="label" for="moFee">{{ __('رسوم التوصيل') }}</label><input id="moFee" name="delivery_fee" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" class="input" value="{{ old('delivery_fee') }}" placeholder="{{ __('حسب إعداد المتجر') }}"></div>
-                            </div>
+                            <div class="mb-2 flex items-center justify-between gap-2"><span class="text-sm font-semibold">{{ __('طريقة التوصيل') }}</span><button type="button" id="moShipChange" class="text-sm font-semibold hover:underline" hidden>{{ __('تغيير') }}</button></div>
+                            <div id="moShipSum"></div>
                             <input type="hidden" name="carrier_id" id="moCarrier"><input type="hidden" name="courier_id" id="moCourier">
                         </div>
                     </div>
@@ -117,6 +114,42 @@
             <div class="min-w-0 flex-1 pe-16"><div class="text-xs text-slate-500">{{ __('الإجمالي') }}</div><div class="text-xl font-bold tabular-nums"><span id="moTotalM">0.00</span> <x-sar class="text-[0.8em]" /></div></div>
         </div>
 
+        {{-- نافذة طريقة التوصيل (TAS-4033): العنوان المختار في رأسها، ثم مندوب المتجر بمنطقته ورسومه، وشركات الشحن المفعّلة بأسعارها --}}
+        <dialog id="moShipDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="moShipT">
+            <div class="flex max-h-[calc(100dvh-2rem)] flex-col">
+                <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="min-w-0"><h3 id="moShipT" class="text-lg font-bold">{{ __('طريقة التوصيل') }}</h3><p class="flex min-w-0 items-center gap-2 text-xs text-slate-500"><span class="truncate" data-ship-addr></span><button type="button" class="shrink-0 font-semibold text-slate-900 hover:underline dark:text-white" data-ship-addrchange>{{ __('تغيير العنوان') }}</button></p></div>
+                    <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" data-ship-close aria-label="{{ __('إغلاق') }}">✕</button>
+                </div>
+                <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
+                    <div id="moShip" class="grid gap-2" role="radiogroup" aria-label="{{ __('طريقة التوصيل') }}"></div>
+                    <div id="moOwn" class="grid grid-cols-2 gap-2" hidden>
+                        <div id="moZoneBox" hidden><label class="label" for="moZone">{{ __('منطقة التوصيل') }}</label><select id="moZone" name="zone_id" class="input"></select></div>
+                        <div><label class="label" for="moFee">{{ __('رسوم التوصيل') }}</label><input id="moFee" name="delivery_fee" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" class="input" value="{{ old('delivery_fee') }}" placeholder="{{ __('حسب إعداد المتجر') }}"></div>
+                    </div>
+                </div>
+                <div class="shrink-0 border-t border-slate-200 px-5 py-4 dark:border-slate-800"><button type="button" class="btn btn-primary w-full py-3" data-ship-close>{{ __('تم') }}</button></div>
+            </div>
+        </dialog>
+
+        {{-- خصم السطر (TAS-4033): زر في السطر يفتح هذه النافذة بنسبة أو مبلغ ونسب جاهزة، كلوحة الخصم في نقطة البيع. والمرسل مبلغ دائمًا --}}
+        @if ($m['canDiscount'])
+        <dialog id="moDiscDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="moDiscT">
+            <div class="space-y-3 p-5">
+                <div class="flex items-center justify-between gap-3"><h3 id="moDiscT" class="min-w-0 truncate text-lg font-bold"></h3><button type="button" class="text-slate-400" data-dd-close aria-label="{{ __('إغلاق') }}">✕</button></div>
+                <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm dark:bg-slate-800" role="radiogroup" aria-label="{{ __('نوع الخصم') }}">
+                    <label class="pk-seg"><input type="radio" name="dd_type" value="pct" class="sr-only" form="moDdForm" checked><span>{{ __('نسبة %') }}</span></label>
+                    <label class="pk-seg"><input type="radio" name="dd_type" value="amt" class="sr-only" form="moDdForm"><span>{{ __('مبلغ (⃁)') }}</span></label>
+                </div>
+                <div class="relative"><input id="moDdVal" class="input !py-3 text-center text-3xl font-bold tabular-nums" dir="ltr" inputmode="decimal" autocomplete="off" form="moDdForm" aria-label="{{ __('القيمة') }}"><span id="moDdUnit" class="pointer-events-none absolute inset-y-0 start-4 flex items-center text-2xl font-semibold text-slate-400"></span></div>
+                <div id="moDdChips" class="flex flex-wrap gap-1.5"></div>
+                <div id="moDdInfo" class="space-y-1 rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"></div>
+                <p id="moDdErr" class="pk-err"></p>
+                <div class="grid grid-cols-2 gap-2"><button type="button" id="moDdClear" class="btn btn-ghost">{{ __('إزالة الخصم') }}</button><button type="button" id="moDdOk" class="btn btn-primary">{{ __('تطبيق') }}</button></div>
+            </div>
+        </dialog>
+        @endif
+
         {{-- نافذة الدفع كنقطة البيع (تصحيح حسن 27/12): «إنشاء الطلب» يفتحها بالمطلوب والعميل والاستلام، وتُختار فيها طريقة الدفع.
              النقد والشبكة والتحويل يقبضها الموظف الآن، و«رابط دفع» يُبقي الطلب مسودة بانتظار الدفع حتى يتأكد، و«عند التسليم» يُحصَّل لاحقًا --}}
         <dialog id="moPayDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 md:max-w-3xl dark:bg-slate-900 dark:text-slate-100" aria-labelledby="moPayT">
@@ -136,24 +169,10 @@
                     </div>
                     <div class="space-y-3">
                         <div class="label !mb-0">{{ __('طريقة الدفع') }}</div>
-                    @php
-                        $pmIcons = ['cash' => '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
-                            'card' => '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
-                            'transfer' => '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
-                            'link' => '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-                            'later' => '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'];
-                        $pmOld = old('payment', 'later') === 'now' ? (old('payments.0.method') ?: 'cash') : old('payment', 'later');
-                    @endphp
+                    {{-- طرق الدفع المفعّلة في المنشأة (TAS-4033) بترتيب نقطة البيع: نقد، وشبكة إن وُجد جهاز في فرع المتجر، وتحويل بنكي، ومحفظة إلكترونية،
+                         وزر لكل مزود «اشترِ الآن وادفع لاحقًا» (تابي، تمارا) إن سمحت به سياسة البيع، ثم «رابط دفع» بطرق LFEEN Pay المفعّلة، ثم «عند التسليم» --}}
                     <input type="hidden" name="payment" id="moPayment" value="{{ old('payment', 'later') }}">
-                    <div class="grid grid-cols-4 gap-2" id="moPm" role="radiogroup" aria-label="{{ __('طريقة الدفع') }}">
-                        @foreach (['cash' => __('نقد'), 'card' => __('شبكة'), 'transfer' => __('تحويل'), 'link' => __('رابط دفع'), 'later' => __('عند التسليم')] as $k => $label)
-                            <label class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-slate-200 px-1 py-2.5 text-center text-sm font-semibold transition hover:border-slate-400 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-400 dark:border-slate-700 dark:hover:border-slate-500 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" data-pm="{{ $k }}">
-                                <input type="radio" name="pay_method" value="{{ $k }}" class="sr-only" @checked($pmOld === $k)>
-                                <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">{!! $pmIcons[$k] !!}</svg>
-                                <span class="leading-tight">{{ $label }}</span>
-                            </label>
-                        @endforeach
-                    </div>
+                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4" id="moPm" role="radiogroup" aria-label="{{ __('طريقة الدفع') }}"></div>
                     <div class="space-y-2" data-mo-now hidden>
                         <div id="moPays" class="space-y-2"></div>
                         <div class="flex items-center justify-between gap-2 text-sm">
@@ -209,14 +228,15 @@
                 <td class="@max-xl:order-2 @max-xl:ms-7"><select class="input !w-auto max-w-24 !py-1 !ps-2 text-sm" data-f="unit_id" aria-label="${esc(__('الوحدة'))}"><option value="">${esc(p.unit)}</option>${p.units.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></td>
                 <td class="text-end tabular-nums @max-xl:order-2">${M.canPrice ? `<input class="input !w-[4.5rem] !px-2 !py-1 text-end" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" data-f="price" aria-label="${esc(__('السعر'))}">` : `<span data-list>${money(p.price)}</span>`}</td>
                 <td class="text-center @max-xl:order-2"><div class="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700"><button type="button" class="grid size-7 place-items-center" data-step="-1" aria-label="${esc(__('إنقاص'))}">−</button><input class="w-10 border-0 bg-transparent p-0 text-center tabular-nums focus:ring-0" type="number" min="0.001" step="any" inputmode="decimal" dir="ltr" data-f="quantity" aria-label="${esc(__('الكمية'))}" required><button type="button" class="grid size-7 place-items-center" data-step="1" aria-label="${esc(__('زيادة'))}">+</button></div></td>
-                ${M.canDiscount ? `<td class="@max-xl:order-2"><input class="input !w-[4.5rem] !px-2 !py-1 disabled:opacity-40" type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" data-f="discount" placeholder="${esc(__('الخصم'))}" aria-label="${esc(__('الخصم'))}" ${p.nod ? `disabled title="${esc(__('سعر نهائي لا يقبل الخصم'))}"` : ''}></td>` : ''}
+                ${M.canDiscount ? `<td class="@max-xl:order-2"><input type="hidden" data-f="discount"><span data-dcell></span></td>` : ''}
                 <td class="text-end font-semibold tabular-nums @max-xl:order-2 @max-xl:ms-auto" data-total>—</td>
                 <td class="@max-xl:order-1"><button type="button" class="text-slate-400 hover:text-rose-600" data-del aria-label="${esc(__('حذف'))}">✕</button></td>`;
             const f = (k) => tr.querySelector(`[data-f="${k}"]`);
             f('unit_id').value = v.unit_id ?? '';
             f('quantity').value = v.quantity ?? 1;
             if (f('price')) f('price').value = v.price ?? '';
-            if (f('discount')) f('discount').value = v.discount ?? '';
+            tr._p = p;
+            if (f('discount')) { f('discount').value = p.nod ? '' : v.discount ?? ''; tr.dataset.dtype = v.discount > 0 ? 'amt' : ''; discCell(tr); }
             tr.querySelector('[data-del]').onclick = () => { tr.remove(); renumber(); schedule(); };
             tr.querySelectorAll('[data-step]').forEach((b) => b.onclick = () => { const q = f('quantity'); q.value = Math.max(1, (+q.value || 0) + +b.dataset.step); schedule(); });
             body.append(tr);
@@ -232,6 +252,73 @@
             const same = [...body.children].find((tr) => +tr.querySelector('[data-f="product_id"]').value === p.id && !tr.querySelector('[data-f="unit_id"]').value);
             if (same) { const q = same.querySelector('[data-f="quantity"]'); q.value = (+q.value || 0) + qty; last = same; } else addRow(p, { quantity: qty });
             schedule();
+        }
+
+        // ── خصم السطر (TAS-4033): «+ خصم» يفتح نافذة الخصم (نسبة أو مبلغ) كنقطة البيع، والخصم المطبّق زر أخضر يفتحها للتعديل أو الإزالة.
+        //    الصنف بسعر نهائي بلا زر، والنسبة تتبع الكمية والسعر، والمرسل إلى الخادم مبلغ ──
+        const r2 = (v) => Math.round(v * 100) / 100;
+        const lineBase = (tr) => (+tr.querySelector('[data-f="quantity"]').value || 0) * (+tr.querySelector('[data-f="price"]')?.value || +tr.dataset.lp || +tr._p.price || 0);
+        const pctTxt = (v) => (+v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+        function discCell(tr) {
+            const c = tr.querySelector('[data-dcell]'); if (!c) return;
+            const d = +tr.querySelector('[data-f="discount"]').value || 0;
+            c.innerHTML = tr._p.nod ? `<span class="block text-center text-[11px] text-slate-400" title="${esc(__('سعر نهائي لا يقبل الخصم'))}">${esc(__('سعر نهائي'))}</span>`
+                : d > 0 ? `<button type="button" data-ldisc dir="ltr" class="w-full whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" aria-label="${esc(__('تعديل الخصم'))}">−${money(d)}${tr.dataset.dtype === 'pct' ? ` <span class="font-normal">(${pctTxt(tr.dataset.dval)}%)</span>` : ''}</button>`
+                : `<button type="button" data-ldisc class="btn btn-ghost w-full whitespace-nowrap !px-2 !py-1 text-xs text-slate-500" aria-label="${esc(__('خصم على السطر'))}">${esc(__('+ خصم'))}</button>`;
+        }
+        function discSync() {
+            let changed = false;
+            [...body.children].forEach((tr) => {
+                if (tr.dataset.dtype !== 'pct') return;
+                const el = tr.querySelector('[data-f="discount"]'), v = String(r2(lineBase(tr) * Math.min(100, +tr.dataset.dval) / 100) || '');
+                if (el.value !== v) { el.value = v; changed = true; discCell(tr); }
+            });
+            return changed;
+        }
+        const ddlg = $('moDiscDlg');
+        let dTr = null;
+        const ddType = () => ddlg.querySelector('[name=dd_type]:checked').value;
+        const ddNum = () => Math.round(+$('moDdVal').value.replace(',', '.').replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632) * 1000) / 1000 || 0;
+        function ddDraw() {
+            const t = ddType(), v = ddNum(), b = lineBase(dTr), d = t === 'pct' ? b * Math.min(100, Math.max(0, v)) / 100 : Math.min(Math.max(0, v), b);
+            $('moDdUnit').textContent = t === 'pct' ? '%' : '⃁';
+            $('moDdChips').innerHTML = t === 'pct' ? [5, 10, 15, 20, 25, 50].map((x) => `<button type="button" class="btn btn-ghost !px-3 !py-1 text-sm tabular-nums" data-chip="${x}">${x}%</button>`).join('') : '';
+            $('moDdChips').hidden = t !== 'pct';
+            $('moDdInfo').innerHTML = `<div class="flex items-center justify-between"><span class="text-slate-500">${esc(__('قيمة السطر'))}</span><b class="tabular-nums">${money(b)} ${CURH}</b></div>`
+                + `<div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400"><span>${esc(__('الخصم'))}${b > 0 && d > 0 ? ` (${pctTxt(d / b * 100)}%)` : ''}</span><b class="tabular-nums">−${money(d)} ${CURH}</b></div>`
+                + `<div class="flex items-center justify-between border-t border-slate-200 pt-1 text-base dark:border-slate-700"><span>${esc(__('بعد الخصم'))}</span><b class="tabular-nums">${money(b - d)} ${CURH}</b></div>`;
+        }
+        function lineDisc(tr) {
+            if (!ddlg || tr._p.nod) return;
+            dTr = tr;
+            const d = +tr.querySelector('[data-f="discount"]').value || 0, t = tr.dataset.dtype || 'pct';
+            $('moDiscT').textContent = __('خصم السطر — ') + tr._p.name;
+            ddlg.querySelector(`[name=dd_type][value=${t}]`).checked = true;
+            $('moDdVal').value = d > 0 ? String(t === 'pct' ? +tr.dataset.dval : d) : '';
+            $('moDdErr').textContent = ''; $('moDdClear').hidden = !(d > 0); $('moDdOk').classList.toggle('col-span-2', !(d > 0));
+            ddDraw(); ddlg.showModal(); $('moDdVal').focus(); $('moDdVal').select();
+        }
+        function setDisc(tr, t, v) {
+            const el = tr.querySelector('[data-f="discount"]');
+            el.value = t ? String(t === 'pct' ? r2(lineBase(tr) * v / 100) : v) : '';
+            tr.dataset.dtype = t || ''; tr.dataset.dval = t ? v : '';
+            discCell(tr); schedule();
+        }
+        if (ddlg) {
+            body.addEventListener('click', (e) => { const b = e.target.closest('[data-ldisc]'); if (b) lineDisc(b.closest('tr')); });
+            ddlg.addEventListener('change', (e) => { if (e.target.name === 'dd_type') { $('moDdErr').textContent = ''; ddDraw(); } });
+            $('moDdVal').addEventListener('input', () => { $('moDdErr').textContent = ''; ddDraw(); });
+            $('moDdChips').addEventListener('click', (e) => { const c = e.target.closest('[data-chip]'); if (c) { $('moDdVal').value = c.dataset.chip; ddDraw(); } });
+            const ok = () => {
+                const t = ddType(), v = ddNum(), b = lineBase(dTr);
+                const er = !(v > 0) ? __('اكتب قيمة الخصم') : t === 'pct' && v > 100 ? __('النسبة لا تتجاوز 100%') : t === 'amt' && v > b + 0.004 ? __('الخصم أكبر من قيمة السطر') : '';
+                if (er) { $('moDdErr').textContent = er; return; }
+                ddlg.close(); setDisc(dTr, t, v);
+            };
+            $('moDdOk').onclick = ok;
+            $('moDdVal').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
+            $('moDdClear').onclick = () => { ddlg.close(); setDisc(dTr, null); };
+            ddlg.querySelector('[data-dd-close]').onclick = () => ddlg.close();
         }
 
         // ── البحث: قائمة تحت الخانة، والرمز أو الباركود المطابق يضاف مباشرة، و«3*1002» كمية 3 ──
@@ -275,22 +362,69 @@
         }
         $('moFav').addEventListener('click', (e) => { const b = e.target.closest('[data-fav]'); if (b) pick(M.products.find((p) => p.id === +b.dataset.fav)); });
 
-        // ── الدفع الآن: طريقة أو أكثر (نقد، شبكة بجهاز الفرع، تحويل بنكي برقمه) ──
+        // ── طرق الدفع المفعّلة (TAS-4033) بترتيب نقطة البيع: نقد، وشبكة بجهاز فرع المتجر، وتحويل بنكي، ومحفظة إلكترونية، وزر لكل مزود
+        //    «اشترِ الآن وادفع لاحقًا» (تحويل إلى حسابه برقم الطلب)، ثم «رابط دفع» بطرق LFEEN Pay المفعّلة، ثم «عند التسليم». لا يظهر غير المتاح ──
+        const ACC = (t) => (M.accounts || []).filter((a) => a.type === t);
+        const PM_ICONS = { cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
+            card: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+            bank: '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+            wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1zM4 7l11-3v3M16 13.5h.01"/>',
+            bnpl: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M12 14h2"/>',
+            link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+            later: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>' };
+        function pmList() {
+            const s = store();
+            return [
+                { k: 'cash', m: 'cash', n: __('نقد'), i: 'cash' },
+                ...(M.terminals.some((t) => t.branch_id == s.branch_id) ? [{ k: 'card', m: 'card', n: __('شبكة'), i: 'card' }] : []),
+                ...(ACC('bank').length ? [{ k: 'bank', m: 'transfer', n: __('تحويل بنكي'), i: 'bank', accs: ACC('bank'), ref: __('رقم التحويل') }] : []),
+                ...(ACC('wallet').length ? [{ k: 'wallet', m: 'transfer', n: __('محفظة إلكترونية'), i: 'wallet', accs: ACC('wallet'), ref: __('رقم العملية') }] : []),
+                ...(M.bnpl ? ACC('bnpl').map((a) => ({ k: 'bnpl' + a.id, m: 'transfer', n: a.name, i: 'bnpl', accs: [a], ref: __('رقم الطلب') })) : []),
+                ...(s.link ? [{ k: 'link', n: __('رابط دفع'), i: 'link', sub: (s.linkLabels || []).join(' · ') }] : []),
+                { k: 'later', n: __('عند التسليم'), i: 'later' },
+            ];
+        }
+        // مفتاح الزر من دفعة محفوظة (العودة بخطأ من الخادم): التحويل يتبع نوع حسابه
+        const keyOf = (v) => { if (v.method !== 'transfer') return v.method || 'cash'; const a = (M.accounts || []).find((x) => x.id == v.financial_account_id); return !a ? 'bank' : a.type === 'bnpl' ? 'bnpl' + a.id : a.type; };
+        let pmStore = null, pmSel = OLD.payment === 'now' ? keyOf(OLD.payments[0] || {}) : (OLD.payment || 'later');
+        function renderPm() {
+            const list = pmList();
+            if (!list.some((x) => x.k === pmSel)) pmSel = 'later';
+            $('moPm').innerHTML = list.map((x) => `<label class="flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-xl border border-slate-200 px-1 py-2.5 text-center text-sm font-semibold transition hover:border-slate-400 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-slate-400 dark:border-slate-700 dark:hover:border-slate-500 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" data-pm="${esc(x.k)}"${x.sub ? ` title="${esc(x.sub)}"` : ''}>
+                <input type="radio" name="pay_method" value="${esc(x.k)}" class="sr-only" ${x.k === pmSel ? 'checked' : ''}>
+                <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${PM_ICONS[x.i]}</svg>
+                <span class="w-full break-words leading-tight">${esc(x.n)}</span>${x.sub ? `<span class="line-clamp-2 w-full text-[11px] font-normal leading-tight opacity-70">${esc(x.sub)}</span>` : ''}</label>`).join('');
+        }
+
+        // ── الدفع الآن: طريقة أو أكثر من المفعّل، والتحويل والمحفظة والتقسيط برقم العملية ──
         function addPay(v = {}) {
-            const terms = M.terminals.filter((t) => t.branch_id == store().branch_id), row = document.createElement('div');
+            const list = pmList().filter((x) => x.m), terms = M.terminals.filter((t) => t.branch_id == store().branch_id), row = document.createElement('div');
             row.className = 'grid grid-cols-[1fr_7rem_auto] gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700';
-            row.innerHTML = `<span class="self-center text-sm text-slate-500" data-mlabel hidden>${esc(__('المبلغ المقبوض'))}</span><select class="input !py-1" data-p="method"><option value="cash">${esc(__('نقد'))}</option>${terms.length ? `<option value="card">${esc(__('شبكة'))}</option>` : ''}${M.banks.length ? `<option value="transfer">${esc(__('تحويل بنكي'))}</option>` : ''}</select>
+            row.innerHTML = `<span class="self-center text-sm text-slate-500" data-mlabel hidden>${esc(__('المبلغ المقبوض'))}</span><select class="input !py-1" data-k aria-label="${esc(__('طريقة الدفع'))}">${list.map((x) => `<option value="${esc(x.k)}">${esc(x.n)}</option>`).join('')}</select>
                 <input class="input !py-1" type="number" min="0.01" step="0.01" inputmode="decimal" dir="ltr" data-p="amount" aria-label="${esc(__('المبلغ'))}" required>
                 <button type="button" class="px-1 text-slate-400 hover:text-rose-600" data-pdel aria-label="${esc(__('حذف'))}">✕</button>
-                <select class="input col-span-3 !py-1" data-p="payment_terminal_id" hidden>${terms.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>
-                <div class="col-span-3 grid grid-cols-2 gap-2" data-transfer hidden><select class="input !py-1" data-p="financial_account_id">${M.banks.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select>
-                <input class="input !py-1" maxlength="60" dir="ltr" data-p="reference" placeholder="${esc(__('رقم التحويل'))}"></div>`;
-            const p = (k) => row.querySelector(`[data-p="${k}"]`);
-            const sync = () => { const m = p('method').value; p('payment_terminal_id').hidden = m !== 'card'; row.querySelector('[data-transfer]').hidden = m !== 'transfer'; p('reference').required = m === 'transfer'; renumberPays(); };
-            p('method').value = v.method ?? 'cash';
+                <input type="hidden" data-p="method">
+                <select class="input col-span-3 !py-1" data-p="payment_terminal_id" aria-label="${esc(__('جهاز الشبكة'))}" hidden>${terms.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>
+                <div class="col-span-3 grid grid-cols-2 gap-2" data-transfer hidden><select class="input !py-1" data-p="financial_account_id" aria-label="${esc(__('الحساب'))}"></select>
+                <input class="input !py-1" maxlength="60" dir="ltr" data-p="reference"></div>`;
+            const p = (k) => row.querySelector(`[data-p="${k}"]`), k = row.querySelector('[data-k]');
+            const sync = () => {
+                const x = list.find((y) => y.k === k.value) || list[0], acc = p('financial_account_id'), keep = acc.value || v.financial_account_id;
+                p('method').value = x.m;
+                p('payment_terminal_id').hidden = x.m !== 'card';
+                row.querySelector('[data-transfer]').hidden = x.m !== 'transfer';
+                acc.innerHTML = (x.accs || []).map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+                if ((x.accs || []).some((a) => a.id == keep)) acc.value = keep;
+                // حساب واحد (مزود التقسيط، أو بنك وحيد) لا يحتاج قائمة: يبقى مرسلًا ويُخفى بالتنسيق، ويأخذ رقم العملية العرض كله
+                acc.classList.toggle('hidden', (x.accs || []).length < 2); p('reference').classList.toggle('col-span-2', (x.accs || []).length < 2);
+                p('reference').placeholder = x.ref || ''; p('reference').setAttribute('aria-label', x.ref || ''); p('reference').required = x.m === 'transfer';
+                renumberPays();
+            };
+            k.value = list.some((x) => x.k === (v.k ?? keyOf(v))) ? (v.k ?? keyOf(v)) : 'cash';
             p('amount').value = v.amount ?? '';
             if (v.reference) p('reference').value = v.reference;
-            p('method').onchange = sync;
+            if (v.payment_terminal_id) p('payment_terminal_id').value = v.payment_terminal_id;
+            k.onchange = sync;
             p('amount').oninput = due;
             row.querySelector('[data-pdel]').onclick = () => { row.remove(); renumberPays(); due(); };
             $('moPays').append(row);
@@ -299,7 +433,7 @@
         function renumberPays() {
             // دفعة واحدة: طريقتها هي الزر المختار فتُخفى قائمتها، وتظهر عند التقسيم
             const rows = [...$('moPays').children], one = rows.length === 1;
-            rows.forEach((row) => { row.querySelector('[data-p="method"]').classList.toggle('hidden', one); row.querySelector('[data-mlabel]').hidden = !one; row.querySelector('[data-pdel]').classList.toggle('invisible', one); });
+            rows.forEach((row) => { row.querySelector('[data-k]').classList.toggle('hidden', one); row.querySelector('[data-mlabel]').hidden = !one; row.querySelector('[data-pdel]').classList.toggle('invisible', one); });
             rows.forEach((row, i) => row.querySelectorAll('[data-p]').forEach((el) => { el.name = el.hidden || el.closest('[hidden]') ? '' : `payments[${i}][${el.dataset.p}]`; }));
         }
         function due() {
@@ -314,7 +448,7 @@
             addr.list = [];
             if (pid) {
                 try { const r = await fetch(M.addresses.replace('__P__', pid), { headers: { Accept: 'application/json' } }); addr.list = (await r.json()).addresses || []; } catch {}
-                if (!addr.list.some((a) => a.id === addr.sel)) addr.sel = addr.fresh ? 'new' : (addr.list.find((a) => a.default) || addr.list[0])?.id || null;
+                if (!addr.list.some((a) => a.id === addr.sel)) { addr.sel = addr.fresh ? 'new' : (addr.list.find((a) => a.default) || addr.list[0])?.id || null; if (addr.sel) wantShip ||= !ship.picked; }
             } else if (addr.sel !== 'new') addr.sel = addr.fresh ? 'new' : null;
             renderAddrs(); schedule();
         }
@@ -373,7 +507,7 @@
         $('moAddrs').addEventListener('click', (e) => { if (e.target.closest('[data-addr-open]')) openAddr(); });
         aq('[data-ma-list]').addEventListener('click', (e) => {
             const b = e.target.closest('[data-addr]'); if (!b) return;
-            addr.sel = b.dataset.addr; adlg.close(); renderAddrs(); schedule();
+            addr.sel = b.dataset.addr; wantShip ||= !ship.picked; adlg.close(); renderAddrs(); schedule();
         });
         aq('[data-ma-add]').onclick = () => openAddr(true);
         aq('[data-ma-back]').onclick = () => view('list');
@@ -402,26 +536,26 @@
             if (aq('[data-pp-lat]').value) { data.lat = aq('[data-pp-lat]').value; data.lng = aq('[data-pp-lng]').value; }
             if (!data.city && !data.district && !data.lat) return aErr(__('اكتب المدينة والحي أو حدّد الموقع على الخريطة.'));
             const pid = $('moParty').value;
-            if (!pid) { addr.fresh = data; addr.sel = 'new'; adlg.close(); renderAddrs(); return schedule(); }
+            if (!pid) { addr.fresh = data; addr.sel = 'new'; wantShip ||= !ship.picked; adlg.close(); renderAddrs(); return schedule(); }
             const btn = aq('[data-ma-save]'); btn.disabled = true;
             try {
                 const res = await fetch(M.addressStore.replace('__P__', pid), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) }, body: JSON.stringify(data) });
                 const out = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(Object.values(out.errors || {}).flat()[0] || out.message || __('تعذّر حفظ العنوان.'));
-                addr.list = [...addr.list.filter((a) => a.id !== out.address.id), out.address]; addr.sel = out.address.id;
+                addr.list = [...addr.list.filter((a) => a.id !== out.address.id), out.address]; addr.sel = out.address.id; wantShip ||= !ship.picked;
                 adlg.close(); renderAddrs(); schedule(); window.toast?.(__('تمت إضافة العنوان «:label».').replace(':label', out.address.label), 'success');
             } catch (err) { aErr(err.message); }
             finally { btn.disabled = false; }
         });
 
         // ── طريقة التوصيل: مندوب المتجر بمنطقته، وشركات الشحن المفعّلة بأسعارها (والسعر الفعلي لمدينة العنوان في شحن لفين) ──
-        const ship = { carrier: OLD.carrier_id ? String(OLD.carrier_id) : null, courier: OLD.courier_id || null, data: null };
+        const ship = { carrier: OLD.carrier_id ? String(OLD.carrier_id) : null, courier: OLD.courier_id || null, data: null, picked: !!(OLD.carrier_id || OLD.courier_id) };
         const logo = (name, src) => `<span class="group relative grid h-9 w-[5.4rem] shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 px-1 text-center text-[11px] font-extrabold leading-tight has-[img]:bg-transparent dark:bg-slate-800 dark:has-[img]:bg-transparent" dir="auto"><span class="group-has-[img]:invisible" aria-hidden="true">${esc([...name].slice(0, 2).join(''))}</span>${src ? `<img src="${esc(src)}" alt="" class="absolute inset-0 h-full w-full object-contain" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
         const price = (fee, base) => fee > 0 ? `<span class="whitespace-nowrap"><span class="tabular-nums">${money(fee)}</span> ${CURH}</span>` : `${base > 0 ? `<s class="me-1 text-xs font-normal text-slate-400">${money(base)}</s>` : ''}<span class="rounded-md bg-emerald-600 px-2 py-0.5 text-xs text-white">${esc(__('مجاني'))}</span>`;
         const opt = (on, key, inner, off = false) => `<button type="button" role="radio" aria-checked="${on}" ${off ? 'disabled' : ''} data-ship="${esc(key)}" class="flex w-full items-center gap-3 rounded-xl border p-3 text-start text-sm disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">${inner}</button>`;
         function renderShip() {
             const d = ship.data, s = store();
-            if (!d) { $('moShip').innerHTML = ''; return; }
+            if (!d) { $('moShip').innerHTML = ''; return shipSum(); }
             const keys = [];
             if (d.own) keys.push({ key: '', html: (on) => opt(on, '', `<span class="grid h-9 w-[5.4rem] shrink-0 place-items-center rounded-lg bg-slate-100 dark:bg-slate-800"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 17h8M4 17V7h9v10M13 10h4l3 4v3"/></svg></span><span class="min-w-0 flex-1"><b class="block">${esc(__('مندوب المتجر'))}</b><span class="text-xs text-slate-500">${esc(s.zones.length ? __('حسب منطقة التوصيل') : __('توصيل مباشر من المتجر'))}</span></span>`) });
             d.carriers.forEach((c) => {
@@ -441,11 +575,36 @@
             $('moCarrier').value = ship.carrier || ''; $('moCourier').value = ship.courier || '';
             $('moOwn').hidden = ship.carrier !== '';
             [$('moFee'), $('moZone')].forEach((el) => el.disabled = ship.carrier !== '');
+            shipSum();
         }
+        // اللوحة الجانبية (TAS-4033): الطريقة المختارة بسعرها و«تغيير»، والاختيار في نافذة التوصيل
+        const sdlg = $('moShipDlg');
+        let wantShip = false, lastFee = 0;
+        function shipSum() {
+            const b = $('moShip').querySelector('[aria-checked=true]');
+            $('moShipChange').hidden = !b;
+            if (!addr.sel) { $('moShipSum').innerHTML = `<p class="rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-500 dark:border-slate-700">${esc(__('اختر عنوان التوصيل لعرض شركات التوصيل وأسعارها.'))}</p>`; return; }
+            const own = ship.carrier === '' && b ? `<span class="shrink-0 font-semibold tabular-nums">${price(lastFee, 0)}</span>` : '';
+            $('moShipSum').innerHTML = b ? `<button type="button" class="flex w-full items-center gap-3 rounded-xl border border-slate-900 p-3 text-start text-sm ring-1 ring-slate-900 dark:border-white dark:ring-white" data-ship-open aria-label="${esc(__('تغيير طريقة التوصيل'))}">${b.innerHTML}${own}</button>`
+                : `<button type="button" class="w-full rounded-xl border-2 border-dashed border-slate-300 p-3 text-sm font-medium text-slate-600 hover:border-slate-500 dark:border-slate-700 dark:text-slate-300" data-ship-open>${esc(__('اختر طريقة التوصيل'))}</button>`;
+        }
+        function openShip() {
+            const cur = addrRows().find((a) => a.id === addr.sel);
+            sdlg.querySelector('[data-ship-addr]').textContent = cur ? [cur.label, cur.line].filter(Boolean).join(' — ') : '';
+            if (!sdlg.open) sdlg.showModal();
+            setTimeout(() => ($('moShip').querySelector('[aria-checked=true]') || $('moShip').querySelector('[data-ship]:not(:disabled)'))?.focus(), 30);
+        }
+        $('moShipChange').onclick = openShip;
+        $('moShipSum').addEventListener('click', (e) => { if (e.target.closest('[data-ship-open]')) openShip(); });
+        sdlg.querySelectorAll('[data-ship-close]').forEach((b) => b.addEventListener('click', () => sdlg.close()));
+        sdlg.querySelector('[data-ship-addrchange]').onclick = () => { sdlg.close(); wantShip = true; openAddr(); };
         $('moShip').addEventListener('click', (e) => {
             const b = e.target.closest('[data-ship]'); if (!b || b.disabled) return;
             [ship.carrier, ship.courier] = [b.dataset.ship.split('|')[0], b.dataset.ship.split('|')[1] || null];
+            ship.picked = true;
             renderShip(); schedule();
+            // شركة الشحن تكفي باختيارها، ومندوب المتجر يبقي النافذة لمنطقته ورسومه
+            if (ship.carrier !== '') setTimeout(() => sdlg.close(), 150);
         });
 
         // ── فرع الاستلام: فروع مصدر المخزون والمتوفر فيها من أصناف الطلب ──
@@ -474,11 +633,9 @@
             const zv = $('moZone').value || OLD.zone_id;
             $('moZone').innerHTML = `<option value="">${esc(__('اختر المنطقة'))}</option>` + s.zones.map((z) => `<option value="${z.id}">${esc(z.name)} — ${z.fee ? money(z.fee) + ' ' + esc(CUR) : esc(__('مجاني'))}</option>`).join('');
             $('moZone').value = zv || '';
-            // الأزرار المتاحة لفرع المتجر فقط، والمختار إن لم يعد متاحًا يرجع إلى «عند التسليم»
-            const avail = { cash: true, card: M.terminals.some((t) => t.branch_id == s.branch_id), transfer: M.banks.length > 0, link: !!s.link, later: true };
-            form.querySelectorAll('[data-pm]').forEach((el) => { el.hidden = !avail[el.dataset.pm]; });
-            $('moPm').style.gridTemplateColumns = `repeat(${Object.values(avail).filter(Boolean).length}, minmax(0, 1fr))`;
-            if (!avail[pm()]) form.querySelector('[name=pay_method][value=later]').checked = true;
+            // أزرار الدفع المفعّلة لفرع المتجر، تُرسم عند تغيّر المتجر. والمختار إن لم يعد متاحًا يرجع إلى «عند التسليم»
+            pmSel = form.querySelector('[name=pay_method]:checked')?.value || pmSel;
+            if (pmStore !== s.id) { if (pmStore !== null) $('moPays').innerHTML = ''; pmStore = s.id; renderPm(); }
             $('moPayment').value = pay();
             form.querySelector('[data-mo-now]').hidden = pay() !== 'now';
             form.querySelector('[data-mo-linkhint]').hidden = pay() !== 'link';
@@ -487,8 +644,8 @@
             if (pay() === 'now') {
                 // زر الطريقة يضبط الدفعة الأولى بالمبلغ كاملًا، و«+ إضافة طريقة دفع أخرى» يقسّمه
                 const first = $('moPays').firstElementChild;
-                if (!first) addPay({ method: pm(), amount: total ? total.toFixed(2) : '' });
-                else if (first.querySelector('[data-p="method"]').value !== pm()) { const sel = first.querySelector('[data-p="method"]'); sel.value = pm(); sel.onchange(); }
+                if (!first) addPay({ k: pm(), amount: total ? total.toFixed(2) : '' });
+                else if (first.querySelector('[data-k]').value !== pm()) { const sel = first.querySelector('[data-k]'); sel.value = pm(); sel.onchange(); }
                 due();
             }
             $('moPays').querySelectorAll('input,select').forEach((el) => el.disabled = pay() !== 'now');
@@ -500,6 +657,7 @@
         function schedule() { clearTimeout(timer); timer = setTimeout(preview, 250); }
         async function preview() {
             const n = ++seq, err = $('moErr');
+            discSync();
             const items = [...body.children].map((tr) => Object.fromEntries([...tr.querySelectorAll('[data-f]')].map((el) => [el.dataset.f, el.disabled ? '' : el.value])));
             const payload = { online_store_id: $('moStore').value, party_id: $('moParty').value || null, items, order_discount: $('moOdisc')?.value || null, fulfilment: ful(), payment: pay(),
                 delivery_fee: ship.carrier === '' ? $('moFee').value || null : null, zone_id: ship.carrier === '' ? $('moZone').value || null : null, carrier_id: ship.carrier || null, courier_id: ship.courier,
@@ -516,6 +674,7 @@
                 const p = tr.querySelector('[data-f="price"]'), lp = tr.querySelector('[data-list]');
                 if (p && l) p.placeholder = money(l.list_price);
                 if (lp && l) lp.textContent = money(l.list_price);
+                if (l) tr.dataset.lp = l.list_price;
             });
             const t = data.totals;
             $('moBase').textContent = money(t.subtotal); $('moDisc').textContent = money(t.discount);
@@ -528,7 +687,16 @@
             $('moTotal').textContent = $('moTotalM').textContent = money(t.total);
             total = +t.total || 0;
             due();
+            lastFee = +t.fee || 0;
             ship.data = data.delivery; if (ful() === 'delivery') renderShip();
+            // بعد اختيار العنوان تُفتح نافذة شركات التوصيل إن لم يختر الموظف شركة بعد
+            // تُفتح حين يكون أمام الموظف اختيار فعلي: أكثر من طريقة، أو مندوب المتجر ومناطقه بلا منطقة مختارة
+            if (wantShip && ful() === 'delivery' && ship.data && !document.querySelector('dialog[open]')) {
+                wantShip = false;
+                if ($('moShip').querySelectorAll('[data-ship]:not(:disabled)').length > 1 || (ship.carrier === '' && store().zones.length && !$('moZone').value)) openShip();
+            }
+            // النسبة تتبع سعر القائمة الذي وصل الآن من الخادم
+            if (discSync()) schedule();
             renderBranches(data.pickup || []);
         }
 

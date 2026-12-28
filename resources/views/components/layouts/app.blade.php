@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}"{!! ($htmlClass = trim(\App\Support\UserPrefs::htmlClasses(auth()->user(), request()->routeIs('pos', 'rentals.pos')).(session('merchant_app') ? ' in-frame in-app' : ''))) ? ' class="'.e($htmlClass).'"' : '' !!}>
+<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}"{!! ($htmlClass = trim(\App\Support\UserPrefs::htmlClasses(auth()->user(), request()->routeIs('pos', 'rentals.pos', 'online-orders.create')).(session('merchant_app') ? ' in-frame in-app' : ''))) ? ' class="'.e($htmlClass).'"' : '' !!}>
 <head>
     {{-- أيقونة التبويب وشعار القائمة: شعار المنشأة إن رُفع، وإلا الحرف الأول من اسمها (لا شعار المنصة) --}}
     @php
