@@ -1040,6 +1040,8 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/', 'show');
         Route::post('/', 'start')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.start');
         Route::post('/card', 'card')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.card-start');
+        // مسودة توصيل: العميل يحدد عنوانه وطريقة التوصيل قبل الدفع (TAS-4033)
+        Route::post('/address', 'address')->withoutMiddleware('throttle:store')->middleware('throttle:30,1')->name('.address');
     });
     // رابط دفع فاتورة نقطة البيع (TAS-3003): نموذج البطاقة، والرجوع منه ومن تابي وتمارا
     Route::prefix('lp/{token}')->where(['token' => '[A-Za-z0-9_-]{43}', 'payment' => '[a-z0-9]{20,24}'])->controller(InvoicePayController::class)->name('store.lfeen')->group(function () {

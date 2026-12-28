@@ -88,7 +88,7 @@
                     </tbody>
                     <tfoot class="text-sm">
                         <tr><td colspan="4" class="text-end text-slate-500">{{ __('الأصناف (شامل الضريبة)') }}</td><td class="text-end tabular-nums">{{ $f($order->subtotal) }}</td></tr>
-                        @if ($order->fulfilment === 'delivery')<tr><td colspan="4" class="text-end text-slate-500">{{ __('التوصيل') }}</td><td class="text-end tabular-nums">{{ (float) $order->total - (float) $order->subtotal > 0 ? $f((float) $order->total - (float) $order->subtotal) : __('مجاني') }}</td></tr>@endif
+                        @if ($order->fulfilment === 'delivery')<tr><td colspan="4" class="text-end text-slate-500">{{ __('التوصيل') }}</td><td class="text-end tabular-nums">{{ (float) $order->total - (float) $order->subtotal > 0 ? $f((float) $order->total - (float) $order->subtotal) : ($order->awaitsAddress() ? __('يُحسب بعد العنوان') : __('مجاني')) }}</td></tr>@endif
                         {{-- المطلوب تحصيله بعد المدفوع إلكترونيًا والرصيد المدفوع مسبقًا (TAS-3372)، كما في الشارة وملصق الشحن --}}
                         @if ($order->prepaid() > 0 || (float) $order->balance_used > 0 || (float) $order->deposit_paid > 0)
                             <tr><td colspan="4" class="text-end text-slate-500">{{ __('الإجمالي') }}</td><td class="text-end tabular-nums">{{ $f($order->total) }}</td></tr>
@@ -304,6 +304,7 @@
                 <div>{{ $order->customer_name }}@if ($order->party) · <a href="{{ route('parties.show', $order->party) }}" class="underline">{{ __('الملف') }}</a>@endif</div>
                 <div><a href="tel:{{ $order->customer_phone }}" class="tabular-nums underline" dir="ltr">{{ $order->customer_phone }}</a></div>
                 @if ($order->zone_name)<div><span class="text-slate-500">{{ __('المنطقة:') }}</span> {{ $order->zone_name }}@if ($order->eta_minutes) · {{ __(':minutes دقيقة توصيل', ['minutes' => $order->eta_minutes]) }}@endif</div>@endif
+                @if ($order->awaitsAddress())<div data-awaits-address><span class="text-slate-500">{{ __('العنوان:') }}</span> {{ __('يحدده العميل من رابط الدفع، ثم تُضاف رسوم التوصيل.') }}</div>@endif
                 @if ($order->address)<div><span class="text-slate-500">{{ __('العنوان:') }}</span> <x-na-pin /> @if ($order->city){{ $order->city }} — @endif{{ $order->address }} · <a href="{{ $order->mapUrl() }}" target="_blank" rel="noopener" class="underline">@if ($order->hasPin())<x-pin /> {{ __('الموقع الدقيق') }}@else {{ __('الخريطة') }}@endif</a></div>@endif
                 @if ($order->notes)<div class="rounded-lg bg-amber-50 p-2 text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('ملاحظة العميل:') }} {{ $order->notes }}</div>@endif
                 @if ($order->processor)<div class="text-xs text-slate-500">{{ __('آخر إجراء:') }} {{ $order->processor->name }}</div>@endif
@@ -465,7 +466,9 @@
                     @if ($order->status === 'pending_payment' && $payRequests->isNotEmpty())
                         {{-- ينتظر دافع LFEEN Pay (مراجعة TAS-2824): لا تحصيل في الصندوق حتى يُدفع الرابط أو يُلغى الطلب، فلا يُدفع مرتين --}}
                         <div class="border-t border-slate-200 pt-2 text-sm text-slate-500 dark:border-slate-800" data-await-pay>{{ $order->created_by ? __('الطلب مسودة بانتظار الدفع برابط LFEEN Pay، ويصير جديدًا بعد الدفع. أو أكّد دفعه هنا بطريقة أخرى، أو ألغِه.') : __('ينتظر الطلب الدفع برابط LFEEN Pay. يصير جديدًا بعد الدفع، أو ألغِه من هنا.') }}</div>
-                        @if ($order->created_by)
+                        @if ($order->created_by && $order->awaitsAddress())
+                            <p class="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300" data-awaits-address-hint>{{ __('يمكن تأكيد الدفع بطريقة أخرى بعد أن يحدد العميل عنوانه من الرابط وتُضاف رسوم التوصيل.') }}</p>
+                        @elseif ($order->created_by)
                             {{-- مسودة الطلب اليدوي (TAS-3956): يُكمل دفعها بطريقة أخرى كمسودة نقطة البيع، فتُغلق روابطها ويصير الطلب جديدًا --}}
                             <form method="POST" action="{{ route('online-orders.pay-draft', $order) }}" class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-pay-draft onsubmit="return confirm(@js(__('تأكيد قبض الدفعة؟ يُلغى رابط الدفع المفتوح.')))">@csrf
                                 <div class="text-sm font-semibold">{{ __('تأكيد الدفع بطريقة أخرى') }}</div>

@@ -209,6 +209,8 @@ class OnlineOrderController extends Controller
             // فرع الطلب (تصحيح حسن #12): الموظف من فروعه فقط، والمالك أو مدير أكثر من فرع يختار أيها
             'pickup_branch_id' => ['nullable', 'integer', Rule::in($u->branchIds()->all())],
             'split' => ['nullable', 'boolean'],
+            // العميل يحدد عنوانه وطريقة التوصيل من رابط الدفع (TAS-4033)
+            'customer_address' => ['nullable', 'boolean'],
             'payment' => [$preview ? 'nullable' : 'required', 'in:later,now,link'],
         ] + ($preview ? [] : [
             'name' => ['nullable', 'string', 'max:120'],
@@ -239,7 +241,7 @@ class OnlineOrderController extends Controller
         }
         $sub = round(array_sum(array_column($lines, 'line_total')), 2);
         // التوصيل كما يُحفظ (TAS-3956): الشركات المفعّلة بأسعارها لهذا الطلب ومدينة العنوان، ورسوم المندوب ومنطقته
-        $ship = $data['fulfilment'] === 'delivery' ? $this->service->manualDelivery($store, $data, $party, $items, $sub, false) : null;
+        $ship = $data['fulfilment'] === 'delivery' && ! OnlineOrderService::customerAddress($data) ? $this->service->manualDelivery($store, $data, $party, $items, $sub, false) : null;
         $fee = $ship['fee'] ?? 0.0;
         $feeLine = $fee > 0 ? app(SaleService::class)->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0] : null;
         $feeTotal = $feeLine ? $feeLine['line_total'] : 0.0;
@@ -264,7 +266,7 @@ class OnlineOrderController extends Controller
         $order = $this->service->placeManual($store, $request->user(), $data);
 
         return redirect()->to(route('online-orders.show', $order).($data['payment'] === 'link' ? '#lfeen-pay' : ''))
-            ->with('status', $data['payment'] === 'link' ? __('أُنشئ الطلب :number ورابط الدفع جاهز. أرسله للعميل.', ['number' => $order->number]) : __('أُنشئ الطلب :number.', ['number' => $order->number]));
+            ->with('status', $data['payment'] === 'link' ? (OnlineOrderService::customerAddress($data) ? __('أُنشئ الطلب :number ورابط الدفع جاهز. أرسله للعميل ليحدد عنوانه ويدفع.', ['number' => $order->number]) : __('أُنشئ الطلب :number ورابط الدفع جاهز. أرسله للعميل.', ['number' => $order->number])) : __('أُنشئ الطلب :number.', ['number' => $order->number]));
     }
 
     /** تأكيد دفع مسودة الطلب اليدوي بطريقة أخرى (TAS-3956): نقد أو شبكة أو تحويل، فيصير الطلب «جديدًا» */

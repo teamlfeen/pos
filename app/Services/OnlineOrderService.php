@@ -330,8 +330,12 @@ class OnlineOrderService
         }
 
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
-        // العنوان وشركة الشحن أو مندوب المتجر ومنطقته (TAS-3956)، وفرع الاستلام من فروع مصدر المخزون
-        $ship = $fulfilment === 'delivery' ? $this->manualDelivery($store, $data, $party, $items, $subtotal, true) : null;
+        // العنوان وشركة الشحن أو مندوب المتجر ومنطقته (TAS-3956)، وفرع الاستلام من فروع مصدر المخزون.
+        // ومع رابط الدفع يجوز أن يترك الموظف العنوان والتوصيل للعميل (TAS-4033): يحددهما في صفحة الدفع ثم يدفع
+        if ($fulfilment === 'delivery' && self::customerAddress($data) && ! $store->delivery) {
+            throw ValidationException::withMessages(['fulfilment' => __('التوصيل غير متاح في هذا المتجر.')]);
+        }
+        $ship = $fulfilment === 'delivery' && ! self::customerAddress($data) ? $this->manualDelivery($store, $data, $party, $items, $subtotal, true) : null;
         $zone = $ship['zone'] ?? null;
         $fee = $ship['fee'] ?? 0.0;
         [$pickupBranch, $split] = $fulfilment === 'pickup' && filled($data['pickup_branch_id'] ?? null)
@@ -456,6 +460,9 @@ class OnlineOrderService
         if (OnlinePayment::where('online_order_id', $order->id)->where('status', 'pending')->exists()) {
             throw ValidationException::withMessages(['payments' => __('دفعة سابقة لهذا الطلب قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.')]);
         }
+        if ($order->awaitsAddress()) {
+            throw ValidationException::withMessages(['payments' => __('لم يحدد العميل عنوان التوصيل بعد، فرسوم التوصيل غير معروفة. أرسل له رابط الدفع ليحدده.')]);
+        }
         [$payments, $register] = $this->manualPayments($order->store, $rows, (float) $order->total);
 
         return DB::transaction(function () use ($order, $user, $payments, $register) {
@@ -469,6 +476,73 @@ class OnlineOrderService
                 $deposits->receiveDeposit($register, $p + ['party_id' => $o->party_id, 'purpose' => 'طلب إلكتروني '.$o->number], $user);
             }
             $o->update(['status' => 'new', 'payment_method' => null, 'deposit_paid' => round((float) $o->deposit_paid + array_sum(array_column($payments, 'amount')), 2)]);
+
+            return $o;
+        });
+    }
+
+    /** طلب توصيل برابط دفع يترك فيه الموظف العنوان وطريقة التوصيل للعميل (TAS-4033) */
+    public static function customerAddress(array $data): bool
+    {
+        return ($data['payment'] ?? null) === 'link' && ($data['fulfilment'] ?? null) === 'delivery' && filter_var($data['customer_address'] ?? false, FILTER_VALIDATE_BOOL);
+    }
+
+    /** أصناف الطلب المحفوظ بكمياتها بالوحدة الأساسية، لوزن الشحن */
+    private static function loadItems(OnlineOrder $order): array
+    {
+        return $order->items->map(fn ($i) => ['product_id' => (int) $i->product_id, 'quantity' => round((float) $i->quantity * ((float) $i->unit_factor ?: 1), 3)])->all();
+    }
+
+    /** طرق التوصيل وأسعارها لعنوان العميل في صفحة الدفع، كما يراها الموظف في «طلب جديد» */
+    public function customerDeliveryOptions(OnlineOrder $order, array $address): array
+    {
+        $order->loadMissing('store.branch', 'store.establishment', 'items', 'party');
+
+        return $this->manualDelivery($order->store, ['new_address' => $address, 'payment' => 'link'], $order->party, self::loadItems($order), (float) $order->subtotal, false);
+    }
+
+    /**
+     * العميل يحدد عنوانه وطريقة التوصيل من رابط الدفع (TAS-4033): تُحسب الرسوم في الخادم بسعرها الحقيقي (مندوب المتجر بمنطقته،
+     * أو شركة شحن مفعّلة تصل إلى مدينته)، ويُحدَّث إجمالي الطلب، ويُحفظ العنوان في دفتر عناوينه. بعدها تظهر طرق الدفع.
+     *
+     * @throws ValidationException
+     */
+    public function setCustomerAddress(OnlineOrder $order, array $address, array $choice): OnlineOrder
+    {
+        $order->loadMissing('store.branch', 'store.establishment', 'items', 'party');
+        if (! $order->awaitsAddress()) {
+            throw ValidationException::withMessages(['address' => __('عنوان هذا الطلب محدد من قبل.')]);
+        }
+        if (OnlinePayment::where('online_order_id', $order->id)->where('status', 'pending')->exists()) {
+            throw ValidationException::withMessages(['address' => __('دفعة سابقة لهذا الطلب قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.')]);
+        }
+        $store = $order->store;
+        // الرسوم من إعداد المتجر وشركاته فقط، فلا يُقبل مبلغ يرسله العميل
+        $data = ['new_address' => $address, 'payment' => 'link'] + array_intersect_key($choice, array_flip(['carrier_id', 'courier_id', 'zone_id']));
+        $ship = $this->manualDelivery($store, $data, $order->party, self::loadItems($order), (float) $order->subtotal, true);
+        if (! ($ship['carrier'] ?? null) && $ship['zone_required']) {
+            throw ValidationException::withMessages(['zone_id' => __('اختر منطقة التوصيل.')]);
+        }
+        $fee = $ship['fee'];
+        $total = round((float) $order->subtotal + ($fee > 0 ? $this->deliveryLine($store->establishment, (int) $store->branch_id, $fee)['line_total'] : 0.0), 2);
+
+        return DB::transaction(function () use ($order, $ship, $fee, $total) {
+            $o = OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
+            if (! $o->awaitsAddress()) {
+                throw ValidationException::withMessages(['address' => __('عنوان هذا الطلب محدد من قبل.')]);
+            }
+            if ($ship['new'] && $order->party) {
+                app(PartyAddressService::class)->save($order->party, 'address', $ship['new'] + ['is_default' => ! $order->party->deliveryAddresses()->exists()]);
+            }
+            $zone = $ship['zone'];
+            $o->update([
+                'address' => mb_substr($ship['address'], 0, 500), 'address_meta' => $ship['meta'], 'lat' => $ship['lat'], 'lng' => $ship['lng'],
+                'zone_id' => $zone?->id, 'zone_name' => $zone?->name, 'eta_minutes' => $zone?->eta_minutes,
+                'shipping_carrier_id' => $ship['carrier']?->id, 'courier_id' => $ship['courier']['id'] ?? null,
+                'carrier_name' => $ship['courier'] ? mb_substr($ship['courier']['name'], 0, 80) : $ship['carrier']?->publicName(),
+                'city' => $ship['carrier'] ? $ship['city'] : null, 'weight' => $ship['weight'],
+                'delivery_fee' => $fee, 'total' => $total,
+            ]);
 
             return $o;
         });

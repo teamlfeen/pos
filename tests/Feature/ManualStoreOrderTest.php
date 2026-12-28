@@ -275,6 +275,62 @@ class ManualStoreOrderTest extends TestCase
         return OnlineOrder::latest('id')->firstOrFail();
     }
 
+    public function test_customer_sets_the_delivery_address_and_method_from_the_payment_link_then_pays_with_the_fee(): void
+    {
+        // TAS-4033 المرحلة الثانية: الموظف يترك العنوان والتوصيل للعميل، فيُنشأ الطلب مسودة بلا عنوان ولا رسوم
+        $order = $this->linkOrder(['fulfilment' => 'delivery', 'customer_address' => '1']);
+        $this->assertTrue($order->awaitsAddress());
+        $this->assertNull($order->address);
+        $this->assertEquals(190, $order->total);
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('data-awaits-address', false)->assertSee('data-awaits-address-hint', false)->assertDontSee('data-pay-draft', false);
+        // تأكيد الدفع بطريقة أخرى يُرفض قبل العنوان، لأن الرسوم غير معروفة
+        $this->post(route('online-orders.pay-draft', $order), ['payments' => [['method' => 'cash', 'amount' => 190]]])->assertSessionHasErrors('payments');
+        // وبلا «رابط دفع» يبقى العنوان إجباريًا
+        $this->post(route('online-orders.store'), $this->data(['fulfilment' => 'delivery', 'customer_address' => '1']))->assertSessionHasErrors('address');
+
+        $req = PayRequest::where('online_order_id', $order->id)->sole();
+        auth()->logout();
+        // صفحة الدفع تطلب العنوان أولًا، ولا تعرض طرق الدفع ولا تحوّل إلى البوابة
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-lp-address', false)->assertDontSee('data-pay-methods', false)->assertSee(__('يُحسب بعد العنوان'));
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect()->assertSessionHas('error', __('حدّد عنوان التوصيل أولًا.'));
+        $this->post(route('store.lfeen.address', $req->token), ['address' => ['street' => 'شارع بلا مدينة']])->assertSessionHasErrors('address');
+
+        // العنوان ثم طريقة التوصيل بسعرها: مندوب المتجر برسوم المتجر (15)
+        $this->post(route('store.lfeen.address', $req->token), ['address' => ['city' => 'الرياض', 'district' => 'النخيل', 'street' => 'شارع العليا', 'label' => 'المنزل']])->assertRedirect()->assertSessionHasNoErrors();
+        $page = $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-ship-form', false)->assertSee('data-ship-opt="own"', false)->getContent();
+        $this->assertStringContainsString('15.00', $page);
+        $this->assertTrue($order->fresh()->awaitsAddress()); // العنوان في الجلسة فقط حتى يؤكد التوصيل
+
+        // الرسوم من إعداد المتجر لا من الطلب: delivery_fee المرسل يُتجاهل
+        $this->post(route('store.lfeen.address', $req->token), ['confirm' => '1', 'pick' => 'own', 'delivery_fee' => 0])->assertRedirect()->assertSessionHas('status');
+        $order->refresh();
+        $this->assertFalse($order->awaitsAddress());
+        $this->assertStringContainsString('النخيل', $order->address);
+        $this->assertEquals(15, $order->delivery_fee);
+        $this->assertEquals(205, $order->total);
+        $this->assertSame('pending_payment', $order->status);
+        $this->assertSame(1, $order->party->deliveryAddresses()->count());
+        $this->get(route('store.lfeen', ['token' => $req->token, 'choose' => 1]))->assertOk()->assertSee('data-pay-methods', false)->assertDontSee('data-lp-address', false)->assertSee('205.00');
+        // لا يُغيَّر بعد تحديده
+        $this->post(route('store.lfeen.address', $req->token), ['address' => ['city' => 'جدة']])->assertRedirect();
+        $this->assertStringContainsString('النخيل', $order->fresh()->address);
+    }
+
+    public function test_customer_picks_the_store_delivery_zone_on_the_payment_link(): void
+    {
+        $zone = \App\Models\OnlineStoreZone::create(['online_store_id' => $this->store->id, 'name' => 'شمال الرياض', 'fee' => 22, 'is_active' => true, 'own_delivery' => true]);
+        $order = $this->linkOrder(['fulfilment' => 'delivery', 'customer_address' => '1']);
+        $req = PayRequest::where('online_order_id', $order->id)->sole();
+        auth()->logout();
+        $this->post(route('store.lfeen.address', $req->token), ['address' => ['city' => 'الرياض', 'district' => 'الياسمين']]);
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-zone-box', false)->assertSee('شمال الرياض');
+        $this->post(route('store.lfeen.address', $req->token), ['confirm' => '1', 'pick' => 'own'])->assertSessionHasErrors('zone_id');
+        $this->post(route('store.lfeen.address', $req->token), ['confirm' => '1', 'pick' => 'own', 'zone_id' => $zone->id])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('شمال الرياض', $order->zone_name);
+        $this->assertEquals(212, $order->total);
+    }
+
     public function test_payment_link_order_stays_a_draft_awaiting_payment_and_is_paid_another_way(): void
     {
         $order = $this->linkOrder();

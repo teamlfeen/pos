@@ -171,6 +171,9 @@ class LfeenPay
         if ($request->state() !== 'open') {
             throw ValidationException::withMessages(['lfeen_pay' => $this->closedMessage($request)]);
         }
+        if ($request->order?->awaitsAddress()) {
+            throw ValidationException::withMessages(['address' => __('حدّد عنوان التوصيل أولًا.')]);
+        }
         if (! in_array($method, $this->methods($request->store), true)) {
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }

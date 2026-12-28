@@ -4,13 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
+use App\Models\PartyAddress;
 use App\Models\PayRequest;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\LfeenPayments\Payments;
 use App\Services\LfeenPay;
+use App\Services\OnlineOrderService;
+use App\Services\PartyAddressService;
 use App\Services\StorePayments;
 use App\Support\Currency;
+use App\Support\GoogleMaps;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -50,11 +54,16 @@ class LfeenPayController extends Controller
         $order = $req->order;
         $store = $order->store;
         $open = $req->state() === 'open';
+        // مسودة توصيل بلا عنوان (TAS-4033): العميل يحدد عنوانه، ثم طريقة التوصيل بسعرها، ثم يدفع
+        $needs = $open && $order->awaitsAddress();
+        $addr = $needs ? session('lfeen_addr.'.$req->id) : null;
 
         return view('store.lfeen-pay', [
             'req' => $req, 'order' => $order, 'store' => $store, 'est' => $store->establishment,
             'cur' => Currency::symbol($store->establishment->currency),
-            'tree' => $open ? $this->lfeen->tree($store) : [],
+            'needsAddress' => $needs, 'addr' => $addr, 'ship' => $addr ? app(OnlineOrderService::class)->customerDeliveryOptions($order, $addr) : null,
+            'zones' => $needs ? $store->activeZones()->get() : collect(), 'mapsKey' => $needs ? GoogleMaps::key() : null,
+            'tree' => $open && ! $needs ? $this->lfeen->tree($store) : [],
             'closed' => $open ? null : $this->lfeen->closedMessage($req),
             'simulator' => ($gw = app(StorePayments::class)->gateway($store))->mode() === 'simulator', 'live' => $gw->isLive(),
         ]);
@@ -66,7 +75,7 @@ class LfeenPayController extends Controller
      */
     private function direct(PayRequest $req): ?string
     {
-        if ($req->state() !== 'open' || request()->boolean('choose') || session()->has('error') || session()->has('status')) {
+        if ($req->state() !== 'open' || $req->order->awaitsAddress() || request()->boolean('choose') || session()->has('error') || session()->has('status')) {
             return null;
         }
         $store = $req->order->store;
@@ -96,6 +105,42 @@ class LfeenPayController extends Controller
         Log::info('LFEEN Pay: payer sent straight to the gateway page', ['request' => $req->id, 'payment' => $p->id]);
 
         return $p->gateway === 'lfeen' ? Payments::checkoutUrl($p) : null;
+    }
+
+    /**
+     * عنوان التوصيل من الدافع (TAS-4033): العنوان وحده يُحفظ في جلسته فتظهر طرق التوصيل بأسعارها لمدينته،
+     * ومع «confirm» تُثبَّت طريقة التوصيل ورسومها في الطلب، فتظهر طرق الدفع بالإجمالي الجديد.
+     */
+    public function address(Request $request, string $token): RedirectResponse
+    {
+        $req = LfeenPay::byToken($token) ?? abort(404);
+        abort_if($req->forInvoice(), 404);
+        $back = redirect(StoreDomain::route('store.lfeen', $token).'#lpAddress');
+        if ($req->state() !== 'open' || ! $req->order->awaitsAddress()) {
+            return $back;
+        }
+        $rules = collect(PartyAddressService::rules())->only(PartyAddress::FIELDS)->except(['phone', 'contact_name'])
+            ->mapWithKeys(fn ($r, $k) => ['address.'.$k => $k === 'label' ? ['nullable', 'string', 'max:100'] : $r])->all();
+        $data = $request->validate(['address' => ['required_without:confirm', 'array'], ...$rules, 'confirm' => ['nullable', 'boolean'],
+            'pick' => ['nullable', 'string', 'max:40'], 'zone_id' => ['nullable', 'integer']], [], PartyAddressService::attributes('address'));
+        $key = 'lfeen_addr.'.$req->id;
+        if (! $request->boolean('confirm')) {
+            $a = collect($data['address'])->map(fn ($v) => is_string($v) ? trim($v) : $v)->filter(fn ($v) => $v !== null && $v !== '')->all();
+            if (empty($a['city']) && empty($a['district']) && ! isset($a['lat'])) {
+                return $back->withErrors(['address' => __('اكتب المدينة والحي أو حدّد الموقع على الخريطة.')]);
+            }
+            session()->put($key, $a + ['label' => $a['label'] ?? __('المنزل')]);
+
+            return $back;
+        }
+        $addr = session($key) ?? throw ValidationException::withMessages(['address' => __('حدّد عنوان التوصيل أولًا.')]);
+        // الاختيار: «own» مندوب المتجر بمنطقته، أو رقم الشركة، أو «الشركة|خيار شحن لفين»
+        [$carrier, $courier] = array_pad(explode('|', (string) ($data['pick'] ?? 'own'), 2), 2, null);
+        app(OnlineOrderService::class)->setCustomerAddress($req->order, $addr, $carrier === 'own' || $carrier === '' ? ['zone_id' => $data['zone_id'] ?? null] : ['carrier_id' => (int) $carrier, 'courier_id' => $courier]);
+        session()->forget($key);
+        Log::info('LFEEN Pay: payer set the delivery address', ['request' => $req->id, 'order' => $req->online_order_id]);
+
+        return redirect(StoreDomain::route('store.lfeen', ['token' => $token, 'choose' => 1]))->with('status', __('حُدّد عنوان التوصيل. اختر طريقة الدفع.'));
     }
 
     /** الدافع يختار الطريقة: البطاقة إلى رابط الدفع الموحّد، ومزود التقسيط إلى صفحته */

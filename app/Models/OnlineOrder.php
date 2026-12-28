@@ -275,6 +275,12 @@ class OnlineOrder extends Model
         return $this->hasMany(OnlineOrderItem::class);
     }
 
+    /** مسودة توصيل يحدد العميل عنوانها وطريقة توصيلها من رابط الدفع (TAS-4033) قبل أن يدفع */
+    public function awaitsAddress(): bool
+    {
+        return $this->fulfilment === 'delivery' && $this->status === 'pending_payment' && blank($this->address) && $this->lat === null;
+    }
+
     /** ما يُدفع إلكترونيًا عند الطلب: العربون في الطلب المسبق (TAS-2878)، وإلا الإجمالي */
     public function payNow(): float
     {

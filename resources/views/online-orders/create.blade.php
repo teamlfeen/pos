@@ -151,7 +151,12 @@
                         {{-- التوصيل كقسم التوصيل في نافذة الدفع بنقطة البيع: العنوان ثم طرق التوصيل بأسعارها (مندوب المتجر بمنطقته، وشركات الشحن المفعّلة) --}}
                         <section id="moDelivery" class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" hidden aria-labelledby="moDelT">
                             <h4 id="moDelT" class="flex items-center gap-2 text-sm font-bold"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg>{{ __('التوصيل') }}</h4>
-                            <div>
+                            {{-- مع رابط الدفع يجوز ترك العنوان وطريقة التوصيل للعميل (TAS-4033): يحددهما في صفحة الدفع، فتُضاف الرسوم ثم يدفع --}}
+                            <label class="flex cursor-pointer items-start gap-2 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60" id="moCustAddrBox" hidden>
+                                <input type="checkbox" id="moCustAddr" name="customer_address" value="1" class="mt-0.5" @checked(old('customer_address'))>
+                                <span><b class="block">{{ __('يحدد العميل عنوانه من رابط الدفع') }}</b><span class="text-xs text-slate-500">{{ __('يختار العميل عنوانه وطريقة التوصيل بسعرها، ثم يدفع المبلغ مع رسوم التوصيل.') }}</span></span>
+                            </label>
+                            <div id="moAddrBox">
                                 <div class="mb-1 flex items-center justify-between gap-2"><span class="label !mb-0">{{ __('عنوان التوصيل') }}</span><button type="button" id="moAddrNew" class="text-xs font-semibold hover:underline" hidden>{{ __('تغيير') }}</button></div>
                                 <div id="moAddrs"></div>
                                 <div id="moAddrHidden"></div>
@@ -664,7 +669,9 @@
         }
         // طرق التوصيل داخل نافذة الدفع (تصحيح حسن #12): تظهر بعد العنوان، والاختيار يحدّث الرسوم والإجمالي فيها
         let wantShip = false, lastFee = 0;
-        function shipSum() { $('moShipBox').hidden = !addr.sel; }
+        const custAddr = () => pay() === 'link' && ful() === 'delivery' && $('moCustAddr').checked;
+        function shipSum() { $('moShipBox').hidden = !addr.sel || custAddr(); }
+        $('moCustAddr').addEventListener('change', () => { sync(); schedule(); });
         function openShip() { if (!pdlg.open) openPay(); setTimeout(() => ($('moShip').querySelector('[aria-checked=true]') || $('moShip').querySelector('[data-ship]:not(:disabled)'))?.focus(), 30); }
         $('moShip').addEventListener('click', (e) => {
             const b = e.target.closest('[data-ship]'); if (!b || b.disabled) return;
@@ -706,6 +713,10 @@
             $('moPayment').value = pay();
             form.querySelector('[data-mo-now]').hidden = pay() !== 'now';
             form.querySelector('[data-mo-linkhint]').hidden = pay() !== 'link';
+            $('moCustAddrBox').hidden = pay() !== 'link' || ful() !== 'delivery';
+            $('moCustAddr').disabled = $('moCustAddrBox').hidden;
+            $('moAddrBox').hidden = custAddr(); shipSum();
+            $('moAddrHidden').querySelectorAll('input').forEach((el) => el.disabled = custAddr());
             form.querySelector('[data-mo-laterhint]').hidden = pay() !== 'later';
             form.querySelector('[data-mo-golabel]').textContent = { now: __('تأكيد الدفع وإنشاء الطلب'), link: __('إنشاء الطلب ورابط الدفع'), later: __('إنشاء الطلب') }[pay()];
             if (pay() === 'now') {
@@ -730,7 +741,7 @@
             const items = [...body.children].map((tr) => Object.fromEntries([...tr.querySelectorAll('[data-f]')].map((el) => [el.dataset.f, el.disabled ? '' : el.value])));
             const payload = { online_store_id: $('moStore').value, party_id: $('moParty').value || null, items, order_discount: $('moOdisc')?.value || null, fulfilment: ful(), payment: pay(),
                 delivery_fee: ship.carrier === '' ? $('moFee').value || null : null, zone_id: ship.carrier === '' ? $('moZone').value || null : null, carrier_id: ship.carrier || null, courier_id: ship.courier,
-                address_id: addr.sel && addr.sel !== 'new' ? addr.sel : null, new_address: addr.sel === 'new' ? addr.fresh : null, pickup_branch_id: branchSel };
+                address_id: addr.sel && addr.sel !== 'new' ? addr.sel : null, new_address: addr.sel === 'new' ? addr.fresh : null, pickup_branch_id: branchSel, customer_address: custAddr() };
             const res = await fetch(@js(route('online-orders.manual.preview', [], false)), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) }, body: JSON.stringify(payload) }).catch(() => null);
             if (n !== seq || !res) return;
             const data = await res.json().catch(() => ({}));
@@ -749,7 +760,7 @@
             $('moBase').textContent = money(t.subtotal); $('moDisc').textContent = money(t.discount);
             $('moBaseRow').classList.toggle('hidden', !(t.discount > 0)); $('moBaseRow').classList.toggle('flex', t.discount > 0);
             $('moDiscRow').classList.toggle('hidden', !(t.discount > 0)); $('moDiscRow').classList.toggle('flex', t.discount > 0);
-            $('moFeeT').textContent = money(t.fee);
+            $('moFeeT').textContent = custAddr() ? __('يحددها العميل') : money(t.fee);
             $('moFeeRow').classList.toggle('hidden', ful() !== 'delivery'); $('moFeeRow').classList.toggle('flex', ful() === 'delivery');
             $('moNet').textContent = money(t.net ?? t.total - t.vat); $('moVat').textContent = money(t.vat);
             form.querySelectorAll('[data-mo-vat]').forEach((el) => el.hidden = !(t.vat > 0));
@@ -816,7 +827,7 @@
             if (!body.children.length) { fail(__('أضف صنفًا واحدًا على الأقل.')); return scan.focus(); }
             if (!$('moParty').value) { fail(__('اختر العميل.')); return ($('moParty-pk') || $('moParty')).click(); }
             if (!pdlg.open) { e.preventDefault(); return openPay(); }
-            if (ful() === 'delivery' && !addr.sel) { fail(__('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.')); return openAddr(); }
+            if (ful() === 'delivery' && !addr.sel && !custAddr()) { fail(__('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.')); return openAddr(); }
             // النقد المستلم أكبر من المطلوب: يُرسل المطلوب، والفرق باقٍ للعميل
             const c = oneCash()?.querySelector('[data-p="amount"]'); if (c && +c.value > total && total > 0) c.value = total.toFixed(2);
             form.querySelectorAll('[data-mo-submit], [data-mo-go]').forEach((b) => b.disabled = true);
