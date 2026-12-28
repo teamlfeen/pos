@@ -86,20 +86,35 @@ class SupportBox
     public static function answer(User $u, string $q, array $history = []): array
     {
         // المساعد الذكي (TAS-4069) يأخذ المراجع الأقرب نفسها سياقًا (بنص المقالة كاملًا)، وإن تعطل أو انتهى حد اليوم فالبحث كما كان
-        $ai = AiSupport::canAsk($u);
-        $links = self::links($u, $q, $ai ? 5 : 3, $ai);
+        // حرف أو حرفان لا يُبحث بهما، فيرد المساعد بالخيارات بدل الخطأ (طلب حسن 28/12)
+        $clear = mb_strlen(HelpCenter::norm($q)) >= 2;
+        $ai = $clear && AiSupport::canAsk($u);
+        $links = $clear ? self::links($u, $q, $ai ? 5 : 3, $ai) : collect();
         if ($ai && ($r = AiSupport::reply($u, $q, $history, $links))) {
             return ['text' => $r['text'], 'links' => array_map(fn ($l) => Arr::except($l, 'body'), $r['links']), 'handoff' => $r['handoff'], 'ai' => true, 'escalate' => self::canChat($u)];
         }
+        if ($links->isEmpty()) {
+            return ['text' => $clear
+                ? __('لم أجد شرحًا يطابق سؤالك. اختر موضوعًا مما يلي، أو اكتب سؤالك بكلمات أخرى، أو تحدّث مع فريق الدعم:')
+                : __('كيف أساعدك؟ اختر موضوعًا مما يلي، أو اكتب سؤالك، أو تحدّث مع فريق الدعم:'),
+                'links' => [], 'choices' => self::choices($u), 'escalate' => self::canChat($u)];
+        }
 
         return [
-            'text' => $links->isEmpty()
-                ? __('لم أجد شرحًا يطابق سؤالك. اكتب لفريق الدعم وسيرد عليك هنا، أو جرّب كلمات أخرى.')
-                : __('هذا أقرب ما وجدته في مركز المساعدة:'),
+            'text' => __('هذا أقرب ما وجدته في مركز المساعدة:'),
             'links' => $links->take(3)->map(fn ($l) => Arr::except($l, 'body'))->all(),
             'escalate' => self::canChat($u),
         ];
     }
+
+    /** خيارات الرد الآلي حين لا يجد المساعد جوابًا: المواضيع الأساسية المتاحة للمنشأة (بلا نقطة البيع لمن لا يبيع منها) */
+    public static function choices(User $u): array
+    {
+        return collect(Explain::topics($u->establishment))->only(self::CHOICES)->sortBy(fn ($t, $k) => array_search($k, self::CHOICES))
+            ->map(fn ($t) => __($t[0]))->values()->all();
+    }
+
+    private const CHOICES = ['pos', 'invoices', 'products', 'inventory', 'customers', 'reports'];
 
     /** أقرب المقالات وشروح الشاشات لسؤال، مرتبة بالدرجة، ولكل شرح رابط شاشته (body = نص المقالة كاملًا للمساعد الذكي) */
     private static function links(User $u, string $q, int $limit, bool $body): Collection

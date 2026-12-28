@@ -175,11 +175,15 @@ class AiSupportTest extends TestCase
         $this->postJson(route('me.help.ask'), ['q' => 'كيف أعمل مرتجعًا؟'])->assertOk()->assertJsonMissingPath('ai');
         $this->assertSame(0, AiUsage::count());
         Http::assertSentCount(3); // الأساسي ثم الاحتياطي
+        // والمزودان معطلان بلا شرح يطابق: رد آلي بمواضيع يختار منها التاجر وزر الفريق، لا «تعذّر»
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'زززز ققققق'])->assertOk()->assertJsonMissingPath('ai')->assertJsonPath('escalate', true);
+        $this->assertContains('الأصناف والأسعار', $r->json('choices'));
+        Http::assertSentCount(5);
 
         // الإيقاف من اللوحة: لا طلب للمزود، والصندوق بنصه القديم
         $this->configure(['on' => false]);
         $this->postJson(route('me.help.ask'), ['q' => 'كيف أعمل مرتجعًا؟'])->assertOk()->assertJsonMissingPath('ai');
-        Http::assertSentCount(3);
+        Http::assertSentCount(5);
         $this->get(route('me.help', ['screen' => 'products']))->assertOk()->assertSee('إجابة فورية من الشرح والمقالات');
     }
 

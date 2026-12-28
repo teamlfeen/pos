@@ -111,6 +111,16 @@ class SupportBoxTest extends TestCase
         $r = $this->postJson(route('me.help.ask'), ['q' => 'زززز ققققق'])->assertOk();
         $this->assertSame([], $r->json('links'));
         $this->assertStringContainsString('لم أجد', $r->json('text'));
+        // بلا جواب يرد المساعد بمواضيع يختار منها (طلب حسن 28/12)، والضغط على موضوع يجد شرحه
+        $this->assertContains('نقطة البيع', $r->json('choices'));
+        $this->assertContains('الفواتير والمرتجعات', $r->json('choices'));
+        $this->assertContains('نقطة البيع', array_column($this->postJson(route('me.help.ask'), ['q' => 'نقطة البيع'])->assertOk()->json('links'), 'title'));
+        // حرف واحد لا يُرفض بخطأ: ترحيب وخيارات وزر الفريق، ولا يُسجَّل بحثًا
+        $searches = \App\Models\HelpSearch::count();
+        $r = $this->postJson(route('me.help.ask'), ['q' => 'ا'])->assertOk()->assertJsonPath('escalate', true);
+        $this->assertStringContainsString('كيف أساعدك', $r->json('text'));
+        $this->assertNotEmpty($r->json('choices'));
+        $this->assertSame($searches, \App\Models\HelpSearch::count());
         $this->postJson(route('me.help.ask'), ['q' => ''])->assertStatus(422);
 
         // مراجعة TAS-3767: صيغ الكلمة الواحدة تتطابق (صنفًا/الأصناف، مرتجعًا/المرتجعات)، وشرح الشاشة له رابطها

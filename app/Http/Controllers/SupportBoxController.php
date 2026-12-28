@@ -51,7 +51,7 @@ class SupportBoxController extends Controller
 
     public function ask(Request $request): JsonResponse
     {
-        $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:1000'], ...self::historyRules()], [], ['q' => __('السؤال')]);
+        $data = $request->validate(['q' => ['required', 'string', 'max:1000'], ...self::historyRules()], [], ['q' => __('السؤال')]);
 
         return response()->json(SupportBox::answer($request->user(), $data['q'], $data['history'] ?? []));
     }

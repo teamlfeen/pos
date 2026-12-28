@@ -71,6 +71,8 @@
         'toTeam' => __('تحدّث مع فريق الدعم'), 'handedOff' => __('حوّلتك إلى فريق الدعم مع المحادثة، وسيرد عليك هنا.'), 'read' => __('اقرأ المقالة'), 'openScreen' => __('فتح الشاشة'), 'you' => __('أنت'), 'sending' => __('يُرسل…'),
         'failed' => __('تعذّر الإرسال. حاول مرة أخرى.'), 'thinking' => $boxAi ? __('يكتب…') : __('أبحث في الشرح…'), 'file' => __('مرفق'), 'remove' => __('إزالة'),
         'askPlaceholder' => __('اسأل: كيف أعمل مرتجعًا؟'), 'msgPlaceholder' => __('اكتب رسالتك…'),
+        'offline' => __('لم يصلني سؤالك الآن. اختر موضوعًا مما يلي، أو أعد إرسال سؤالك بعد قليل، أو تحدّث مع فريق الدعم:'),
+        'choices' => auth()->check() ? \App\Support\SupportBox::choices(auth()->user()) : [],
     ];
 @endphp
 <script>
@@ -200,6 +202,17 @@
                 if (l.url) card.append(el('span', 'mt-1 block text-xs font-bold underline underline-offset-4', l.kind === 'topic' ? T.openScreen : T.read)); // شرح الشاشة يفتح شاشته (مراجعة TAS-3767)
                 b.append(card);
             });
+            // الرد الآلي حين لا يجد المساعد جوابًا: مواضيع يختار منها التاجر، وكل خيار يُرسل سؤالًا
+            if (d.choices?.length) {
+                const row = el('div', 'mt-2.5 flex flex-wrap gap-1.5');
+                d.choices.forEach(c => {
+                    const ch = el('button', 'rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-800 hover:border-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-white', c);
+                    ch.type = 'button'; ch.dataset.boxChoice = c;
+                    ch.addEventListener('click', () => ask(c));
+                    row.append(ch);
+                });
+                b.append(row);
+            }
             if (d.escalate) {
                 const go = el('button', 'mt-2.5 rounded-full border px-3 py-1 text-xs font-bold ' + (d.handoff ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-current'), T.toTeam); go.type = 'button';
                 go.dataset.boxHandoff = d.handoff ? '1' : '0';
@@ -214,6 +227,18 @@
                 b.append(go);
             }
             toBottom();
+        };
+
+        // سؤال المساعد: إن تعذّر الاتصال يرد في المحادثة نفسها بالخيارات وزر الفريق، لا بتنبيه خطأ
+        const ask = (text) => {
+            bubble(true, null, text); toBottom();
+            const wait = bubble(false, T.assistant, T.thinking);
+            return getJson(URLS.ask, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({q: text, history: hist})})
+                .then(d => {
+                    wait.parentElement.remove(); answer(d, text);
+                    if (d.ai) hist = [...hist, {role: 'user', text}, {role: 'assistant', text: d.text}].slice(-{{ \App\Support\AiSupport::HISTORY * 2 }});
+                })
+                .catch(() => { wait.parentElement.remove(); answer({text: T.offline, links: [], choices: T.choices, escalate: !!body.querySelector('[data-box-go="support"]')}, text); });
         };
 
         // ===== تحميل المحتوى عند أول فتح، وربط عناصره =====
@@ -242,15 +267,8 @@
                 if (!text && !files.length) return;
                 btn.disabled = true;
                 if (thread === 'assistant') {
-                    bubble(true, null, text); inp.value = ''; toBottom();
-                    const wait = bubble(false, T.assistant, T.thinking);
-                    getJson(URLS.ask, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({q: text, history: hist})})
-                        .then(d => {
-                            wait.parentElement.remove(); answer(d, text);
-                            if (d.ai) hist = [...hist, {role: 'user', text}, {role: 'assistant', text: d.text}].slice(-{{ \App\Support\AiSupport::HISTORY * 2 }});
-                        })
-                        .catch(() => { wait.parentElement.remove(); window.toast?.(T.failed, 'error'); })
-                        .finally(() => btn.disabled = false);
+                    inp.value = '';
+                    ask(text).finally(() => btn.disabled = false);
                     return;
                 }
                 const fd = new FormData(); fd.append('body', text); fd.append('after', lastId); files.forEach(f => fd.append('files[]', f));
