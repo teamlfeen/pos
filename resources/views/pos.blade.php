@@ -3183,7 +3183,7 @@
                 });
             } catch (e) { r = {status: 'failed', message: e.message || __('تعذّر الاتصال بالخادم.')}; }
             if (r.approved) {
-                tapSteps(3); tapBadge(__('تمت الموافقة'), 'good');
+                tapSteps(3); tapBadge(__('تمت الموافقة'), 'good'); $('tapHint').classList.add('hidden');
                 $('tapSt').textContent = [r.card_label, r.rrn ? __('رقم العملية') + ' ⁦' + r.rrn + '⁩' : ''].filter(Boolean).join(' · ') || __('تمت الموافقة');
                 $('tapWaitAct').classList.add('hidden');
                 await new Promise(ok => setTimeout(ok, 900));
