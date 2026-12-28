@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AiUsage;
 use App\Models\Conversation;
+use App\Models\Employee;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformSetting;
 use App\Models\User;
@@ -219,6 +220,31 @@ class AiSupportTest extends TestCase
         AiModels::save(['on' => false]);
         $titles = collect($this->postJson(route('me.help.ask'), ['q' => $q])->assertOk()->json('links'))->pluck('title');
         $this->assertNotContains('أول عملية بيع في نقطة البيع', $titles);
+    }
+
+    public function test_the_answer_follows_the_interface_language_including_hindi_and_bengali(): void
+    {
+        $this->configure();
+        Http::fake([self::CLAUDE => Http::response(self::claude('ok'))]);
+        $ask = fn () => $this->actingAs($this->owner->fresh())->postJson(route('me.help.ask'), ['q' => 'كيف أعمل مرتجعًا؟'])->assertOk()->assertJsonPath('ai', true);
+
+        $ask();
+        Http::assertSent(fn (Request $r) => str_contains($r['system'], 'Answer in clear Modern Standard Arabic'));
+
+        // موظف هندي اختار الهندية: الجواب بالهندية لا بالعربية
+        Employee::create([
+            'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->owner->establishment->branches()->value('id'), 'user_id' => $this->owner->id,
+            'code' => 'EMP-AI', 'name' => 'موظف هندي', 'nationality' => 'IN', 'hire_date' => '2026-01-01', 'basic_salary' => 3000,
+            'housing_allowance' => 0, 'transport_allowance' => 0, 'other_allowance' => 0, 'shift_start' => '09:00', 'shift_end' => '17:00', 'weekly_off' => [5],
+        ]);
+        $this->owner->forceFill(['ui_prefs' => ['locale' => 'hi']])->save();
+        $ask();
+        Http::assertSent(fn (Request $r) => str_contains($r['system'], 'Answer in simple Hindi'));
+
+        $this->owner->employee()->update(['nationality' => 'BD']);
+        $this->owner->forceFill(['ui_prefs' => ['locale' => 'bn']])->save();
+        $ask();
+        Http::assertSent(fn (Request $r) => str_contains($r['system'], 'Answer in simple Bengali'));
     }
 
     public function test_gemini_request_shape(): void

@@ -82,10 +82,20 @@ class AiSupport
         return Str::limit(__('محوَّل من مساعد لفين. المحادثة:')."\n\n".$lines->implode("\n\n"), 3800);
     }
 
+    /** لغة الجواب من لغة الواجهة (Locales::ALL)، والهندية والبنغالية لموظف تلك الجنسية */
+    public static function language(): string
+    {
+        return match (app()->getLocale()) {
+            'en' => 'English',
+            'hi' => 'simple Hindi (Devanagari script), keeping screen and button names as they appear in the references',
+            'bn' => 'simple Bengali (Bangla script), keeping screen and button names as they appear in the references',
+            default => 'clear Modern Standard Arabic (neutral, no dialect)',
+        };
+    }
+
     private static function system(User $u, Collection $refs): string
     {
         $est = $u->establishment;
-        $en = app()->getLocale() === 'en';
         $kinds = Activity::active($est)->map(fn ($a) => Activity::kindLabel($a->kind))->filter()->unique()->implode('، ');
         $addons = $est?->addons === null ? __('كل الإضافات') : collect($est->addons)->map(fn ($k) => Addons::name($k))->implode('، ');
         // قنوات البيع (TAS-3920): من لا يبيع من محل لا يُحدَّث عن نقطة البيع والصندوق والوردية
@@ -98,7 +108,7 @@ class AiSupport
             'You are talking with '.SupportBox::firstName($u).' from the business «'.($est?->name ?? '').'». Business activities: '.($kinds ?: '-').'. Enabled add-ons: '.($addons ?: '-').'. Sales channels: '.($channels ?: '-').'.',
             '',
             'Rules:',
-            '- Answer in '.($en ? 'English' : 'clear Modern Standard Arabic (neutral, no dialect)').', whatever language the context is in. Be warm, brief and practical: at most about 120 words, short paragraphs or numbered steps. Plain text only: no markdown headings, tables, bold or code.',
+            '- Answer in '.self::language().', whatever language the context is in. Be warm, brief and practical: at most about 120 words, short paragraphs or numbered steps. Plain text only: no markdown headings, tables, bold or code.',
             '- Base your answer on the help references below and on how the system works. Name screens and buttons exactly as they appear there. When you use a reference, cite it with its number like [1] (the merchant sees it as a link card). Never write URLs.',
             ...($pos ? [] : ['- This business does not sell from a physical shop: it has no point of sale, cash registers, shifts or cashiers. Never tell them to use these. Its sales arrive as orders from its own channels above. If they ask about selling in person, say briefly that the point of sale is for businesses with a physical shop and that the support team can help enable it.']),
             '- Never invent features, prices, plans, policies or timelines. If the references do not cover the question and you are not sure, say so honestly.',
