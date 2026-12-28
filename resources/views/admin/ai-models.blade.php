@@ -43,9 +43,10 @@
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div class="sm:col-span-2">
-                            <label class="label" for="ai-{{ $p }}-key">{{ __('مفتاح API') }}</label>
+                            <label class="label" for="ai-{{ $p }}-key">{{ $p === 'anthropic' ? __('مفتاح API أو توكن الاشتراك') : __('مفتاح API') }}</label>
                             <input id="ai-{{ $p }}-key" name="providers[{{ $p }}][key]" type="password" autocomplete="new-password" class="input" dir="ltr"
                                 placeholder="{{ $hasKey[$p] ? __('محفوظ، اتركه فارغًا لإبقائه') : '' }}">
+                            @if ($p === 'anthropic')<p class="mt-1 text-xs text-slate-500">{{ __('يقبل مفتاح API (sk-ant-api…) أو توكن اشتراك Claude من الأمر claude setup-token (sk-ant-oat…).') }}</p>@endif
                             @error("providers.$p.key")<p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                             <a href="{{ $keysUrl }}" target="_blank" rel="noopener" class="mt-1 inline-block text-xs text-slate-500 underline underline-offset-4">{{ __('إنشاء مفتاح من لوحة :name', ['name' => $name]) }}</a>
                         </div>

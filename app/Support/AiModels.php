@@ -45,6 +45,12 @@ class AiModels
         return is_string($v) && str_starts_with($v, 'enc:') ? rescue(fn () => Crypt::decryptString(substr($v, 4)), null, false) : null;
     }
 
+    /** توكن اشتراك Claude من «claude setup-token» (sk-ant-oat…) بدل مفتاح API */
+    public static function isClaudeToken(?string $key): bool
+    {
+        return is_string($key) && str_starts_with($key, 'sk-ant-oat');
+    }
+
     public static function model(string $p): string
     {
         return (string) (self::settings()['providers'][$p]['model'] ?? null ?: self::PROVIDERS[$p][1]);
@@ -109,7 +115,9 @@ class AiModels
 
         [$r, $text, $in, $out] = match ($p) {
             'anthropic' => (function () use ($http, $key, $model, $system, $turns, $max) {
-                $r = self::ok($http->withHeaders(['x-api-key' => $key, 'anthropic-version' => '2023-06-01'])->post('https://api.anthropic.com/v1/messages', [
+                // توكن اشتراك Claude (claude setup-token) يُرسل Bearer، ومفتاح API يُرسل x-api-key
+                $auth = self::isClaudeToken($key) ? ['Authorization' => 'Bearer '.$key, 'anthropic-beta' => 'oauth-2025-04-20'] : ['x-api-key' => $key];
+                $r = self::ok($http->withHeaders($auth + ['anthropic-version' => '2023-06-01'])->post('https://api.anthropic.com/v1/messages', [
                     'model' => $model, 'max_tokens' => $max, 'system' => $system,
                     'messages' => array_map(fn ($m) => ['role' => $m['role'], 'content' => $m['text']], $turns),
                 ]));

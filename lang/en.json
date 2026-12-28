@@ -25153,5 +25153,7 @@
     "يكتب…": "Typing…",
     "حوّلتك إلى فريق الدعم مع المحادثة، وسيرد عليك هنا.": "You're now with the support team, along with our conversation. They'll reply here.",
     "محادثة ذكية تجيبك فورًا، وتحوّلك إلى الفريق عند الحاجة": "A smart chat that answers instantly and hands you to the team when needed",
-    "محوَّل من مساعد لفين. المحادثة:": "Handed over from LFEEN Assistant. Conversation:"
+    "محوَّل من مساعد لفين. المحادثة:": "Handed over from LFEEN Assistant. Conversation:",
+    "مفتاح API أو توكن الاشتراك": "API key or subscription token",
+    "يقبل مفتاح API (sk-ant-api…) أو توكن اشتراك Claude من الأمر claude setup-token (sk-ant-oat…).": "Accepts an API key (sk-ant-api…) or a Claude subscription token from the claude setup-token command (sk-ant-oat…)."
 }

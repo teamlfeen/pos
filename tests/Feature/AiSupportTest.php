@@ -193,4 +193,16 @@ class AiSupportTest extends TestCase
             && $r['contents'][1]['role'] === 'model' && $r['systemInstruction']['parts'][0]['text'] !== '');
         $this->assertSame(['gemini', 700, 12], [AiUsage::sole()->provider, AiUsage::sole()->input_tokens, AiUsage::sole()->output_tokens]);
     }
+
+    public function test_claude_subscription_token_is_sent_as_bearer(): void
+    {
+        $token = 'sk-ant-oat01-subscription-token-1234567890';
+        $this->configure(['primary' => 'anthropic', 'fallback' => null, 'providers' => ['anthropic' => ['key' => $token]]]);
+        $this->assertTrue(AiModels::isClaudeToken($token));
+        Http::fake([self::CLAUDE => Http::response(self::claude('من المنتجات ← إضافة صنف.'))]);
+        $this->actingAs($this->owner)->postJson(route('me.help.ask'), ['q' => 'كيف أضيف صنفًا'])->assertOk()->assertJsonPath('text', 'من المنتجات ← إضافة صنف.');
+        Http::assertSent(fn (Request $r) => $r->url() === self::CLAUDE && $r->hasHeader('Authorization', 'Bearer '.$token)
+            && $r->hasHeader('anthropic-beta', 'oauth-2025-04-20') && ! $r->hasHeader('x-api-key'));
+        $this->actingAs($this->admin, 'platform')->get(route('admin.ai-models.edit'))->assertOk()->assertSee('claude setup-token')->assertDontSee($token);
+    }
 }
