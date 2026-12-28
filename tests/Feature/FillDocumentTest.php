@@ -98,7 +98,7 @@ class FillDocumentTest extends TestCase
         $this->get(route('fill-documents.show', $doc))->assertOk()->assertSee('data-fill-editor', false)
             ->assertSee($this->owner->establishment->name)->assertSee(__('من بيانات المنشأة'));
         $this->get(route('fill-documents.file', $doc))->assertOk()->assertHeader('Content-Type', 'application/pdf');
-        $this->get(route('fill-documents.index'))->assertOk()->assertSee('اتفاقية الراجحي');
+        $this->get(route('fill-documents.index'))->assertOk()->assertSee('اتفاقية الراجحي')->assertSee('صفحتان · بلا حقول')->assertDontSee('2 pages');
     }
 
     public function test_saves_cleaned_fields_and_merges_them_into_the_downloaded_pdf(): void
