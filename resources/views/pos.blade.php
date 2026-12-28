@@ -608,6 +608,41 @@
 
     {{-- الدفع السريع: طريقة واحدة للمتبقي بعد العربون/النقاط/البطاقات، والفئات النقدية تحسب الباقي للعميل --}}
     {{-- عمودان على سطح المكتب (TAS-2911): الأول للمطلوب والعميل والتوصيل، والثاني لطريقة الدفع والمبلغ والإصدار. وعمود واحد على الجوال --}}
+    {{-- «شبكة — على شاشة العميل» (TAS-4036): المبلغ والتعليمات والحالة الحية حتى ترد الشاشة، وعند الفشل يرجع الكاشير إلى الدفع --}}
+    <dialog id="tapDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 shadow-xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="tapTitle">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <div id="tapTitle" class="text-lg font-bold">{{ __('الدفع بالبطاقة على شاشة العميل') }}</div>
+                <div id="tapTerm" class="truncate text-sm text-slate-500"></div>
+            </div>
+            <span id="tapBadge" class="badge badge-warn shrink-0" aria-live="polite">{{ __('بانتظار العميل') }}</span>
+        </div>
+        <div class="mt-4 flex items-center justify-center gap-4">
+            <span id="tapIco" class="grid size-16 shrink-0 place-items-center rounded-2xl bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                <svg class="size-9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="9" rx="1.5"/><path d="M3 9.5h13M17.5 8.5a4 4 0 0 1 0 6M20 6.5a7 7 0 0 1 0 10"/></svg>
+            </span>
+            <div><div class="text-sm text-slate-500">{{ __('المبلغ') }}</div><div id="tapAmt" class="text-4xl font-bold tabular-nums"></div></div>
+        </div>
+        <p id="tapHint" class="mt-4 rounded-xl bg-slate-100 p-3 text-center text-sm font-semibold dark:bg-slate-800">{{ __('اطلب من العميل أن يقرّب بطاقته أو جواله من شاشة العميل.') }}</p>
+        {{-- المراحل: بانتظار البطاقة، ثم القراءة، ثم موافقة البنك --}}
+        <ol id="tapSteps" class="mt-4 grid grid-cols-3 gap-2 text-center text-xs" aria-label="{{ __('مراحل الدفع') }}">
+            <li data-step="0" class="rounded-lg border border-slate-200 px-1 py-2 dark:border-slate-700">{{ __('بانتظار البطاقة') }}</li>
+            <li data-step="1" class="rounded-lg border border-slate-200 px-1 py-2 dark:border-slate-700">{{ __('جارٍ القراءة') }}</li>
+            <li data-step="2" class="rounded-lg border border-slate-200 px-1 py-2 dark:border-slate-700">{{ __('بانتظار البنك') }}</li>
+        </ol>
+        <p id="tapSt" class="mt-3 min-h-5 text-center text-sm text-slate-600 dark:text-slate-300" role="status" aria-live="polite"></p>
+        <p id="tapErr" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300" role="alert"></p>
+        <div id="tapWaitAct" class="mt-4 grid">
+            <button type="button" id="tapCancel" class="btn btn-ghost">{{ __('إلغاء') }}</button>
+        </div>
+        {{-- بعد الرفض أو الإلغاء أو انتهاء المهلة: إعادة المحاولة، أو مبلغ أقل والباقي بطريقة أخرى، أو طريقة أخرى --}}
+        <div id="tapFailAct" class="mt-4 hidden grid-cols-3 gap-2">
+            <button type="button" id="tapRetry" class="btn btn-primary">{{ __('إعادة المحاولة') }}</button>
+            <button type="button" id="tapAmount" class="btn btn-ghost">{{ __('تعديل المبلغ') }}</button>
+            <button type="button" id="tapOther" class="btn btn-ghost">{{ __('طريقة أخرى') }}</button>
+        </div>
+    </dialog>
+
     <dialog id="payDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 md:max-w-4xl md:p-6 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="qTitle">
         <form id="payForm" class="space-y-4">
             <div class="flex items-center justify-between"><h3 id="qTitle" class="text-lg font-bold">{{ __('الدفع') }}</h3><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
@@ -706,7 +741,7 @@
             </div>
             <div data-panel="card" class="hidden grid-cols-2 gap-2">
                 <div class="col-span-2"><label class="label" for="qCardAmt">{{ __('المبلغ') }}</label><input id="qCardAmt" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
-                <div class="hidden"><label class="label" for="qTerm">{{ __('جهاز الشبكة') }}</label><select id="qTerm" class="input">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}{{ $t['integration'] === 'integrated' ? ' ('.__('مربوط').')' : '' }}</option>@endforeach</select></div>
+                <div class="hidden"><label class="label" for="qTerm">{{ __('جهاز الشبكة') }}</label><select id="qTerm" class="input">@foreach ($terminals as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }} · {{ $t['terminal_id'] }}{{ $t['integration'] === 'integrated' ? ' ('.__('مربوط').')' : '' }}</option>@endforeach @if ($screenCard['id'] ?? null)<option value="{{ $screenCard['id'] }}">{{ $screenCard['name'] }}</option>@endif</select></div>
                 <div class="col-span-2" id="qCardRefRow"><label class="label" for="qCardRef" id="qCardRefL">{{ __('رقم الموافقة') }}</label><input id="qCardRef" class="input" dir="ltr" autocomplete="off"></div>
             </div>
             <div data-panel="transfer" class="hidden grid-cols-2 gap-2">
@@ -1158,6 +1193,10 @@
         const TOURIST = @json($tourist ?? null); // وضع السائح: {countries, nationality, min} أو null
         let tourist = null; // {name, passport, nationality} لفاتورة السائح الحالية
         const terminals = @json($terminals);
+        // «شبكة — على شاشة العميل» بنير باي (TAS-4036): {id, name, off = سبب التعطيل} أو null. تُحدَّث حالتها مع كل إرسال لشاشة العميل
+        let SCREEN_CARD = @json($screenCard);
+        if (SCREEN_CARD?.id) terminals.push(SCREEN_CARD);
+        const cardTerms = terminals.filter(t => !t.screen), isScreenT = id => !!SCREEN_CARD?.id && +id === SCREEN_CARD.id;
         const BRIDGE = @json(route('terminals.bridge.start', '__T__'));
         const accounts = @json($accounts);
         const PAY_LINK = @json($payLink); // رابط الدفع (TAS-3003): {methods: [{key,label}], minutes, minutesLabel, minutesOptions} أو null
@@ -1182,10 +1221,11 @@
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const PAY_POL = @json(\App\Support\SalesPolicy::for(auth()->user()->establishment)['pos']); // إظهار «على الحساب» و«اشترِ الآن وادفع لاحقًا» وتنبيه الدفع بلا عميل (TAS-2900، TAS-2889)
         // نوع الدفعة في القائمة (التحويل حسب نوع حسابه: بنك أو محفظة أو آجل)
-        const kOf = p => p.k || (p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.type || 'bank') : p.method);
+        const kOf = p => p.k || (p.method === 'card' && isScreenT(p.payment_terminal_id) ? 'screen' : p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.type || 'bank') : p.method);
         const ICONS = {
             cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
             card: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+            screen: '<rect x="4" y="3" width="16" height="12" rx="1.5"/><path d="M9 19h6M12 15v4M8.5 9.5a4 4 0 0 1 7 0M10.5 11a1.6 1.6 0 0 1 3 0"/>',
             bank: '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
             wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1V7Zm0 0 11-3v3"/><circle cx="16" cy="13.5" r="1.2"/>',
             bnpl: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M12 14h2M16 14h0"/>',
@@ -2102,7 +2142,9 @@
             pushT = setTimeout(async () => {
                 try {
                     const r = await post(`{{ route('pos.screens.push') }}`, {register, state: pushMsg}, 8000);
-                    if (r.ok && !(await r.json()).screens) { REMOTE = false; $('scrBadge').classList.add('hidden'); }
+                    const d = r.ok ? await r.json() : null;
+                    if (d && !d.screens) { REMOTE = false; $('scrBadge').classList.add('hidden'); }
+                    if (d && 'screen_card' in d) screenCardSync(d.screen_card);
                 } catch {}
             }, m.type === 'done' ? 0 : 250);
         }
@@ -2778,6 +2820,7 @@
                 const box = $('payDlg').open ? $('qErr') : $('err');
                 box.textContent = e.message; box.classList.remove('hidden');
                 $('payBtn').disabled = false; $('mPayBtn').disabled = false; $('qBtn').disabled = false;
+                tapAfter(e.tap);
                 return;
             }
             const body = {
@@ -3085,6 +3128,7 @@
                     const amt = +p.amount || 0, t = p.method === 'card' && amt > 0 ? localTerm(p.payment_terminal_id) : null;
                     if (!t || (p.tx && p.tx.amount === amt && p.tx.terminal === t.id)) continue;
                     if (p.tx) throw new Error(__('وافق الجهاز سابقًا على :x لهذه الدفعة. أعد المبلغ نفسه، أو ألغِ العملية من الجهاز ثم ابدأ فاتورة جديدة.').replace(':x', money(p.tx.amount)));
+                    if (t.screen) { await tapRun(p, t, amt); continue; } // نير باي على شاشة العميل: نافذة الانتظار (TAS-4036)
                     st.textContent = __('جارٍ إرسال :x إلى «:y»…').replace(':x', money(amt)).replace(':y', t.name); st.classList.remove('hidden');
                     let r;
                     // شاشة العميل (SoftPOS): زر «إلغاء» ما دام العميل لم يبدأ الدفع
@@ -3100,6 +3144,84 @@
                     p.tx = {uuid: r.uuid, amount: amt, terminal: t.id}; p.reference = r.rrn;
                 }
             } finally { st.classList.add('hidden'); }
+        }
+
+        // ===== «شبكة — على شاشة العميل» بنير باي (TAS-4036) =====
+        // نافذة الانتظار: المبلغ والتعليمات والمرحلة الحية من الشاشة (بانتظار البطاقة، ثم القراءة، ثم البنك) و«إلغاء» قبل أن يبدأ العميل.
+        // الموافقة تبقى على الدفعة (p.tx) فلا يُخصم مرتين، وعند الفشل يختار الكاشير: إعادة المحاولة، أو تعديل المبلغ، أو طريقة أخرى
+        const TAP_STEP = {waiting: 0, reading: 1, pin: 1, processing: 2};
+        const TAP_TEXT = {sent: __('أُرسل المبلغ إلى شاشة العميل. بانتظار أن يبدأ العميل…'), waiting: __('بانتظار أن يقرّب العميل بطاقته…'), reading: __('جارٍ قراءة البطاقة… اطلب من العميل ألا يبعدها.'), pin: __('العميل يُدخل الرقم السري…'), processing: __('بانتظار موافقة البنك…')};
+        const TAP_WHY = {cancelled: __('أُلغي الدفع.'), timeout: __('انتهت المهلة قبل أن يدفع العميل.'), declined: __('رُفضت البطاقة.'), failed: __('لم تكتمل العملية.')};
+        function tapSteps(cur) {
+            document.querySelectorAll('#tapSteps [data-step]').forEach(li => {
+                const i = +li.dataset.step;
+                li.className = 'rounded-lg border px-1 py-2 ' + (i < cur ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900'
+                    : i === cur ? 'border-slate-900 font-semibold dark:border-white' : 'border-slate-200 text-slate-400 dark:border-slate-700 dark:text-slate-500');
+                li.setAttribute('aria-current', i === cur ? 'step' : 'false');
+            });
+        }
+        function tapBadge(text, kind) { $('tapBadge').textContent = text; $('tapBadge').className = 'badge shrink-0 badge-' + kind; }
+        async function tapRun(p, t, amt) {
+            const d = $('tapDlg');
+            $('tapAmt').textContent = money(amt); $('tapTerm').textContent = t.terminal_id ? __('نير باي · جهاز :t').replace(':t', t.terminal_id) : t.name;
+            $('tapErr').classList.add('hidden'); $('tapWaitAct').classList.remove('hidden'); $('tapFailAct').classList.add('hidden'); $('tapFailAct').classList.remove('grid');
+            $('tapHint').classList.remove('hidden'); tapBadge(__('بانتظار العميل'), 'warn'); tapSteps(-1); $('tapSt').textContent = TAP_TEXT.sent;
+            const c = $('tapCancel'); c.disabled = false; c.textContent = __('إلغاء');
+            c.onclick = async () => { c.disabled = true; const x = await Terminals.cancel().catch(() => null); if (x?.status === 'pending' && x.message) $('tapSt').textContent = x.message; };
+            d.oncancel = e => e.preventDefault(); // Esc لا يغلقها أثناء الانتظار
+            d.showModal();
+            let r;
+            try {
+                r = await Terminals.pay(BRIDGE.replace('__T__', t.id), register, amt, (m, x) => {
+                    if (x?.resumed) { $('tapSt').textContent = m; return; }
+                    const stage = x?.claimed ? (x.stage || 'waiting') : null;
+                    tapSteps(stage ? TAP_STEP[stage] : -1);
+                    $('tapSt').textContent = stage ? TAP_TEXT[stage] : TAP_TEXT.sent;
+                    if (x?.amount) $('tapAmt').textContent = money(x.amount);
+                    tapBadge(stage ? __('العميل يدفع') : __('بانتظار العميل'), 'warn');
+                    c.disabled = !!x?.claimed; c.textContent = x?.claimed ? __('يلغي العميل من شاشته') : __('إلغاء');
+                });
+            } catch (e) { r = {status: 'failed', message: e.message || __('تعذّر الاتصال بالخادم.')}; }
+            if (r.approved) {
+                tapSteps(3); tapBadge(__('تمت الموافقة'), 'good');
+                $('tapSt').textContent = [r.card_label, r.rrn ? __('رقم العملية') + ' ⁦' + r.rrn + '⁩' : ''].filter(Boolean).join(' · ') || __('تمت الموافقة');
+                $('tapWaitAct').classList.add('hidden');
+                await new Promise(ok => setTimeout(ok, 900));
+                d.close();
+                const got = +(r.amount ?? amt);
+                p.tx = {uuid: r.uuid, amount: got, terminal: t.id}; p.reference = r.rrn;
+                // وافق العميل على مبلغ محاولة سابقة: تُسجَّل دفعة به، والباقي بطريقة أخرى
+                if (Math.abs(got - amt) > 0.004) { p.amount = money(got); p.fixed = true; renderPays(); throw new Error(__('وافقت البطاقة على :x من المحاولة السابقة، وسُجّلت دفعة به. أكمل الباقي.').replace(':x', money(got))); }
+                return;
+            }
+            tapBadge(__('لم يتم الدفع'), 'bad'); $('tapHint').classList.add('hidden');
+            $('tapSt').textContent = '';
+            $('tapErr').textContent = (TAP_WHY[r.status] || TAP_WHY.failed) + (r.message && r.message !== TAP_WHY[r.status] ? ' ' + r.message : '');
+            $('tapErr').classList.remove('hidden'); $('tapWaitAct').classList.add('hidden'); $('tapFailAct').classList.remove('hidden'); $('tapFailAct').classList.add('grid');
+            $('tapRetry').focus();
+            const choice = await new Promise(ok => { $('tapRetry').onclick = () => ok('retry'); $('tapAmount').onclick = () => ok('amount'); $('tapOther').onclick = () => ok('other'); d.oncancel = e => { e.preventDefault(); ok('other'); }; });
+            d.close();
+            const err = new Error(__('لم يتم الدفع على شاشة العميل: ') + $('tapErr').textContent); err.tap = choice; throw err;
+        }
+        // بعد الفشل: إعادة المحاولة بالمبلغ نفسه، أو مبلغ أقل بالبطاقة (والباقي بطريقة أخرى)، أو اختيار طريقة أخرى
+        function tapAfter(choice) {
+            if (!$('payDlg').open || !choice) return;
+            if (choice === 'retry') return setTimeout(() => $('payForm').requestSubmit(), 0);
+            if (choice === 'amount') {
+                const row = split ? [...document.querySelectorAll('#pays input[data-f="amount"]')].find(el => isScreenT(pays[+el.dataset.p]?.payment_terminal_id)) : null;
+                if (!split) qMethod('screen');
+                $('qErr').textContent = __('اكتب المبلغ الذي يدفعه العميل بالبطاقة، والباقي يُدفع بطريقة أخرى.'); $('qErr').classList.remove('hidden');
+                const f = row || $('qCardAmt'); f.focus(); f.select?.();
+                return;
+            }
+            qListOpen(true); $('qPick').focus();
+        }
+        // حالة الطريقة من الخادم مع كل إرسال لشاشة العميل: الشاشة اتصلت أو انقطعت، أو NFC تغيّر
+        function screenCardSync(x) {
+            if (!SCREEN_CARD) return;
+            SCREEN_CARD.off = x ? x.off : __('لا توجد شاشة عميل مربوطة بهذا الصندوق.');
+            if (x?.id && !SCREEN_CARD.id) { SCREEN_CARD.id = x.id; SCREEN_CARD.terminal_id = x.terminal_id; terminals.push(SCREEN_CARD); $('qTerm').add(new Option(SCREEN_CARD.name, x.id)); }
+            if ($('payDlg').open) { qPickRender(); if (qm === 'screen' && qOff(QMx('screen')) && !split) qMethod('cash'); }
         }
 
         // يرجّع سبب منع البيع بدون اتصال (أو null لو مسموح)
@@ -3335,7 +3457,8 @@
         const accOf = (...types) => accounts.filter(a => types.includes(a.type));
         const QM_ALL = [
             {k: 'cash', m: 'cash', n: __('نقد')},
-            ...(terminals.length ? [{k: 'card', m: 'card', n: __('شبكة')}] : []),
+            ...(SCREEN_CARD ? [{k: 'screen', m: 'card', n: __('شبكة — على شاشة العميل'), screen: true}] : []),
+            ...(cardTerms.length ? [{k: 'card', m: 'card', n: __('شبكة')}] : []),
             ...(accOf('bank').length ? [{k: 'bank', m: 'transfer', n: __('تحويل بنكي'), accs: accOf('bank'), acc: __('إلى حساب'), ref: __('رقم التحويل')}] : []),
             ...(accOf('wallet').length ? [{k: 'wallet', m: 'transfer', n: __('محفظة إلكترونية'), accs: accOf('wallet'), acc: __('المحفظة'), ref: __('رقم العملية')}] : []),
             ...(PAY_POL.bnpl && accOf('bnpl').length ? [{k: 'bnpl', m: 'transfer', n: __('اشترِ الآن وادفع لاحقًا'), accs: accOf('bnpl'), acc: __('المزود'), ref: __('رقم الطلب')}] : []),
@@ -3359,9 +3482,13 @@
             [5, 10, 50, 100, 200, 500].forEach(n => { const v = Math.ceil((due + 0.001) / n) * n; if (v > due) set.add(v); });
             return [...set].sort((a, b) => a - b).slice(0, 6);
         }
+        // الطريقة المعطّلة (شاشة العميل بلا قارئ جاهز) تظهر بسببها ولا تُختار
+        const qOff = x => !!(x?.screen && (SCREEN_CARD?.off || !SCREEN_CARD?.id));
         function qMethod(k) {
-            if (!qmList().some(x => x.k === k)) k = 'cash';
+            if (!qmList().some(x => x.k === k) || qOff(QMx(k))) k = 'cash';
             qm = k; const x = QMx(k), panel = x.m;
+            // «شبكة» تختار جهازًا من أجهزة الشبكة، و«على شاشة العميل» جهاز نير باي للشاشة
+            if (panel === 'card') { if (x.screen) $('qTerm').value = SCREEN_CARD.id; else if (isScreenT($('qTerm').value) || !$('qTerm').value) $('qTerm').value = cardTerms[0]?.id ?? ''; }
             qPickRender();
             document.querySelectorAll('#payDlg [data-panel]').forEach(el => { const on = el.dataset.panel === panel; el.classList.toggle('hidden', !on); if (!['cash', 'credit', 'link'].includes(el.dataset.panel)) el.classList.toggle('grid', on); });
             if (panel === 'transfer') {
@@ -3415,7 +3542,7 @@
         const qCur = () => ({method: QMx(qm).m, payment_terminal_id: +$('qTerm').value, financial_account_id: +$('qAcc').value, ...qDraft});
         function qReqRender() {
             const x = QMx(qm), sel = x.m === 'card' ? $('qTerm') : $('qAcc');
-            const leaves = x.m === 'card' ? terminals.map(t => ({id: t.id, n: t.name + (t.integration === 'integrated' ? ' · ' + __('مربوط') : '')})) : x.m === 'transfer' ? x.accs.map(a => ({id: a.id, n: a.name})) : [];
+            const leaves = x.m === 'card' ? (x.screen ? [] : cardTerms).map(t => ({id: t.id, n: t.name + (t.integration === 'integrated' ? ' · ' + __('مربوط') : '')})) : x.m === 'transfer' ? x.accs.map(a => ({id: a.id, n: a.name})) : [];
             $('qLeaf').innerHTML = leaves.map(l => `<button type="button" role="radio" aria-checked="${+sel.value === l.id}" data-leaf="${l.id}" class="min-w-0 flex-1 truncate rounded-lg px-3 py-1.5 text-sm ${+sel.value === l.id ? 'bg-white font-semibold text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'}">${esc(l.n)}</button>`).join('');
             $('qLeaf').classList.toggle('hidden', leaves.length < 2); $('qLeaf').classList.toggle('flex', leaves.length > 1);
             const req = ['cash', 'card', 'transfer'].includes(x.m) ? reqOf(qCur()) : NO_REQ, rf = req.fields.find(f => f.key === 'reference');
@@ -3549,7 +3676,7 @@
         }
         // ===== حقل طريقة الدفع (TAS-2900) =====
         // الوصف تحت اسم الطريقة: الحسابات أو الأجهزة المتاحة تحتها، أو العميل للآجل
-        const qSub = x => x.m === 'card' ? (terminals.length > 1 ? terminals.length + ' ' + __('أجهزة') : terminals[0]?.name || '')
+        const qSub = x => x.screen ? (SCREEN_CARD.off || __('يقرّب العميل بطاقته من شاشة العميل')) : x.m === 'card' ? (cardTerms.length > 1 ? cardTerms.length + ' ' + __('أجهزة') : cardTerms[0]?.name || '')
             : x.k === 'later' ? __('رسالة إلى جوال العميل من :p').replace(':p', LATER.map(m => m.label).join(__(' أو '))) : x.m === 'link' ? PAY_LINK.methods.map(m => m.label).join(__('، '))
             : x.accs ? x.accs.map(a => a.name).join(__('، ')) : x.m === 'credit' ? __('على حساب') + ' ' + ($('party').selectedOptions[0]?.textContent.split(' · ')[0] || '') : __('الدرج');
         const splitRows = () => pays.filter(p => !PRE.includes(p.method));
@@ -3581,7 +3708,7 @@
             const box = c => c === null ? '<span class="size-5 shrink-0"></span>' : split
                 ? `<span class="grid size-5 shrink-0 place-items-center rounded border ${c ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 dark:border-slate-600'}">${c ? '<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>' : ''}</span>`
                 : `<span class="grid size-5 shrink-0 place-items-center">${c ? '<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>' : ''}</span>`;
-            const opt = (i, attrs, k, n, sub, on) => `<div role="option" id="qOpt${i}" ${attrs} aria-selected="${!!on}" class="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 ${i === qAct ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
+            const opt = (i, attrs, k, n, sub, on) => `<div role="option" id="qOpt${i}" ${attrs} aria-selected="${!!on}" class="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 ${attrs.includes('aria-disabled') ? 'opacity-50 ' : ''}${i === qAct ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
                     ${box(on)}<span class="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">${ico(k, 'size-[18px]')}</span>
                     <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">${esc(n)}</span>${sub ? `<span class="block truncate text-xs text-slate-500">${esc(sub)}</span>` : ''}</span></div>`;
             let i = 0;
@@ -3590,7 +3717,7 @@
                 `<button type="button" role="switch" aria-checked="${split}" data-qsplit class="mb-1 flex w-full items-center justify-between gap-3 rounded-lg border-b border-slate-100 px-2.5 py-2 text-start text-sm dark:border-slate-800">
                     <span><span class="block font-semibold">${__('أكثر من طريقة دفع')}</span><span class="block text-xs text-slate-500">${__('مبلغ لكل طريقة، والباقي يُحسب تلقائيًا')}</span></span>
                     <span class="relative h-5 w-9 shrink-0 rounded-full transition ${split ? 'bg-slate-900 dark:bg-white' : 'bg-slate-300 dark:bg-slate-600'}"><span class="absolute top-0.5 size-4 rounded-full bg-white transition-all dark:bg-slate-900 ${split ? 'start-[1.125rem]' : 'start-0.5'}"></span></span></button>`
-                + list.map(o => opt(i++, `data-opt="${o.k}"`, o.k, o.n, qSub(o), sel.has(o.k))).join('')
+                + list.map(o => opt(i++, `data-opt="${o.k}"${qOff(o) ? ' aria-disabled="true"' : ''}`, o.k, o.n, qSub(o), sel.has(o.k))).join('')
                 + (ex.length ? `<div class="mt-1 border-t border-slate-100 px-2.5 pb-1 pt-2 text-[11px] font-semibold text-slate-500 dark:border-slate-800">${__('من رصيد العميل')}</div>` + ex.map(e => opt(i++, `data-act="${e.a}"`, e.a, e.n, e.sub, null)).join('') : '');
             $('qPick').setAttribute('aria-activedescendant', 'qOpt' + qAct);
             $('qOpt' + qAct)?.scrollIntoView({block: 'nearest'});
@@ -3615,7 +3742,8 @@
                 autoRest();
             } else {
                 const paid = pays.reduce((t, p) => t + (+p.amount || 0), 0);
-                pays.push({k, method: x.m, amount: money(Math.max(0, totals().total - paid)), payment_terminal_id: terminals[0]?.id, financial_account_id: x.accs?.[0]?.id, touched: true});
+                if (qOff(x)) return window.toast?.(SCREEN_CARD.off, 'warning');
+                pays.push({k, method: x.m, amount: money(Math.max(0, totals().total - paid)), payment_terminal_id: x.screen ? SCREEN_CARD.id : cardTerms[0]?.id, financial_account_id: x.accs?.[0]?.id, touched: true});
             }
             renderPays(); qPickRender();
             const first = document.querySelector('#pays input[data-f="amount"]:not([readonly])');
@@ -3638,6 +3766,7 @@
                 addPay(el.dataset.act); if (split) renderPays(); return qPickRender();
             }
             const k = el.dataset.opt;
+            if (qOff(QMx(k))) return window.toast?.(SCREEN_CARD.off, 'warning'); // معطّلة: سببها للكاشير، ولا تُختار
             if (split && qFromAdd && !splitRows().some(p => kOf(p) === k)) { qListOpen(false); return qToggle(k); } // تظهر سطور التقسيم و«المتبقي» فورًا والتركيز على مبلغ السطر
             if (split) return qToggle(k);
             qListOpen(false); qMethod(k);
@@ -3664,7 +3793,7 @@
             if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
             if (split || e.target.tagName === 'SELECT') return;
             e.preventDefault();
-            const ok = qmList(), i = ok.findIndex(x => x.k === qm);
+            const ok = qmList().filter(x => !qOff(x)), i = ok.findIndex(x => x.k === qm);
             qMethod(ok[(i + (e.key === 'ArrowDown' ? 1 : -1) + ok.length) % ok.length].k);
         });
         $('payForm').addEventListener('submit', e => {
@@ -3728,7 +3857,7 @@
         // تُسجَّل الدفعة الجزئية في الجدول، وتبقى الطريقة نفسها مختارة للشبكة (بطاقة ثانية) وإلا تنتقل إلى النقد
         function qPartial(pay) {
             pays = [...pays.filter(isPre), {...pay, fixed: true, touched: true}]; qDraft = {details: {}, attachments: {}}; qDraftKey = null; renderPays(); qRefresh();
-            qMethod(QMx(qm).m === 'card' ? 'card' : qm !== 'cash' ? 'cash' : (qmList().find(x => x.k !== 'cash')?.k || 'cash'));
+            qMethod(QMx(qm).m === 'card' && !QMx(qm).screen ? 'card' : qm !== 'cash' ? 'cash' : (qmList().find(x => x.k !== 'cash')?.k || 'cash'));
         }
         // «+ إضافة طريقة دفع أخرى»: يفتح القائمة باختيار أكثر من طريقة (الطريقة الحالية أول سطر)
         $('qAddPay').addEventListener('click', () => { if (!split) splitPay(); qPickRender(); qListOpen(true); qFromAdd = true; $('qPick').focus(); });

@@ -290,7 +290,9 @@
             if (busy) return;
             busy = true; clearTimeout(timer);
             try {
-                const r = await fetch(REMOTE.state + '?v=' + v + (paying ? '&pay=' + paying.uuid : ''), {headers: {Accept: 'application/json'}, cache: 'no-store'});
+                // تطبيق لفين يضع قارئ البطاقات في الجهاز (window.LfeenCaps.reader: on|off|none)، فتعرف نقطة البيع «شبكة — على شاشة العميل» (TAS-4036)
+                const reader = window.LfeenCaps?.reader;
+                const r = await fetch(REMOTE.state + '?v=' + v + (paying ? '&pay=' + paying.uuid : '') + (reader ? '&reader=' + reader : ''), {headers: {Accept: 'application/json'}, cache: 'no-store'});
                 if (r.status === 410) return location.reload();
                 if (!r.ok && r.status !== 204) throw r.status;
                 if (r.status === 200) {
@@ -318,11 +320,26 @@
             noBridge: {{ Js::from(__('شاشة العميل ليست تطبيق لفين على جهاز أندرويد فيه NFC، فلا تقبل الدفع اللاتلامسي. ادفع على جهاز الشبكة.')) }},
             cancelled: {{ Js::from(__('ألغى العميل الدفع من الشاشة.')) }},
             sim: {{ Js::from(__('محاكاة: قرّب البطاقة…')) }},
+            // مراحل نير باي على هذا الجهاز (TAS-4036)
+            stage: {
+                waiting: {{ Js::from(__('قرّب بطاقتك أو جوالك من خلف الشاشة')) }},
+                reading: {{ Js::from(__('جارٍ قراءة البطاقة… لا تُبعدها')) }},
+                pin: {{ Js::from(__('أدخل الرقم السري')) }},
+                processing: {{ Js::from(__('بانتظار موافقة البنك…')) }},
+            },
+            reversed: {{ Js::from(__('لم تصل النتيجة إلى المتجر، فأُلغيت العملية على بطاقتك.')) }},
         };
         const bridge = window.LfeenSoftPos;
         // نتيجة العملية الجارية تأتي من أول ما يصل: الجسر، أو المحاكي، أو زر «إلغاء الدفع»
         let finish = null;
         const outcome = () => new Promise(ok => { finish = r => { finish = null; ok(r); }; });
+        // المرحلة من تطبيق نير باي: تظهر للعميل وتصل نقطة البيع لتعرضها للكاشير
+        let stageUrl = null;
+        window.lfeenSoftPosStage = st => {
+            if (!paying || !T.stage[st]) return;
+            tapSt.textContent = T.stage[st];
+            if (stageUrl) fetch(stageUrl, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify({stage: st})}).catch(() => {});
+        };
         window.lfeenSoftPosResult = r => { let v; try { v = typeof r === 'string' ? JSON.parse(r) : r; } catch { v = {status: 'failed', message: T.no}; } finish?.(v); };
         const send = async (url, body) => {
             for (let i = 0; ; i++) {
@@ -350,7 +367,8 @@
             try {
                 if (!p.provider.simulator && !bridge) r = {status: 'failed', response_code: 'NO_NFC_APP', message: T.noBridge};
                 else {
-                    await send(p.claim_url, {nfc: bridge ? 'unknown' : 'none', app: bridge ? 'lfeen' : 'browser'});
+                    await send(p.claim_url, {nfc: bridge ? (window.LfeenCaps?.reader || 'unknown') : 'none', app: bridge ? 'lfeen' : 'browser'});
+                    stageUrl = p.stage_url || null;
                     paying.claimed = true;
                     tapSt.textContent = p.provider.simulator ? T.sim : T.wait;
                     const out = outcome();
@@ -361,9 +379,13 @@
             } catch (e) { tapSt.textContent = e.message; }
             if (r) {
                 $('tapCancel').hidden = true; tapSt.textContent = T.sending;
-                try { await send(p.result_url, r); tapSt.textContent = r.status === 'approved' ? T.ok : (r.message || T.no); } catch (e) { tapSt.textContent = e.message; }
+                try { await send(p.result_url, r); tapSt.textContent = r.status === 'approved' ? T.ok : (r.message || T.no); } catch (e) {
+                    // موافقة لم تصل إلى الخادم: نير باي يعكسها على البطاقة خلال دقيقة، فلا يُخصم العميل بلا فاتورة
+                    if (r.status === 'approved' && p.provider.driver === 'nearpay' && bridge) { bridge.postMessage(JSON.stringify({cmd: 'reverse', uuid: p.uuid, provider: p.provider})); tapSt.textContent = T.reversed; }
+                    else tapSt.textContent = e.message;
+                }
             }
-            settled.add(p.uuid); paying = null; closeTap(r ? 3500 : 0);
+            settled.add(p.uuid); paying = null; stageUrl = null; closeTap(r ? 3500 : 0);
         }
         // الإلغاء من الشاشة قبل لمس البطاقة (تطبيق المزوّد إن فُتح يغطي الشاشة وله إلغاؤه)
         $('tapCancel').addEventListener('click', () => finish?.({status: 'cancelled', message: T.cancelled}));

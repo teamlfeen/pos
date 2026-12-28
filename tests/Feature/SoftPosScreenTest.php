@@ -145,11 +145,14 @@ class SoftPosScreenTest extends TestCase
         $this->getJson(route('screens.state', $b->secret))->assertNoContent();
         $this->postJson(route('screens.pay.claim', [$b->secret, $uuid]))->assertStatus(409);
         $this->postJson(route('screens.pay.result', [$b->secret, $uuid]), ['status' => 'approved', 'rrn' => '1'])->assertStatus(409);
-        // نتيجة بلا التقاط مرفوضة، ومبلغ مخصوم مختلف لا يُسجَّل مقبولًا
-        $uuid2 = $this->start(50)->json('uuid');
+        // بدأ العميل الدفع: محاولة جديدة لا تُفتح بل تُنتظر هذه (TAS-4036)، ومبلغ مخصوم مختلف لا يُسجَّل مقبولًا
+        $this->start(50)->assertStatus(409)->assertJsonPath('pending.uuid', $uuid);
+        auth()->logout();
+        $this->postJson(route('screens.pay.result', [$a->secret, $uuid]), ['status' => 'approved', 'rrn' => '3', 'amount' => 4])->assertJsonPath('status', 'failed');
+        // نتيجة بلا التقاط مرفوضة
+        $uuid2 = $this->start(50)->assertOk()->json('uuid');
         auth()->logout();
         $this->postJson(route('screens.pay.result', [$a->secret, $uuid2]), ['status' => 'approved', 'rrn' => '2'])->assertStatus(409);
-        $this->postJson(route('screens.pay.result', [$a->secret, $uuid]), ['status' => 'approved', 'rrn' => '3', 'amount' => 4])->assertJsonPath('status', 'failed');
     }
 
     public function test_start_needs_an_online_screen_and_an_activated_provider(): void

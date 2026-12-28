@@ -658,6 +658,7 @@ Route::middleware('throttle:150,1')->group(function () {
     Route::get('/screen/{secret}/state', [CustomerScreenController::class, 'state'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.state');
     // الدفع اللاتلامسي من خلف شاشة العميل (TAS-3614): الشاشة تلتقط العملية ثم ترسل نتيجتها
     Route::post('/screen/{secret}/pay/{uuid}/claim', [CustomerScreenController::class, 'payClaim'])->where('secret', '[A-Za-z0-9]{48}')->whereUuid('uuid')->middleware('throttle:60,1')->name('screens.pay.claim');
+    Route::post('/screen/{secret}/pay/{uuid}/stage', [CustomerScreenController::class, 'payStage'])->where('secret', '[A-Za-z0-9]{48}')->whereUuid('uuid')->middleware('throttle:120,1')->name('screens.pay.stage');
     Route::post('/screen/{secret}/pay/{uuid}', [CustomerScreenController::class, 'payResult'])->where('secret', '[A-Za-z0-9]{48}')->whereUuid('uuid')->middleware('throttle:60,1')->name('screens.pay.result');
     // تثبيتها تطبيقًا بملء الشاشة (TAS-3430)
     Route::get('/screen/{secret}/manifest.webmanifest', [CustomerScreenController::class, 'manifest'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.manifest');

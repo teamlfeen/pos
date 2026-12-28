@@ -7,7 +7,7 @@ const post = async (url, body) => {
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
     const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf || '' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر الاتصال بالخادم.'));
+    if (!res.ok) { const e = new Error(data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || 'تعذّر الاتصال بالخادم.')); e.data = data; throw e; }
     return data;
 };
 
@@ -68,7 +68,9 @@ function agent(t, tx, onStatus) {
  * onStatus(نص) لعرض حالة الجهاز للكاشير أثناء الانتظار.
  */
 async function pay(startUrl, registerId, amount, onStatus, purpose = 'sale') {
-    const tx = await post(startUrl, { cash_register_id: registerId, amount, purpose });
+    let tx;
+    // محاولة سابقة بدأها العميل على شاشة العميل: تُنتظر نتيجتها ولا تبدأ أخرى (TAS-4036)
+    try { tx = await post(startUrl, { cash_register_id: registerId, amount, purpose }); } catch (e) { if (!e.data?.pending) throw e; tx = e.data.pending; onStatus?.(e.message, { resumed: true }); }
     if (tx.terminal.mode === 'screen') return onScreen(tx, onStatus);
     const driver = DRIVERS[tx.terminal.driver];
     let r;
@@ -97,9 +99,10 @@ async function onScreen(tx, onStatus) {
             await new Promise((ok) => setTimeout(ok, 1000));
             let r;
             try { r = await get(tx.status_url); fails = 0; } catch (e) { if (++fails >= 10) throw e; continue; }
-            if (r.status !== 'pending') return r;
+            if (r.status !== 'pending') return { ...r, amount: tx.amount };
             current.claimed = r.claimed;
-            onStatus?.(r.claimed ? tr('العميل يدفع الآن على شاشة العميل…') : tr('أُرسل المبلغ إلى شاشة العميل. بانتظار العميل…'));
+            // الحالة الثانية للنافذة: claimed (بدأ العميل) وstage (مرحلة القراءة على الشاشة)
+            onStatus?.(r.claimed ? tr('العميل يدفع الآن على شاشة العميل…') : tr('أُرسل المبلغ إلى شاشة العميل. بانتظار العميل…'), { claimed: r.claimed, stage: r.stage, amount: tx.amount });
             // انتهت المهلة قبل أن يبدأ العميل: تُلغى العملية. وإن بدأ يبقى الانتظار حتى ترد الشاشة
             if (Date.now() > until && !r.claimed) { const c = await cancel(); if (c && c.status !== 'pending') return c; }
         }
@@ -112,7 +115,8 @@ async function cancel() {
     return res.json().catch(() => null);
 }
 
-window.Terminals = { pay, cancel, waiting: () => !!current && !current.claimed, local: (driver) => driver in DRIVERS || SCREEN.includes(driver) };
+// نير باي يصل نقطة البيع على الموقع عبر شاشة العميل فقط (ScreenCard في الخادم)
+window.Terminals = { pay, cancel, waiting: () => !!current && !current.claimed, local: (driver) => driver in DRIVERS || SCREEN.includes(driver) || driver === 'nearpay' };
 
 // نموذج «إرسال للجهاز» في صفحة الصناديق: <form data-terminal-bridge="رابط البدء" data-register="id">
 document.addEventListener('submit', async (e) => {

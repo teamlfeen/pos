@@ -55,7 +55,8 @@ class TerminalManager
 
     /**
      * الدفع بالبطاقة على جوال الموظف (TAS-4030): تطبيق «لفين — الموظف» يقرأ البطاقة بـ NFC عبر Terminal SDK
-     * للمزوّد، ثم يرسل النتيجة إلى الخادم (Api\SoftPosController). لا يعمل من نقطة البيع على الموقع.
+     * للمزوّد، ثم يرسل النتيجة إلى الخادم (Api\SoftPosController). ومن نقطة البيع على الموقع يقرأ البطاقة تطبيقُ الموظف
+     * في وضع شاشة العميل المربوطة بالصندوق (ScreenCard، TAS-4036).
      */
     public const APP = ['nearpay'];
 
@@ -102,8 +103,9 @@ class TerminalManager
             'path' => $c['path'] ?? '',
             'secure' => (bool) ($c['secure'] ?? false),
             'terminal_id' => $terminal->terminal_id,
-            'timeout' => $this->runsOnScreen($terminal) ? (int) config('softpos.timeout', 120) : (int) ($c['timeout'] ?? 120),
-            'mode' => $this->runsOnScreen($terminal) ? 'screen' : 'browser',
+            // نير باي من نقطة البيع على الموقع يقرأ البطاقة على شاشة العميل (TAS-4036)
+            'timeout' => $this->runsOnApp($terminal) ? (int) config('nearpay.timeout', 120) : ($this->runsOnScreen($terminal) ? (int) config('softpos.timeout', 120) : (int) ($c['timeout'] ?? 120)),
+            'mode' => $this->runsOnScreen($terminal) || $this->runsOnApp($terminal) ? 'screen' : 'browser',
         ];
     }
 

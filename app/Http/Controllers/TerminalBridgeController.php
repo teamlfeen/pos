@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\PaymentTerminal;
 use App\Models\TerminalTransaction;
+use App\Payments\Terminals\ScreenCard;
 use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
 use App\Payments\Terminals\TerminalResult;
@@ -29,7 +30,6 @@ class TerminalBridgeController extends Controller
     {
         $this->authorizeTerminal($request, $terminal);
         abort_unless($manager->bridged($terminal), 422, __('هذا الجهاز لا يعمل عبر المتصفح.'));
-        abort_if($manager->runsOnApp($terminal), 422, __('هذا الجهاز يقبل الدفع من تطبيق الموظف على الجوال فقط.'));
 
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer', Rule::exists('cash_registers', 'id')->where('branch_id', $terminal->branch_id)],
@@ -41,14 +41,45 @@ class TerminalBridgeController extends Controller
             throw ValidationException::withMessages(['amount' => __('الجهاز مخصص لصندوق آخر.')]);
         }
 
-        if ($manager->runsOnScreen($terminal)) {
+        // نير باي من نقطة البيع على الموقع يقرأ البطاقة على شاشة العميل (TAS-4036)
+        $nearpay = $manager->runsOnApp($terminal);
+        if ($nearpay) {
+            $reason = ScreenCard::reason($register, $terminal);
+            if ($reason) {
+                throw ValidationException::withMessages(['amount' => $reason]);
+            }
+        } elseif ($manager->runsOnScreen($terminal)) {
             $this->assertScreenReady($terminal, $register);
+        }
+
+        // محاولة سابقة على شاشة الصندوق لم تنتهِ تُستعلم أولًا: إن لم يبدأها العميل تُلغى، وإن بدأها تُنتظر نتيجتها فلا يُخصم مرتين
+        if ($nearpay || $manager->runsOnScreen($terminal)) {
+            foreach (TerminalTransaction::where('cash_register_id', $register->id)->where('status', 'pending')->where('type', 'purchase')
+                ->where('created_at', '>=', now()->subMinutes(self::TTL_MINUTES))
+                ->where(fn ($q) => $q->whereHas('terminal', fn ($t) => $t->whereIn('driver', TerminalManager::SCREEN))->orWhere('raw->via', 'screen'))->get() as $old) {
+                if ($old->screenClaimed()) {
+                    return response()->json(['message' => __('العميل يدفع :amount على شاشة العميل من محاولة سابقة. انتظر نتيجتها.', ['amount' => number_format((float) $old->amount, 2)]),
+                        'pending' => $this->started($old, $manager)], 409);
+                }
+                try {
+                    $payments->complete($old, new TerminalResult('cancelled', message: __('أُلغيت لأن الكاشير بدأ محاولة جديدة.'), raw: ['via' => 'pos']));
+                } catch (InvalidArgumentException) {
+                }
+            }
         }
 
         $tx = $payments->start($terminal, $register, (float) $data['amount'], $request->user(),
             category: ($data['purpose'] ?? null) === 'deposit' ? 'deposit' : null);
+        if ($nearpay) {
+            $tx->forceFill(['raw' => ($tx->raw ?? []) + ['via' => 'screen']])->save();
+        }
 
-        return response()->json([
+        return response()->json($this->started($tx, $manager));
+    }
+
+    private function started(TerminalTransaction $tx, TerminalManager $manager): array
+    {
+        return [
             'uuid' => $tx->uuid,
             'amount' => (float) $tx->amount,
             'minor' => (int) round($tx->amount * 100), // بالهللة كما تطلبه الأجهزة
@@ -57,8 +88,8 @@ class TerminalBridgeController extends Controller
             // شاشة العميل ترسل النتيجة بنفسها، ونقطة البيع تتابع الحالة وتستطيع الإلغاء قبل أن يبدأ العميل
             'status_url' => route('terminals.bridge.status', $tx->uuid),
             'cancel_url' => route('terminals.bridge.cancel', $tx->uuid),
-            'terminal' => $manager->bridgeConfig($terminal),
-        ]);
+            'terminal' => $manager->bridgeConfig($tx->terminal),
+        ];
     }
 
     /** SoftPOS من خلف شاشة العميل: المزوّد مفعّل، وللصندوق شاشة متصلة الآن */
@@ -125,8 +156,10 @@ class TerminalBridgeController extends Controller
             'approved' => $tx->status === 'approved',
             'rrn' => $tx->rrn,
             'auth_code' => $tx->auth_code,
-            'message' => $tx->message,
+            'card_label' => TerminalTransaction::schemeLabel($tx->card_scheme),
+            'message' => $tx->message ? __($tx->message) : null,
             'claimed' => $tx->screenClaimed(),
+            'stage' => $tx->status === 'pending' ? ($tx->raw['stage'] ?? null) : null, // مرحلة القراءة على شاشة العميل (TAS-4036)
         ]);
     }
 

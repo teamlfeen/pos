@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\CashRegister;
 use App\Models\DisplayPairing;
 use App\Models\TerminalTransaction;
+use App\Payments\Terminals\NearPay;
+use App\Payments\Terminals\ScreenCard;
 use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
 use App\Services\CustomerScreens;
@@ -90,7 +92,8 @@ class CustomerScreenController extends Controller
         }
         CustomerScreens::push($register, $request->input('state'));
 
-        return response()->json(['screens' => 1]);
+        // حالة «شبكة — على شاشة العميل» الآن (TAS-4036): تتغير باتصال الشاشة وNFC فيها
+        return response()->json(['screens' => 1, 'screen_card' => ScreenCard::forPos($register)]);
     }
 
     // ===== الجهاز الآخر (بلا دخول) =====
@@ -190,6 +193,11 @@ class CustomerScreenController extends Controller
             return response()->json(['status' => 'unlinked'], 410);
         }
         CustomerScreens::seen($p);
+        // قارئ البطاقات في جهاز الشاشة (تطبيق الموظف، TAS-4036): on جاهز، وoff مطفأ، وnone لا يدعم
+        $reader = $request->query('reader');
+        if (in_array($reader, ['on', 'off', 'none'], true) && $p->card_reader !== $reader) {
+            $p->forceFill(['card_reader' => $reader, 'last_seen_at' => now()])->saveQuietly();
+        }
         $s = CustomerScreens::state($p->cash_register_id);
         // مبلغ بانتظار الدفع اللاتلامسي على هذه الشاشة (TAS-3614)، وانتهاؤه يُبلَّغ للشاشة التي تعرضه
         $pay = $this->pendingPay($p);
@@ -211,14 +219,23 @@ class CustomerScreenController extends Controller
     {
         $tx = TerminalTransaction::where('cash_register_id', $p->cash_register_id)->where('status', 'pending')
             ->where('created_at', '>=', now()->subMinutes(TerminalBridgeController::TTL_MINUTES))
-            ->whereHas('terminal', fn ($q) => $q->where('integration', 'integrated')->whereIn('driver', TerminalManager::SCREEN))
+            ->whereHas('terminal', fn ($q) => $q->where('integration', 'integrated'))->where(self::onScreen(...))
             ->latest('id')->first();
 
         return $tx && (! $tx->screenClaimed() || (int) $tx->raw['screen'] === $p->id) ? $tx : null;
     }
 
+    /** عمليات شاشة العميل: مزوّدو SoftPOS، ونير باي حين بدأته نقطة البيع على الموقع (لا عمليات جوال الموظف) */
+    private static function onScreen($q): void
+    {
+        $q->whereHas('terminal', fn ($t) => $t->whereIn('driver', TerminalManager::SCREEN))
+            ->orWhere(fn ($q) => $q->where('raw->via', 'screen')->whereHas('terminal', fn ($t) => $t->whereIn('driver', TerminalManager::APP)));
+    }
+
     private function payPayload(DisplayPairing $p, TerminalTransaction $tx): array
     {
+        $manager = app(TerminalManager::class);
+
         return [
             'uuid' => $tx->uuid,
             'amount' => (float) $tx->amount,
@@ -228,7 +245,11 @@ class CustomerScreenController extends Controller
             'claimed' => $tx->screenClaimed(),
             'claim_url' => route('screens.pay.claim', [$p->secret, $tx->uuid]),
             'result_url' => route('screens.pay.result', [$p->secret, $tx->uuid]),
-            'provider' => app(TerminalManager::class)->screenConfig($tx->terminal),
+            'stage_url' => route('screens.pay.stage', [$p->secret, $tx->uuid]),
+            // نير باي: التطبيق يهيّئ Terminal SDK ويدخل بـ JWT الجهاز ثم يقرأ البطاقة (TAS-4036)
+            'provider' => $manager->runsOnApp($tx->terminal)
+                ? ['driver' => 'nearpay', 'simulator' => false, 'terminal_id' => $tx->terminal->terminal_id, 'timeout' => (int) config('nearpay.timeout', 120), 'nearpay' => NearPay::appConfig($tx->terminal)]
+                : $manager->screenConfig($tx->terminal),
         ];
     }
 
@@ -263,13 +284,23 @@ class CustomerScreenController extends Controller
         return response()->json(['status' => $tx->status, 'approved' => $tx->status === 'approved', 'message' => $tx->message]);
     }
 
+    /** مرحلة القراءة على الشاشة لنقطة البيع: بانتظار البطاقة، ثم القراءة، ثم الرقم السري، ثم موافقة البنك */
+    public function payStage(Request $request, string $secret, string $uuid): JsonResponse
+    {
+        [$p, $tx] = $this->screenPay($secret, $uuid);
+        $data = $request->validate(['stage' => ['required', 'in:waiting,reading,pin,processing']]);
+        abort_unless((int) ($tx->raw['screen'] ?? 0) === $p->id, 409, __('ابدأ الدفع من الشاشة أولًا.'));
+        $tx->forceFill(['raw' => ['stage' => $data['stage']] + ($tx->raw ?? [])])->save();
+
+        return response()->json(['ok' => true]);
+    }
+
     /** @return array{DisplayPairing, TerminalTransaction} */
     private function screenPay(string $secret, string $uuid, bool $pendingOnly = true): array
     {
         $p = $this->paired($secret);
         abort_unless($p, 410);
-        $tx = TerminalTransaction::where('uuid', $uuid)->where('cash_register_id', $p->cash_register_id)
-            ->whereHas('terminal', fn ($q) => $q->whereIn('driver', TerminalManager::SCREEN))->first();
+        $tx = TerminalTransaction::where('uuid', $uuid)->where('cash_register_id', $p->cash_register_id)->where(self::onScreen(...))->first();
         abort_unless($tx, 404);
         abort_if($pendingOnly && $tx->status !== 'pending', 409, __('أُلغيت هذه العملية أو انتهت.'));
 

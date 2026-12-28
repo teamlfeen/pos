@@ -179,15 +179,16 @@ class NearPaySoftPosTest extends TestCase
         $this->start()->assertUnprocessable()->assertJsonValidationErrors('amount');
     }
 
-    public function test_nearpay_terminal_works_only_from_the_staff_app_and_only_inside_its_establishment(): void
+    public function test_nearpay_terminal_works_from_the_staff_app_or_the_customer_screen_and_only_inside_its_establishment(): void
     {
         $manager = app(TerminalManager::class);
         $this->assertTrue($manager->runsOnApp($this->terminal));
         $this->assertTrue($manager->bridged($this->terminal));
 
-        // نقطة البيع على الموقع لا تعرضه، وجسر المتصفح وزر الإرسال يرفضانه
-        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertDontSee('PS239210');
-        $this->actingAs($this->cashier)->postJson(route('terminals.bridge.start', $this->terminal), ['cash_register_id' => $this->register->id, 'amount' => 10])->assertUnprocessable();
+        // نقطة البيع على الموقع تعرضه «شبكة — على شاشة العميل» فقط (TAS-4036)، وبلا شاشة عميل فيها قارئ يُرفض البدء
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('شبكة — على شاشة العميل');
+        $this->actingAs($this->cashier)->postJson(route('terminals.bridge.start', $this->terminal), ['cash_register_id' => $this->register->id, 'amount' => 10])
+            ->assertUnprocessable()->assertJsonPath('errors.amount.0', __('شاشة العميل غير متصلة. شغّلها أو اختر طريقة دفع أخرى.'));
 
         // جهاز منشأة أخرى غير موجود لهذا الكاشير، وعملية غيره ممنوعة
         $foreign = PaymentTerminal::whereNotIn('branch_id', $this->cashier->establishment->branches()->pluck('id'))->first();
