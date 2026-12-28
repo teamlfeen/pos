@@ -205,4 +205,21 @@ class AiSupportTest extends TestCase
             && $r->hasHeader('anthropic-beta', 'oauth-2025-04-20') && ! $r->hasHeader('x-api-key'));
         $this->actingAs($this->admin, 'platform')->get(route('admin.ai-models.edit'))->assertOk()->assertSee('claude setup-token')->assertDontSee($token);
     }
+
+    public function test_a_token_pasted_from_the_terminal_with_wrapped_spaces_is_saved_clean(): void
+    {
+        // claude setup-token يلتف على أسطر في الطرفية، فيُنسخ بمسافات وأسطر وحروف خفية
+        $token = 'sk-ant-oat01-subscription-token-1234567890';
+        $this->actingAs($this->admin, 'platform')->put(route('admin.ai-models.update'), ['on' => 1, 'primary' => 'anthropic', 'daily_limit' => 40, 'providers' => [
+            'anthropic' => ['key' => "  sk-ant-oat01-subscription-\n    token-12345\u{200B}67890 \r\n"],
+        ]])->assertSessionHasNoErrors();
+        $this->assertSame($token, AiModels::key('anthropic'));
+        // العنوان الذي قبل التوكن يُحذف، والنص بعده يُرفض برسالة واضحة
+        $this->actingAs($this->admin, 'platform')->put(route('admin.ai-models.update'), ['daily_limit' => 40, 'providers' => ['anthropic' => ['key' => "Your OAuth token (valid for 1 year):\n\n{$token}"]]])->assertSessionHasNoErrors();
+        $this->assertSame($token, AiModels::key('anthropic'));
+        $this->actingAs($this->admin, 'platform')->put(route('admin.ai-models.update'), ['daily_limit' => 40, 'providers' => ['anthropic' => ['key' => "{$token}\n\nStore this token securely."]]])
+            ->assertSessionHasErrors(['providers.anthropic.key' => __('في المفتاح رمز غير مقبول. انسخ المفتاح وحده كما ظهر، دون أي نص قبله أو بعده.')]);
+        $this->actingAs($this->admin, 'platform')->put(route('admin.ai-models.update'), ['daily_limit' => 40, 'providers' => ['anthropic' => ['key' => 'sk-ant-oat01-bad/token+1234567890']]])
+            ->assertSessionHasErrors('providers.anthropic.key');
+    }
 }

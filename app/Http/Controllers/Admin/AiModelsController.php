@@ -39,6 +39,13 @@ class AiModelsController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $providers = array_keys(AiModels::PROVIDERS);
+        // التوكن المنسوخ من الطرفية يلتف على أسطر، فتُنسخ معه مسافات وأسطر وحروف خفية، وربما عنوانه قبله («Your OAuth token: sk-ant-…»)
+        foreach ($providers as $p) {
+            if (is_string($k = $request->input("providers.$p.key"))) {
+                $k = preg_replace('/[\s\x{200B}-\x{200F}\x{2028}-\x{202F}\x{2060}\x{FEFF}]+/u', '', $k);
+                $request->merge(['providers' => array_replace_recursive($request->input('providers', []), [$p => ['key' => ($i = strpos($k, 'sk-ant-')) ? substr($k, $i) : $k]])]);
+            }
+        }
         $rules = [
             'on' => ['boolean'],
             'primary' => ['nullable', Rule::in($providers)],
@@ -48,14 +55,14 @@ class AiModelsController extends Controller
         ];
         $names = ['primary' => __('المزود الأساسي'), 'fallback' => __('المزود الاحتياطي'), 'daily_limit' => __('الحد اليومي لكل منشأة')];
         foreach ($providers as $p) {
-            $rules["providers.$p.key"] = ['nullable', 'string', 'min:20', 'max:300', 'regex:/^[A-Za-z0-9_\-.:]+$/'];
+            $rules["providers.$p.key"] = ['nullable', 'string', 'min:20', 'max:300', 'regex:/^[A-Za-z0-9_\-]+$/'];
             $rules["providers.$p.model"] = ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9_\-.:\/]+$/'];
             $rules["providers.$p.price_in"] = ['nullable', 'numeric', 'min:0', 'max:1000'];
             $rules["providers.$p.price_out"] = ['nullable', 'numeric', 'min:0', 'max:1000'];
             $names["providers.$p.key"] = __('مفتاح :name', ['name' => AiModels::name($p)]);
             $names["providers.$p.model"] = __('نموذج :name', ['name' => AiModels::name($p)]);
         }
-        $data = $request->validate($rules, ['regex' => __('حروف إنجليزية وأرقام فقط.')], $names);
+        $data = $request->validate($rules, ['regex' => __('حروف إنجليزية وأرقام فقط.'), 'providers.*.key.regex' => __('في المفتاح رمز غير مقبول. انسخ المفتاح وحده كما ظهر، دون أي نص قبله أو بعده.')], $names);
         $remove = $data['remove'] ?? [];
         $hasKey = fn ($p) => $p && ! in_array($p, $remove, true) && (filled($data['providers'][$p]['key'] ?? null) || filled(AiModels::key($p)));
         if ($request->boolean('on') && ! $hasKey($data['primary'] ?? null)) {

@@ -25155,5 +25155,6 @@
     "محادثة ذكية تجيبك فورًا، وتحوّلك إلى الفريق عند الحاجة": "A smart chat that answers instantly and hands you to the team when needed",
     "محوَّل من مساعد لفين. المحادثة:": "Handed over from LFEEN Assistant. Conversation:",
     "مفتاح API أو توكن الاشتراك": "API key or subscription token",
-    "يقبل مفتاح API (sk-ant-api…) أو توكن اشتراك Claude من الأمر claude setup-token (sk-ant-oat…).": "Accepts an API key (sk-ant-api…) or a Claude subscription token from the claude setup-token command (sk-ant-oat…)."
+    "يقبل مفتاح API (sk-ant-api…) أو توكن اشتراك Claude من الأمر claude setup-token (sk-ant-oat…).": "Accepts an API key (sk-ant-api…) or a Claude subscription token from the claude setup-token command (sk-ant-oat…).",
+    "في المفتاح رمز غير مقبول. انسخ المفتاح وحده كما ظهر، دون أي نص قبله أو بعده.": "The key has a character that isn't allowed. Copy only the key exactly as shown, with no text before or after it."
 }
