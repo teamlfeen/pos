@@ -177,6 +177,7 @@ class Permissions
         'settings' => ['الإعدادات', [
             'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'branch-leases', 'branch-utilities', 'domains', 'domain-ownership', 'branches-page-settings', 'sales-policies', 'payout-account', 'legal-request', 'activity-access'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
+            'fill-documents' => ['تعبئة المستندات والاتفاقيات وقوالبها', ['fill-documents'], null],
             'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
             'display-screens' => ['شاشات العرض الإعلانية', ['display-screens'], ['settings']],
             'customer-screen' => ['شاشة العميل', ['customer-screen'], ['settings']],

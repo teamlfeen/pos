@@ -52,6 +52,8 @@ class Navigation
             // أقسام الإعدادات (طلب حسن #115): كل قسم بعناصره بدل جمعها كلها تحت «المنشأة»
             'المنشأة' => [
                 ['structure', 'بيانات المنشأة', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
+                // تعبئة المستندات والاتفاقيات (TAS-4065)
+                ['fill-documents.index', 'تعبئة المستندات', 'M7 3h7l5 5v13H7zM14 3v5h5M10 17l1-3 5-5 2 2-5 5z', $u->can('fill-documents.view')],
                 ['branches.index', 'الفروع', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5M9 12h.01M15 12h.01', $u->can('settings')],
                 ['branches-page-settings.index', 'صفحة الفروع', 'M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z', $u->can('settings')],
                 ['domains.index', 'النطاقات', 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', $u->can('settings')],

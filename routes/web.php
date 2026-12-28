@@ -165,6 +165,7 @@ use App\Http\Controllers\SignupController;
 use App\Http\Controllers\SlowStockController;
 use App\Http\Controllers\SmartReorderController;
 use App\Http\Controllers\StockTurnoverController;
+use App\Http\Controllers\FillDocumentController;
 use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\StockOrderController;
@@ -2008,6 +2009,19 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/import', 'import')->name('import');
         Route::get('/{product}', 'show')->name('show');
+    });
+    // تعبئة المستندات والاتفاقيات (TAS-4065): رفع ملف والكتابة في مواضع الضغط، والقوالب، وPDF مدمج
+    Route::controller(FillDocumentController::class)->prefix('fill-documents')->name('fill-documents.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{document}', 'show')->wherePublicId('document')->name('show');
+        Route::put('/{document}', 'update')->wherePublicId('document')->name('update');
+        Route::get('/{document}/file', 'file')->wherePublicId('document')->name('file');
+        Route::post('/{document}/pages', 'pages')->wherePublicId('document')->name('pages');
+        Route::get('/{document}/pdf', 'pdf')->wherePublicId('document')->name('pdf');
+        Route::post('/{document}/save-template', 'saveTemplate')->wherePublicId('document')->name('save-template');
+        Route::post('/{document}/use', 'use')->wherePublicId('document')->name('use');
+        Route::delete('/{document}', 'destroy')->wherePublicId('document')->name('destroy');
     });
     Route::controller(StockTurnoverController::class)->prefix('stock-turnover')->name('stock-turnover.')->group(function () {
         Route::get('/', 'index')->name('index');

@@ -598,3 +598,34 @@ html:has(#helpFab) main { padding-bottom: 6rem; }
 dialog.store-sheet[open] { animation: sheet-up .28s cubic-bezier(.2, .8, .2, 1); }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { dialog.store-sheet[open] { animation: none; } }
+
+/* تعبئة المستندات (TAS-4065، resources/js/fill-document.js): الصفحات بالتمرير، والحقول فوقها بمواضع نسبية وخط بالنقطة (--pt بكسل لكل نقطة) */
+@layer components {
+    .fill-tool { @apply inline-flex h-9 min-w-9 cursor-pointer select-none items-center justify-center gap-1.5 rounded-full border border-slate-200 px-2.5 text-sm sm:px-3 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white; }
+    .fill-tool[aria-checked="true"], .fill-tool.fill-tool-on { @apply border-slate-900 bg-slate-900 text-white hover:bg-slate-800 hover:text-white dark:border-white dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200 dark:hover:text-slate-900; }
+    .fill-tool-label { @apply max-sm:sr-only; }
+    .fill-icon { @apply grid h-9 min-w-9 place-items-center rounded-full px-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white; }
+    .fill-pages { @apply flex flex-col items-center gap-6 overflow-x-auto pb-16; }
+    .fill-page { @apply relative shrink-0 bg-white shadow-md ring-1 ring-slate-200 dark:ring-slate-700; }
+    .fill-canvas { @apply pointer-events-none absolute inset-0 size-full select-none; }
+    .fill-layer { @apply absolute inset-0 cursor-text; touch-action: manipulation; }
+    .fill-num { @apply pointer-events-none absolute -bottom-5 inset-x-0 text-center text-xs text-slate-400; }
+    /* الحقل: النص أسود دائمًا لأنه على ورق أبيض، حتى في الوضع الداكن */
+    .ff { @apply absolute rounded-[2px] text-black outline-1 outline-dashed outline-sky-500/60; font-family: Cairo, sans-serif; font-size: calc(var(--pt, 1px) * var(--size, 11)); line-height: 1.5; }
+    .ff:hover { @apply bg-sky-400/10; }
+    .ff.ff-sel { @apply z-10 outline-2 outline-solid outline-sky-600; }
+    .ff textarea { @apply block size-full resize-none overflow-hidden border-0 bg-transparent p-0 text-black outline-none placeholder:text-slate-400; font: inherit; line-height: 1.5; }
+    .ff-check, .ff-sign { @apply cursor-pointer; touch-action: none; }
+    .ff-check svg { @apply size-full opacity-0; }
+    .ff-check.ff-on svg { @apply opacity-100; }
+    .ff-sign img { @apply pointer-events-none size-full object-contain; }
+    .ff-ph { @apply grid size-full place-items-center bg-sky-50/80 text-center text-xs text-sky-700; font-size: 11px; }
+    .ff-bar { @apply absolute bottom-full mb-1 hidden items-center gap-0.5 whitespace-nowrap rounded-lg bg-slate-900 p-0.5 text-white shadow-lg dark:bg-white dark:text-slate-900; font-size: 12px; line-height: 1; inset-inline-start: 0; }
+    .ff-sel .ff-bar, .ff:focus-within .ff-bar { @apply flex; }
+    .ff-bar button, .ff-move { @apply grid size-7 place-items-center rounded-md hover:bg-white/15 dark:hover:bg-slate-900/10; }
+    .ff-bar svg { @apply size-4; }
+    .ff-move { @apply cursor-move; touch-action: none; }
+    .ff-tag { @apply max-w-40 truncate px-1.5 text-[11px] opacity-80; }
+    .ff-grip { @apply absolute -bottom-1.5 -right-1.5 hidden size-3 cursor-se-resize rounded-sm border-2 border-white bg-sky-600; touch-action: none; }
+    .ff-sel .ff-grip, .ff:focus-within .ff-grip { @apply block; }
+}
