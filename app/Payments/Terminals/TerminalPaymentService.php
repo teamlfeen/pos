@@ -147,7 +147,8 @@ class TerminalPaymentService
                 $data['status'],
                 rrn: $data['rrn'] ?? null,
                 authCode: $data['auth_code'] ?? null,
-                cardScheme: isset($data['card_scheme']) ? strtolower($data['card_scheme']) : null,
+                // رمز الشبكة فقط (mada، visa…): نص كائن غير مقروء من الجهاز لا يُحفظ نوعًا للبطاقة (BUG-5211)
+                cardScheme: isset($data['card_scheme']) && preg_match('/^[a-z0-9 _-]+$/i', $data['card_scheme']) ? strtolower($data['card_scheme']) : null,
                 maskedPan: $data['masked_pan'] ?? null,
                 responseCode: $data['response_code'] ?? null,
                 message: $data['message'] ?? TerminalTransaction::STATUSES[$data['status']],

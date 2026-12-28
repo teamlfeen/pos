@@ -141,6 +141,14 @@ class NearPayReturnTest extends TestCase
         $this->store($other, ['method' => 'card', 'terminal_transaction' => $tx2])->assertUnprocessable();
     }
 
+    public function test_an_unreadable_card_scheme_from_the_device_is_not_stored(): void
+    {
+        $this->actingAs($this->cashier)->postJson(route('terminals.bridge.start', $this->terminal), ['cash_register_id' => $this->register->id, 'amount' => 20])->assertOk();
+        $this->onScreen(['status' => 'approved', 'rrn' => '744826000000', 'card_scheme' => 'CardScheme(name=Lang', 'masked_pan' => '5069 68** **** 8386', 'amount' => 20]);
+        $tx = TerminalTransaction::latest('id')->first();
+        $this->assertSame(['approved', null, '5069 68** **** 8386'], [$tx->status, $tx->card_scheme, $tx->masked_pan]);
+    }
+
     public function test_the_return_dialog_offers_card_for_a_nearpay_invoice(): void
     {
         $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('rTapLeft', false);
