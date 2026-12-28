@@ -19,6 +19,7 @@ class TerminalManager
         'surepay' => 'شور باي SurePay',
         'hala' => 'هلا Hala',
         'stc_pay' => 'STC Pay',
+        'nearpay' => 'نير باي NearPay (الدفع بجوال الموظف)',
     ];
 
     /** الأجهزة التجريبية (موافقة وهمية): للتطوير والاختبار فقط، ولا تظهر ولا تعمل في الإنتاج */
@@ -52,10 +53,21 @@ class TerminalManager
         return $terminal->isIntegrated() && in_array($terminal->driver, self::SCREEN, true) && isset(self::available()[$terminal->driver]);
     }
 
-    /** العملية لا يرسلها الخادم: يكملها متصفح الكاشير أو شاشة العميل ثم ترجع نتيجتها */
+    /**
+     * الدفع بالبطاقة على جوال الموظف (TAS-4030): تطبيق «لفين — الموظف» يقرأ البطاقة بـ NFC عبر Terminal SDK
+     * للمزوّد، ثم يرسل النتيجة إلى الخادم (Api\SoftPosController). لا يعمل من نقطة البيع على الموقع.
+     */
+    public const APP = ['nearpay'];
+
+    public function runsOnApp(PaymentTerminal $terminal): bool
+    {
+        return $terminal->isIntegrated() && in_array($terminal->driver, self::APP, true) && isset(self::available()[$terminal->driver]);
+    }
+
+    /** العملية لا يرسلها الخادم: يكملها متصفح الكاشير أو شاشة العميل أو تطبيق الموظف ثم ترجع نتيجتها */
     public function bridged(PaymentTerminal $terminal): bool
     {
-        return $this->runsInBrowser($terminal) || $this->runsOnScreen($terminal);
+        return $this->runsInBrowser($terminal) || $this->runsOnScreen($terminal) || $this->runsOnApp($terminal);
     }
 
     /** مزوّد SoftPOS ضُبط عقد الـ Intent له (المحاكي جاهز دائمًا) */

@@ -67,6 +67,7 @@ use App\Services\RegisterSessionService;
 use App\Services\ReleaseSlips;
 use App\Services\Reservations;
 use App\Services\RestaurantOrders;
+use App\Payments\Terminals\TerminalManager;
 use App\Services\SaleService;
 use App\Services\Seating;
 use App\Services\StockService;
@@ -267,7 +268,9 @@ class PosController extends Controller
                 ->selectSub(GiftCard::whereColumn('party_id', 'parties.id')->where('type', 'prepaid')->where('status', 'active')->where('balance', '>', 0)->orderBy('id')->limit(1)->select('code'), 'prepaid_code')
                 ->get(),
             // لكل جهاز وحساب حقوله ومرفقاته المطلوبة عند الدفع (req، طرق الدفع TAS-2696)
+            // نير باي يعمل على تطبيق الموظف وحده (TAS-4030)، فلا يظهر في نقطة البيع على الموقع
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
+                ->where(fn ($q) => $q->whereNull('driver')->orWhere('integration', '!=', 'integrated')->orWhereNotIn('driver', TerminalManager::APP))
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id', 'requirements'])
                 ->map(fn ($t) => $t->only('id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id') + ['req' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, 'card', $t), 'card')]) : collect(),
             // حسابات مدفوعات المتجر الإلكتروني (المحفظة ومستحقات البوابة وتابي وتمارا) تُسجَّل آليًا، فلا تظهر طرق دفع للكاشير (TAS-3003)

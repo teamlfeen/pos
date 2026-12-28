@@ -29,6 +29,7 @@ class TerminalBridgeController extends Controller
     {
         $this->authorizeTerminal($request, $terminal);
         abort_unless($manager->bridged($terminal), 422, __('هذا الجهاز لا يعمل عبر المتصفح.'));
+        abort_if($manager->runsOnApp($terminal), 422, __('هذا الجهاز يقبل الدفع من تطبيق الموظف على الجوال فقط.'));
 
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer', Rule::exists('cash_registers', 'id')->where('branch_id', $terminal->branch_id)],

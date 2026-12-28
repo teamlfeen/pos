@@ -13,6 +13,7 @@ use App\Models\Location;
 use App\Models\PaymentTerminal;
 use App\Models\WorkOrder;
 use App\Payments\LfeenPayments\Merchants;
+use App\Payments\Terminals\NearPay;
 use App\Payments\Terminals\TerminalManager;
 use App\Platform\ActivityAccess;
 use App\Platform\PlanLimits;
@@ -29,6 +30,7 @@ use App\Support\Letterhead;
 use App\Support\MapLink;
 use App\Support\ScaleBarcode;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -570,6 +572,12 @@ class ManageController extends Controller
                 'connection.port' => ['nullable', 'integer', 'between:1,65535'],
                 'connection.secure' => ['nullable', 'boolean'],
                 'connection.api_key' => ['nullable', 'string', 'max:255'],
+                // نير باي (TAS-4030): بيئة الحساب وطريقة الدخول، ومعرّف اللوحة ومفتاح توقيع JWT للدخول التلقائي
+                'connection.np_env' => ['nullable', Rule::in(array_keys(NearPay::ENVIRONMENTS))],
+                'connection.np_login' => ['nullable', Rule::in(array_keys(NearPay::LOGINS))],
+                'connection.np_owner' => ['nullable', Rule::in(array_keys(NearPay::OWNERS))],
+                'connection.np_uuid' => ['nullable', 'uuid'],
+                'connection.np_key' => ['nullable', 'string', 'max:8000'],
             ],
             'account' => [
                 // النقدية خاصة بفرع دائمًا، وغيرها الفرع اختياري ومعه «خاص بهذا الفرع / لكل الفروع»
@@ -649,8 +657,32 @@ class ManageController extends Controller
         if ($type === 'terminal') {
             $data['connection'] = array_filter($data['connection'] ?? []) ?: null;
             $data['fee_percent'] ??= 0;
+            $this->checkNearPay($data, $model);
         }
 
         return $data;
+    }
+
+    /** نير باي بالدخول التلقائي يحتاج معرّف اللوحة ومفتاح توقيع صالحًا (المحفوظ يبقى إن تُرك الحقل فارغًا) */
+    private function checkNearPay(array &$data, ?Model $model): void
+    {
+        if (($data['integration'] ?? null) !== 'integrated' || ($data['driver'] ?? null) !== 'nearpay') {
+            return;
+        }
+        if (isset($data['connection']['np_key'])) {
+            $data['connection']['np_key'] = trim(str_replace("\r\n", "\n", $data['connection']['np_key']))."\n";
+            if (! NearPay::validKey($data['connection']['np_key'])) {
+                throw ValidationException::withMessages(['connection.np_key' => __('مفتاح التوقيع غير صالح. الصق محتوى ملف pos_key.pem كاملًا من لوحة نير باي.')]);
+            }
+        }
+        $c = array_merge($model?->connection ?? [], $data['connection'] ?? []);
+        if (($c['np_login'] ?? 'jwt') === 'jwt') {
+            if (blank($c['np_uuid'] ?? null)) {
+                throw ValidationException::withMessages(['connection.np_uuid' => __('اكتب معرّف لوحة نير باي (Client Key أو Merchant UUID)، أو اختر دخول الموظف برمز الجوال.')]);
+            }
+            if (blank($c['np_key'] ?? null)) {
+                throw ValidationException::withMessages(['connection.np_key' => __('الصق مفتاح توقيع JWT (pos_key.pem) من لوحة نير باي، أو اختر دخول الموظف برمز الجوال.')]);
+            }
+        }
     }
 }

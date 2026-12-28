@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\LockerDeviceController;
 use App\Http\Controllers\Api\MerchantController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentLinkController;
+use App\Http\Controllers\Api\SoftPosController;
 use App\Http\Controllers\Api\PosController;
 use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
@@ -235,6 +236,11 @@ Route::prefix('v1')->group(function () {
         Route::post('/pos/pay-links/{payRequest}/send', [PosController::class, 'payLinkSend'])->whereNumber('payRequest')->middleware('throttle:20,1');
         Route::post('/pos/pay-links/{payRequest}/cancel', [PosController::class, 'payLinkCancel'])->whereNumber('payRequest');
         Route::post('/pos/pay-links/{payRequest}/expiry', [PosController::class, 'payLinkExpiry'])->whereNumber('payRequest')->middleware('throttle:20,1');
+        // الدفع بالبطاقة على جوال الموظف (نير باي Terminal SDK، TAS-4030): فتح العملية، ونتيجتها، وعكسها إن لم تصدر الفاتورة، والاسترداد
+        Route::post('/softpos/terminals/{terminal:id}', [SoftPosController::class, 'start'])->whereNumber('terminal')->middleware('throttle:60,1');
+        Route::post('/softpos/{uuid}/result', [SoftPosController::class, 'result'])->whereUuid('uuid')->middleware('throttle:60,1');
+        Route::post('/softpos/{uuid}/reverse', [SoftPosController::class, 'reverse'])->whereUuid('uuid')->middleware('throttle:30,1');
+        Route::post('/softpos/{uuid}/refund', [SoftPosController::class, 'refund'])->whereUuid('uuid')->middleware('throttle:20,1');
         Route::get('/printers', [PosController::class, 'printers']);
         Route::get('/print/{kind}/{key}', [PosController::class, 'print'])->whereIn('kind', array_keys(DevicePrint::KINDS))->where('key', '[a-z0-9]{20}');
         Route::get('/registers/{register}/session', [PosController::class, 'session'])->whereNumber('register');

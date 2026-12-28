@@ -16,7 +16,19 @@ class TerminalTransaction extends Model
         'cancelled' => 'ألغاها العميل',
         'timeout' => 'انتهت المهلة',
         'failed' => 'فشل الاتصال',
+        'reversed' => 'أُلغيت من الجهاز',
     ];
+
+    /** أسماء أنواع البطاقات كما تعرضها الفاتورة (رموز نير باي وأجهزة الشبكة بعد توحيدها) */
+    public const SCHEMES = [
+        'mada' => 'مدى', 'visa' => 'Visa', 'mastercard' => 'Mastercard', 'amex' => 'American Express',
+        'unionpay' => 'UnionPay', 'discover' => 'Discover', 'jcb' => 'JCB', 'gccnet' => 'GCCNET',
+    ];
+
+    public static function schemeLabel(?string $scheme): ?string
+    {
+        return $scheme ? __(self::SCHEMES[strtolower($scheme)] ?? strtoupper($scheme)) : null;
+    }
 
     protected $guarded = ['id'];
 

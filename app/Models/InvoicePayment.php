@@ -48,6 +48,9 @@ class InvoicePayment extends Model
         if (! empty($this->meta['bnpl_of'])) { // رد مرتجع إلى تابي أو تمارا (TAS-3200)
             return __('استرداد عبر :provider', ['provider' => __((string) ($this->meta['label'] ?? ''))]);
         }
+        if ($this->method === 'card' && ! empty($this->meta['card_scheme'])) { // جهاز شبكة مربوط أو جوال الموظف (TAS-4030): نوع البطاقة وآخر أرقامها
+            return ($methods['card'] ?? 'شبكة').' — '.TerminalTransaction::schemeLabel($this->meta['card_scheme']).(! empty($this->meta['masked_pan']) ? ' •••• '.substr(preg_replace('/\D/', '', $this->meta['masked_pan']), -4) : '');
+        }
         if ($this->method === 'gift_card' && $this->giftCard) {
             return GiftCard::TYPES[$this->giftCard->type] ?? ($methods['gift_card'] ?? 'بطاقة هدية');
         }

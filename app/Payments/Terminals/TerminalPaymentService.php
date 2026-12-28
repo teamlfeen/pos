@@ -93,7 +93,8 @@ class TerminalPaymentService
                 'masked_pan' => $result->maskedPan,
                 'response_code' => $result->responseCode,
                 'message' => $result->message,
-                'raw' => $result->raw ?: null,
+                // تصنيف الحركة وأصل الاسترداد يبقيان مع رد الجهاز
+                'raw' => (array_intersect_key($transaction->raw ?? [], ['category' => 1, 'refund_of' => 1]) + ($result->raw ?: [])) ?: null,
                 'completed_at' => now(),
             ]);
 
@@ -104,7 +105,7 @@ class TerminalPaymentService
                     'branch_id' => $register->branch_id,
                     'cash_register_id' => $register->id,
                     'register_session_id' => $register->openSession?->id,
-                    'direction' => 'in',
+                    'direction' => $transaction->type === 'refund' ? 'out' : 'in',
                     'method' => 'card',
                     'amount' => $transaction->amount,
                     'financial_account_id' => $terminal->settlement_account_id,
@@ -113,7 +114,7 @@ class TerminalPaymentService
                     'category' => $category,
                     'source_type' => $source?->getMorphClass(),
                     'source_id' => $source?->getKey(),
-                    'description' => $description ?? 'شبكة '.strtoupper((string) $result->cardScheme).' '.$result->maskedPan,
+                    'description' => $description ?? ($transaction->type === 'refund' ? 'استرداد شبكة ' : 'شبكة ').strtoupper((string) $result->cardScheme).' '.$result->maskedPan,
                     'user_id' => $user->id,
                 ]);
                 $transaction->cash_movement_id = $movement->id;
@@ -155,5 +156,60 @@ class TerminalPaymentService
         } catch (InvalidArgumentException) {
             return $tx->refresh();
         }
+    }
+
+    /**
+     * عكس عملية مقبولة لم تصدر فاتورتها (TAS-4030): التطبيق عكسها في الجهاز (نير باي reverse خلال 60 ثانية)،
+     * فتُسجَّل حركة معاكسة على حساب الجهاز، ولا تُستخدم العملية في فاتورة بعدها. العكس المكرر لا يكرر الحركة.
+     */
+    public function reverse(TerminalTransaction $transaction, ?string $message = null, array $raw = []): TerminalTransaction
+    {
+        return DB::transaction(function () use ($transaction, $message, $raw) {
+            $tx = TerminalTransaction::lockForUpdate()->findOrFail($transaction->id);
+            if ($tx->status === 'reversed') {
+                return $tx;
+            }
+            if ($tx->status !== 'approved' || $tx->source_id !== null) {
+                throw new InvalidArgumentException('لا تُعكس إلا عملية مقبولة لم تصدر بها فاتورة.');
+            }
+            if ($tx->cash_movement_id) {
+                $in = CashMovement::findOrFail($tx->cash_movement_id);
+                CashMovement::create($in->only(['establishment_id', 'branch_id', 'cash_register_id', 'register_session_id', 'method', 'amount', 'financial_account_id', 'payment_terminal_id', 'reference', 'category', 'user_id']) + [
+                    'direction' => 'out',
+                    'description' => 'عكس عملية شبكة لم تصدر فاتورتها '.$tx->reference(),
+                ]);
+            }
+            $tx->fill([
+                'status' => 'reversed',
+                'message' => $message ?: TerminalTransaction::STATUSES['reversed'],
+                'raw' => ($tx->raw ?? []) + ['reversed' => $raw + ['at' => now()->toIso8601String()]],
+            ])->save();
+
+            return $tx;
+        });
+    }
+
+    /** يفتح استردادًا على البطاقة لعملية مقبولة صدرت بها فاتورة (التطبيق يقرأ البطاقة ثم يرسل النتيجة إلى complete) */
+    public function startRefund(TerminalTransaction $purchase, float $amount, User $user): TerminalTransaction
+    {
+        if ($purchase->type !== 'purchase' || $purchase->status !== 'approved') {
+            throw new InvalidArgumentException('لا يُسترد إلا من عملية شراء مقبولة.');
+        }
+        $refunded = (float) TerminalTransaction::where('raw->refund_of', $purchase->uuid)->where('status', 'approved')->sum('amount');
+        if ($amount - ((float) $purchase->amount - $refunded) > 0.004) {
+            throw new InvalidArgumentException(__('المبلغ أكبر من المتبقي القابل للاسترداد (:amount).', ['amount' => number_format((float) $purchase->amount - $refunded, 2)]));
+        }
+
+        return TerminalTransaction::create([
+            'uuid' => (string) Str::uuid(),
+            'payment_terminal_id' => $purchase->payment_terminal_id,
+            'cash_register_id' => $purchase->cash_register_id,
+            'source_type' => $purchase->source_type,
+            'source_id' => $purchase->source_id,
+            'type' => 'refund',
+            'amount' => round($amount, 2),
+            'user_id' => $user->id,
+            'raw' => ['category' => 'sale_return', 'refund_of' => $purchase->uuid],
+        ]);
     }
 }

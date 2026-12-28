@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Payments\Terminals\TerminalManager;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PosController as WebPos;
 use App\Models\CashRegister;
@@ -56,9 +57,13 @@ class PosController extends Controller
         $pay = ['payments' => [['method' => 'cash', 'amount' => 9999999]], 'enforce_discount_limit' => true];
         $invoice = $sales->create($register, $data + $pay, $request->user(), ['preview' => true]);
 
-        // أجهزة الشبكة في فرع الصندوق لاختيار جهاز الدفعة (الدفع بالشبكة يحتاجه). المربوطة آليًا تُدار من نقطة البيع على الموقع
+        // أجهزة الشبكة في فرع الصندوق لاختيار جهاز الدفعة (الدفع بالشبكة يحتاجه). المربوطة آليًا تُدار من نقطة البيع على الموقع،
+        // إلا نير باي (TAS-4030): يقرأ البطاقة على الجوال نفسه، فيظهر بعلامة softpos ليفتح التطبيق العملية قبل البيع
+        $manager = app(TerminalManager::class);
         $terminals = PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->orderBy('name')->get()
-            ->reject(fn (PaymentTerminal $t) => $t->isIntegrated())->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->values();
+            ->filter(fn (PaymentTerminal $t) => ! $t->isIntegrated() || $manager->runsOnApp($t))
+            ->filter(fn (PaymentTerminal $t) => ! $t->cash_register_id || $t->cash_register_id === $register->id || ! $t->isIntegrated())
+            ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name] + ($manager->runsOnApp($t) ? ['softpos' => $t->driver, 'tid' => $t->terminal_id] : []))->values();
 
         // كود الخصم (TAS-3702): اسمه وخصمه في السلة وخصم كل سطر بترتيب الأصناف، ليعرضه التطبيق كما ستصدر الفاتورة
         $code = Promotions::normalize($data['promo_code'] ?? null);

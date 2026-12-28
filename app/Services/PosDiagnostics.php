@@ -8,6 +8,7 @@ use App\Models\KitchenStation;
 use App\Models\PaymentTerminal;
 use App\Models\Printer;
 use App\Models\User;
+use App\Payments\Terminals\TerminalManager;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -86,6 +87,7 @@ class PosDiagnostics
         $rows = $all->map(fn (PaymentTerminal $t) => [
             'id' => $t->id, 'name' => $t->name, 'tid' => $t->terminal_id,
             'integrated' => $t->isIntegrated(), 'register' => $t->cash_register_id === $register->id,
+            'softpos' => app(TerminalManager::class)->runsOnApp($t) ? $t->driver : null, // نير باي على الجوال (TAS-4030)
             'last_seen' => $t->last_seen_at?->toIso8601String(),
         ])->values()->all();
         $usable = $all->reject(fn (PaymentTerminal $t) => $t->isIntegrated());

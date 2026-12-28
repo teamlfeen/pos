@@ -64,6 +64,11 @@
                                     <span class="badge bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('مربوط') }} · {{ __(TerminalManager::DRIVERS[$terminal->driver] ?? $terminal->driver) }}</span>
                                     @php($local = app(TerminalManager::class)->bridged($terminal))
                                     @php($onScreen = app(TerminalManager::class)->runsOnScreen($terminal))
+                                    @if (app(TerminalManager::class)->runsOnApp($terminal))
+                                        {{-- نير باي (TAS-4030): الدفع من تطبيق الموظف وحده، فلا زر إرسال هنا --}}
+                                        <div class="mt-1 text-xs text-slate-500" data-nearpay-status>{{ \App\Payments\Terminals\NearPay::ready($terminal) ? __('يقرّب العميل بطاقته من جوال الموظف في تطبيق «لفين — الموظف» (أندرويد فيه NFC).') : __('أكمل مفتاح التوقيع ومعرّف اللوحة من نير باي، أو اختر دخول الموظف برمز الجوال.') }}
+                                            · {{ __(\App\Payments\Terminals\NearPay::ENVIRONMENTS[\App\Payments\Terminals\NearPay::environment($terminal)]) }}</div>
+                                    @else
                                     <form method="POST" action="{{ route('terminals.charge', $terminal) }}" class="mt-2 flex gap-1"
                                         @if ($local) data-terminal-bridge="{{ route('terminals.bridge.start', $terminal) }}" data-register="{{ $terminal->cash_register_id ?? $branch->cashRegisters->first()?->id }}" @endif>
                                         @csrf
@@ -71,12 +76,13 @@
                                         <button class="btn btn-primary shrink-0 py-1">{{ __('إرسال للجهاز') }}</button>
                                     </form>
                                     @if ($local)<div class="mt-1 text-xs text-slate-500" data-terminal-status role="status" aria-live="polite">{{ $onScreen ? (TerminalManager::softposReady($terminal->driver) ? __('يدفع العميل بالبطاقة أو الجوال من خلف شاشة العميل المربوطة بالصندوق.') : __('ربط هذا المزوّد لم يُفعَّل بعد على المنصة.')) : __('يتصل المتصفح بالجهاز على شبكة المحل.') }}</div>@endif
+                                    @endif
                                 @else
                                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('يدوي') }}</span>
                                     <div class="mt-1 text-xs text-slate-500">{{ __('يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم الموافقة.') }}</div>
                                 @endif
                             </td>
-                            <td><button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "receipt_print", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false)]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'><x-icon name="edit" class="size-4" /></button></td>
+                            <td><button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "receipt_print", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false), "connection[np_env]" => $terminal->connection["np_env"] ?? config("nearpay.environment"), "connection[np_login]" => $terminal->connection["np_login"] ?? "jwt", "connection[np_owner]" => $terminal->connection["np_owner"] ?? "client", "connection[np_uuid]" => $terminal->connection["np_uuid"] ?? null]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'><x-icon name="edit" class="size-4" /></button></td>
                         </tr>
                         @if ($terminal->transactions->isNotEmpty())
                             <tr>
@@ -140,17 +146,32 @@
         <div><label class="label">{{ __('إيصال الشبكة') }}</label><select required name="receipt_print" class="input"><option value="terminal">{{ __('يطبعه جهاز الشبكة') }}</option><option value="pos">{{ __('من طابعة الفواتير الحرارية بعد الفاتورة') }}</option></select>
             <p class="mt-1 text-xs text-slate-500">{{ __('برقم الموافقة والبطاقة ورقم الجهاز، بنسختين للعميل والتاجر. أوقف طباعة الإيصال في جهاز الشبكة إن اخترت طابعة الفواتير.') }}</p></div>
         <div class="fd-sec">{{ __('الربط') }}</div>
-        <div><label class="label">{{ __('طريقة الربط') }}</label><select required name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">{{ __('يدوي (يُدخل الكاشير المبلغ)') }}</option><option value="integrated">{{ __('مربوط بالصندوق (ECR)') }}</option></select></div>
-        <div data-integrated><label class="label">{{ __('مزود الربط') }}</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::available() as $k => $l)<option value="{{ $k }}">{{ __($l) }}@if (in_array($k, TerminalManager::SCREEN, true)) — {{ TerminalManager::softposReady($k) ? __('من خلف شاشة العميل') : __('من خلف شاشة العميل (لم يُفعَّل بعد)') }}@endif</option>@endforeach</select>
-            <p class="mt-1 text-xs text-slate-500">{{ __('هلا وشور باي: يلمس العميل بطاقته أو جواله خلف شاشة العميل (تطبيق لفين على أندرويد فيه NFC)، فلا يلزم IP ولا منفذ. وإن لم تكن الشاشة متصلة يختار الكاشير طريقة دفع أخرى.') }}</p></div>
-        <div data-integrated><label class="label">{{ __('IP الجهاز') }}</label><input name="connection[host]" class="input" dir="ltr" placeholder="127.0.0.1"><p class="mt-1 text-xs text-slate-500">{{ __('جيديا: عنوان وكيل WebECR على جهاز الكاشير (127.0.0.1). نيوليب: عنوان الجهاز في شبكة المحل إذا كان يدعم wss، وإلا فعنوان الوكيل المحلي.') }}</p></div>
-        <div data-integrated><label class="label">{{ __('المنفذ') }}</label><input name="connection[port]" type="number" class="input" dir="ltr" placeholder="6000"></div>
-        <div data-integrated class="flex items-center gap-2"><input type="hidden" name="connection[secure]" value="0"><input id="connSecure" name="connection[secure]" type="checkbox" value="1" class="size-4"><label for="connSecure" class="text-sm">{{ __('اتصال آمن (wss) — يلزم إذا كان المتصفح يتصل بعنوان غير 127.0.0.1') }}</label></div>
-        <div data-integrated><label class="label">{{ __('مفتاح API (إن كان سحابيًا)') }}</label><input name="connection[api_key]" type="password" class="input" dir="ltr" autocomplete="off" placeholder="{{ __('يبقى كما هو إذا تركته فارغًا') }}"></div>
+        <div><label class="label">{{ __('طريقة الربط') }}</label><select required name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated'); nearpayFields(this.form.driver)"><option value="manual">{{ __('يدوي (يُدخل الكاشير المبلغ)') }}</option><option value="integrated">{{ __('مربوط بالصندوق (ECR)') }}</option></select></div>
+        <div data-integrated><label class="label">{{ __('مزود الربط') }}</label><select name="driver" class="input" data-on-open onchange="nearpayFields(this)"><option value="">—</option>@foreach (TerminalManager::available() as $k => $l)<option value="{{ $k }}">{{ __($l) }}@if (in_array($k, TerminalManager::SCREEN, true)) — {{ TerminalManager::softposReady($k) ? __('من خلف شاشة العميل') : __('من خلف شاشة العميل (لم يُفعَّل بعد)') }}@endif</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500" data-not-app>{{ __('هلا وشور باي: يلمس العميل بطاقته أو جواله خلف شاشة العميل (تطبيق لفين على أندرويد فيه NFC)، فلا يلزم IP ولا منفذ. وإن لم تكن الشاشة متصلة يختار الكاشير طريقة دفع أخرى.') }}</p></div>
+        <div data-integrated data-not-app><label class="label">{{ __('IP الجهاز') }}</label><input name="connection[host]" class="input" dir="ltr" placeholder="127.0.0.1"><p class="mt-1 text-xs text-slate-500">{{ __('جيديا: عنوان وكيل WebECR على جهاز الكاشير (127.0.0.1). نيوليب: عنوان الجهاز في شبكة المحل إذا كان يدعم wss، وإلا فعنوان الوكيل المحلي.') }}</p></div>
+        <div data-integrated data-not-app><label class="label">{{ __('المنفذ') }}</label><input name="connection[port]" type="number" class="input" dir="ltr" placeholder="6000"></div>
+        <div data-integrated data-not-app class="flex items-center gap-2"><input type="hidden" name="connection[secure]" value="0"><input id="connSecure" name="connection[secure]" type="checkbox" value="1" class="size-4"><label for="connSecure" class="text-sm">{{ __('اتصال آمن (wss) — يلزم إذا كان المتصفح يتصل بعنوان غير 127.0.0.1') }}</label></div>
+        <div data-integrated data-not-app><label class="label">{{ __('مفتاح API (إن كان سحابيًا)') }}</label><input name="connection[api_key]" type="password" class="input" dir="ltr" autocomplete="off" placeholder="{{ __('يبقى كما هو إذا تركته فارغًا') }}"></div>
+        {{-- نير باي (TAS-4030): الدفع بالبطاقة على جوال الموظف عبر Terminal SDK --}}
+        <div data-integrated data-app hidden class="sm:col-span-2 rounded-lg border border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">{{ __('يقرّب العميل بطاقته أو جواله من جوال الموظف في تطبيق «لفين — الموظف» على أندرويد فيه NFC. رقم الجهاز TID من صفحة Terminals في لوحة نير باي، والجوال الذي لا يدعم NFC يُظهر للكاشير طرق الدفع الأخرى.') }}</div>
+        <div data-integrated data-app hidden><label class="label">{{ __('بيئة حساب نير باي') }}</label><select name="connection[np_env]" class="input">@foreach (\App\Payments\Terminals\NearPay::ENVIRONMENTS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div data-integrated data-app hidden><label class="label">{{ __('دخول الجهاز') }}</label><select name="connection[np_login]" class="input" onchange="nearpayFields(this.form.driver)">@foreach (\App\Payments\Terminals\NearPay::LOGINS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('التلقائي يوقّع الخادم دخول الجهاز فلا يحتاج الموظف شيئًا. وبرمز الجوال يُدعى الموظف إلى الجهاز من لوحة نير باي أولًا.') }}</p></div>
+        <div data-integrated data-app data-jwt hidden><label class="label">{{ __('نوع لوحة نير باي') }}</label><select name="connection[np_owner]" class="input">@foreach (\App\Payments\Terminals\NearPay::OWNERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div data-integrated data-app data-jwt hidden><label class="label">{{ __('معرّف اللوحة (Client Key أو Merchant UUID)') }}</label><input name="connection[np_uuid]" class="input" dir="ltr" autocomplete="off"></div>
+        <div data-integrated data-app data-jwt hidden class="sm:col-span-2"><label class="label">{{ __('مفتاح توقيع JWT (pos_key.pem)') }}</label><textarea name="connection[np_key]" rows="3" class="input font-mono text-xs" dir="ltr" autocomplete="off" spellcheck="false" placeholder="{{ __('يبقى كما هو إذا تركته فارغًا') }}"></textarea>
+            <p class="mt-1 text-xs text-slate-500">{{ __('من صفحة Credentials في لوحة نير باي (زر Generate). يُحفظ مشفّرًا ولا يُرسل إلى الجوال.') }}</p></div>
     </x-form-dialog>
 
 
     <script>
+        // حقول نير باي تظهر له وحده، وعنوان الجهاز ومنفذه لا يلزمانه (TAS-4030)
+        function nearpayFields(select) {
+            const f = select.form, app = select.value === 'nearpay', integrated = f.integration.value === 'integrated', jwt = f.elements['connection[np_login]'].value === 'jwt';
+            f.querySelectorAll('[data-app]').forEach(e => e.hidden = !integrated || !app || (e.hasAttribute('data-jwt') && !jwt));
+            f.querySelectorAll('[data-not-app]').forEach(e => e.hidden = !integrated || app);
+        }
         // يعرض خيارات الفرع المختار فقط في القوائم التابعة
         function filterByBranch(select) {
             select.form.querySelectorAll('option[data-branch]').forEach(o => o.hidden = o.dataset.branch !== select.value);

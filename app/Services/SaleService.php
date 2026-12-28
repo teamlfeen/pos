@@ -199,6 +199,9 @@ class SaleService
                     throw ValidationException::withMessages(['payments' => __('عملية الشبكة لم تكتمل: :message', ['message' => $tx->message ?: $tx->status])]);
                 }
                 $payments[$i]['reference'] = $tx->rrn;
+                // نوع البطاقة ورقمها المقنّع ورمز الموافقة في الدفعة نفسها (TAS-4030)، فتظهر في الفاتورة وطباعتها
+                $payments[$i]['meta'] = array_filter(['card_scheme' => $tx->card_scheme, 'masked_pan' => $tx->masked_pan, 'auth_code' => $tx->auth_code,
+                    'terminal_transaction' => $tx->uuid, 'provider' => $terminal->driver]) + ($p['meta'] ?? []);
                 $charged[$i] = $tx;
             }
         }
