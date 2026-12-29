@@ -40,7 +40,7 @@ class StoreCardPayFormTest extends TestCase
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'card-form-shop', 'name' => 'متجر البطاقة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
-            'addons' => ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'], 'payments_status' => 'approved']);
+            'addons' => ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'], 'payments_status' => 'approved', 'payment_settings' => ['lfeen_pay' => ['customer' => true]]]); // «يدفع عني شخص آخر» يفعّله التاجر (BUG-5244)
         DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'])->delete();
         $this->product = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
             ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();
