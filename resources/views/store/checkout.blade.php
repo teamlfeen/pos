@@ -399,8 +399,8 @@ const CO = (() => {
                 <input type="radio" name="digital_send" value="${w}" class="mt-1" ${w === 'email' && ME_EMAIL ? 'checked' : ''}><span class="min-w-0 flex-1"><b class="block text-sm">${wayLabel[w]}</b><span class="block text-xs text-slate-500">${wayHint[w]}</span>
                 ${w === 'email' && !NEED_MAIL ? `<input type="email" name="digital_email" id="c-dmail" class="input mt-2 hidden" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com" aria-label="${__('البريد الإلكتروني')}" value="${esc(ME_EMAIL)}">` : ''}</span></label>`;
         const mailBox = NEED_MAIL ? `<div class="mt-3" data-digital-mail><label for="c-dmail" class="label">${__('بريدك الإلكتروني')}</label>
-                <input type="email" name="digital_email" id="c-dmail" class="input" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com" required>
-                <span class="mt-1 block text-xs text-slate-500">${__('مطلوب للمنتجات الرقمية: يُحفظ في حسابك لتصلك عليه فواتيرك ومشترياتك.')}</span></div>` : '';
+                <input type="email" name="digital_email" id="c-dmail" class="input" dir="ltr" maxlength="150" autocomplete="email" placeholder="name@example.com">
+                <span class="mt-1 block text-xs text-slate-500" data-dmail-hint></span></div>` : '';
         // زر «متابعة» داخل جسم الخطوة: يُعاد بعد كتابة محتوى التسليم الرقمي، وإلا علق العميل عند هذه الخطوة
         const foot = body.querySelector('[data-step-foot]');
         body.innerHTML = SERVICES ? `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('طلبك خدمات تُنفَّذ عن بُعد بلا استلام ولا توصيل: يتابعه المتجر معك بعد تأكيد الدفع، ويسلّمك العمل في صفحة الطلب.')}</p>`
@@ -411,7 +411,7 @@ const CO = (() => {
         const dRefTexts = [...new Set(dRef.map(p => p.drefund))];
         if (dRefTexts.length) body.insertAdjacentHTML('beforeend', `<div class="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300" data-digital-refund><b class="block">${__('الاسترجاع')}</b>${dRefTexts.length === 1 ? esc(dRefTexts[0]) : dRef.filter((p, i, a) => a.findIndex(q => q.id === p.id) === i).map(p => `<span class="block">${esc(p.name)}: ${esc(p.drefund)}</span>`).join('')}</div>`);
         if (foot) { foot.querySelector('[data-step-next]').textContent = __('متابعة'); body.append(foot); }
-        const syncWay = () => { const m = $('c-dmail'), on = document.querySelector('[name=digital_send]:checked')?.value === 'email'; if (m && !NEED_MAIL) { m.classList.toggle('hidden', !on); m.required = on; m.disabled = !on; } };
+        const syncWay = () => { const m = $('c-dmail'), on = document.querySelector('[name=digital_send]:checked')?.value === 'email'; if (m && !NEED_MAIL) { m.classList.toggle('hidden', !on); m.required = on; m.disabled = !on; } if (m && NEED_MAIL) { m.required = on; const h = body.querySelector('[data-dmail-hint]'); if (h) h.textContent = on ? __('نرسل إليه مشترياتك، ويُحفظ في حسابك لتصلك عليه فواتيرك.') : __('اختياري: يُحفظ في حسابك لتصلك عليه فواتيرك ومشترياتك.'); } };
         body.querySelectorAll('[name=digital_send]').forEach(r => r.addEventListener('change', () => { syncWay(); if (r.value === 'email' && r.checked) $('c-dmail')?.focus(); }));
         syncWay();
         const title = SERVICES ? __('التسليم عن بُعد') : __('التسليم الرقمي');
@@ -639,11 +639,12 @@ const CO = (() => {
         }
         if (k === 'fulfilment') {
             if (DIGITAL) {
-                if (NEED_MAIL && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(($('c-dmail')?.value || '').trim())) return __('اكتب بريدك الإلكتروني لتصلك عليه مشترياتك.');
+                // البريد إجباري لطريقة «البريد الإلكتروني» وحدها، واختياري لصفحة الطلب وواتساب (طلب حسن 29/12)، وإن كُتب فيجب أن يكون صحيحًا
+                const w = DPICK ? document.querySelector('[name=digital_send]:checked')?.value : 'page', mail = ($('c-dmail')?.value || '').trim(), mailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail);
+                if (NEED_MAIL && mail && !mailOk) return __('اكتب بريدك الإلكتروني لتصلك عليه مشترياتك.');
                 if (!DPICK) return '';
-                const w = document.querySelector('[name=digital_send]:checked')?.value;
                 if (!w) return __('اختر كيف تصلك منتجاتك الرقمية.');
-                if (w === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(($('c-dmail')?.value || '').trim())) return __('اكتب بريدك الإلكتروني لتصلك عليه مشترياتك.');
+                if (w === 'email' && !mailOk) return __('اكتب بريدك الإلكتروني لتصلك عليه مشترياتك.');
                 return '';
             }
             if (!document.querySelector('[name=fulfilment]:checked')) return __('اختر طريقة الاستلام.');

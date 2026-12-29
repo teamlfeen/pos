@@ -33,7 +33,8 @@ class LfeenPay
     /** ما يحدث في نقطة البيع بعد نجاح الدفع: نافذة الفاتورة بخيارات الطباعة، أو طباعة الإيصال تلقائيًا، أو تنبيه فقط */
     public const AFTER = ['dialog', 'print', 'notify'];
 
-    public const DEFAULTS = ['methods' => self::METHODS, 'minutes' => 1440, 'customer' => true, 'send' => self::SENDS, 'pos_after' => 'dialog'];
+    /** «يدفع عني شخص آخر» في إتمام الطلب مطفأ حتى يفعّله التاجر (BUG-5244) */
+    public const DEFAULTS = ['methods' => self::METHODS, 'minutes' => 1440, 'customer' => false, 'send' => self::SENDS, 'pos_after' => 'dialog'];
 
     /** @return array<string, string> */
     public static function sendLabels(): array

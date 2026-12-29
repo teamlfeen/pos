@@ -198,7 +198,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
     /** رابط LFEEN Pay لطلب المتجر يفتح صفحة لفين مباشرة كرابط نقطة البيع (TAS-3813)، ويرجع الدافع إلى صفحته عند الإلغاء */
     public function test_a_shared_lfeen_pay_order_link_opens_the_lfeen_page_directly(): void
     {
-        $this->store->update(['addons' => ['store_online_payment', 'store_bnpl', 'store_lfeen_pay']]);
+        $this->store->update(['addons' => ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'], 'payment_settings' => ['lfeen_pay' => ['customer' => true]] + (array) $this->store->payment_settings]);
         DB::table('addon_prices')->where('addon_key', 'store_lfeen_pay')->delete();
         $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1,
             'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payment' => 'lfeen_pay'])->assertCreated();

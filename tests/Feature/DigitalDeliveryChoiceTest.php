@@ -115,13 +115,25 @@ class DigitalDeliveryChoiceTest extends TestCase
             ->assertSeeInOrder(['data-track-digital', 'data-track-items'], false);
     }
 
+    /** BUG-5244 (طلب حسن 29/12): من اختار «صفحة الطلب فقط» لا يُطلب منه بريد، والبريد إجباري لطريقة البريد وحدها */
+    public function test_page_only_needs_no_email_but_the_email_way_does(): void
+    {
+        $p = $this->file();
+        $this->order($p, ['digital_send' => 'email'], '0551113344')->assertUnprocessable()->assertJsonValidationErrors('digital_email');
+        $this->order($p, ['digital_send' => 'page'], '0551113344')->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->assertSame(['page', null], [$order->digital_send, $order->digital_email]);
+        $this->assertNull($order->party->email);
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('data-dmail-hint', false)->assertDontSee('placeholder="name@example.com" required', false);
+    }
+
     public function test_without_an_open_shift_the_order_waits_for_its_invoice_but_the_customer_sees_it_delivered(): void
     {
         $p = $this->file();
         RegisterSession::query()->update(['closed_at' => now()]);
         $this->assertFalse(CashRegister::whereHas('openSession')->exists());
-        // العميل بلا بريد يكتبه إجباريًا وإن اختار صفحة الطلب (طلب حسن)
-        $this->order($p, ['digital_send' => 'page'], '0551113355')->assertUnprocessable()->assertJsonValidationErrors('digital_email');
+        // البريد اختياري لصفحة الطلب، وإن كُتب فيجب أن يكون صحيحًا (BUG-5244)
+        $this->order($p, ['digital_send' => 'page', 'digital_email' => 'not-an-email'], '0551113355')->assertUnprocessable()->assertJsonValidationErrors('digital_email');
         $this->order($p, ['digital_send' => 'page', 'digital_email' => 'hind5@example.com'], '0551113355')->assertCreated();
         $order = OnlineOrder::latest('id')->first();
         // يُحفظ في ملفه، لكنه اختار صفحة الطلب: لا بريد

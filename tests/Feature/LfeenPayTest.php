@@ -37,7 +37,7 @@ class LfeenPayTest extends TestCase
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'lp-shop', 'name' => 'متجر الرابط', 'is_active' => true, 'pickup' => true, 'delivery' => true,
-            'addons' => ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'], 'payments_status' => 'approved']);
+            'addons' => ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'], 'payments_status' => 'approved', 'payment_settings' => ['lfeen_pay' => ['customer' => true]]]);
         DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'])->delete();
         $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
             ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();
@@ -58,6 +58,14 @@ class LfeenPayTest extends TestCase
         $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), $s)->assertRedirect();
         auth()->logout();
         $this->store->refresh();
+    }
+
+    /** BUG-5244 (طلب حسن 29/12): «يدفع عني شخص آخر» لا يظهر في إتمام الطلب إلا لتاجر فعّله بنفسه */
+    public function test_someone_else_pays_is_off_at_checkout_unless_the_merchant_turns_it_on(): void
+    {
+        $this->store->forceFill(['payment_settings' => ['lfeen_pay' => []]])->save();
+        $this->assertFalse(app(\App\Services\LfeenPay::class)->forCustomers($this->store->fresh()));
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('data-pay="lfeen_pay"', false);
     }
 
     public function test_customer_sends_the_link_and_someone_else_pays_it_once_without_logging_in(): void
