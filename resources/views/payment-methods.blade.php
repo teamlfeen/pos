@@ -36,7 +36,7 @@
                             <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick='openForm("dlg-type-{{ $g['type'] }}", {{ json_encode($flat($g['rules'])) }}, "{{ route('payment-methods.type', $g['type']) }}")'>{{ __('الحقول والمرفقات') }}</button>
                             @if ($g['type'] === 'card')
                                 <a href="{{ route('registers') }}" class="btn btn-ghost !py-1.5 text-sm">+ {{ __('جهاز شبكة') }}</a>
-                                <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="openForm('dlg-account', {type: 'network', 'req[inherit]': 1})">+ {{ __('حساب تسوية') }}</button>
+                                <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="openForm('dlg-account', {type: 'network', 'req[inherit]': 1})">+ {{ __('حساب بنكي') }}</button>
                             @elseif ($g['type'] === 'cheque')
                                 <a href="{{ route('cheques.index') }}" class="btn btn-ghost !py-1.5 text-sm">{{ __('الشيكات') }}</a>
                             @else
@@ -48,7 +48,7 @@
                 @if ($count)
                     <div class="overflow-x-auto">
                         <table class="table" data-cols="off" data-type="{{ $g['type'] }}">
-                            <thead><tr><th>{{ $g['type'] === 'card' ? __('الجهاز') : __('الطريقة') }}</th><th>{{ __('الفرع') }}</th><th>{{ $g['type'] === 'card' ? __('حساب التسوية') : __('الآيبان / الرقم') }}</th><th>{{ __('الحقول والمرفقات') }}</th><th>{{ __('الحالة') }}</th>@if ($g['type'] !== 'card')<th class="text-end">{{ __('الرصيد') }}</th>@endif<th></th></tr></thead>
+                            <thead><tr><th>{{ $g['type'] === 'card' ? __('الجهاز') : __('الطريقة') }}</th><th>{{ __('الفرع') }}</th><th>{{ $g['type'] === 'card' ? __('الحساب البنكي') : __('الآيبان / الرقم') }}</th><th>{{ __('الحقول والمرفقات') }}</th><th>{{ __('الحالة') }}</th>@if ($g['type'] !== 'card')<th class="text-end">{{ __('الرصيد') }}</th>@endif<th></th></tr></thead>
                             <tbody>
                                 @foreach ($g['items'] as $m)
                                     @php $own = is_array($m->requirements); $req = $own ? PM::summary(PM::clean($g['type'], $m->requirements), $g['type']) : null; @endphp
@@ -76,7 +76,7 @@
                                 @endforeach
                                 @foreach ($g['settle'] as $a)
                                     <tr class="bg-slate-50/60 dark:bg-slate-800/30">
-                                        <td class="whitespace-nowrap"><div class="font-semibold">{{ $a->name }}</div><div class="text-xs text-slate-500">{{ __('حساب تسوية') }}{{ $a->bank_name ? ' · '.$a->bank_name : '' }}</div></td>
+                                        <td class="whitespace-nowrap"><div class="font-semibold">{{ $a->name }}</div><div class="text-xs text-slate-500">{{ $a->bank_name ?: __('حساب بنكي') }}</div></td>
                                         <td class="whitespace-nowrap text-slate-500">{{ $a->branchScopeLabel() }}</td>
                                         <td class="whitespace-nowrap text-xs text-slate-500" dir="ltr">{{ $a->account_number ?: '—' }}</td>
                                         <td class="text-xs text-slate-500">{{ __('مبالغ الأجهزة المرتبطة به حتى تحوّلها الشركة إلى البنك') }}</td>
@@ -97,7 +97,7 @@
     {{-- الطريقة: البيانات، والحقول، والمرفقات، والحساب --}}
     <x-form-dialog id="dlg-account" :label="__('طريقة دفع')" :action="route('manage.store', 'account')" wide :tabs="true">
         <div class="fd-sec">{{ __('البيانات') }}</div>
-        <div><label class="label" for="pmType">{{ __('النوع') }}</label><select id="pmType" required name="type" class="input" data-on-open data-req-type>@foreach (FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ __($k === 'network' ? 'شبكة (حساب تسوية)' : ($k === 'bnpl' ? 'اشترِ الآن وادفع لاحقًا (تابي وتمارا)' : ($k === 'bank' ? 'تحويل بنكي' : $l))) }}</option>@endforeach</select></div>
+        <div><label class="label" for="pmType">{{ __('النوع') }}</label><select id="pmType" required name="type" class="input" data-on-open data-req-type>@foreach (FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ __($k === 'network' ? 'شبكة' : ($k === 'bnpl' ? 'اشترِ الآن وادفع لاحقًا (تابي وتمارا)' : ($k === 'bank' ? 'تحويل بنكي' : $l))) }}</option>@endforeach</select></div>
         <div><label class="label" for="pmName">{{ __('الاسم') }}</label><input id="pmName" name="name" class="input" required placeholder="{{ __('بنك الرياض - المبيعات') }}"></div>
         {{-- المزود لكل الأنواع غير النقدية: البنك (إجباري) أو مزود المحفظة أو الشبكة أو التقسيط --}}
         <div class="sm:col-span-2 [form:has(select[name=type]_option[value=cash]:checked)_&]:hidden"><label class="label" for="pmProv"><span class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:inline">{{ __('البنك') }} <span class="text-rose-500">*</span></span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span><span class="hidden [form:has(select[name=type]_option[value=network]:checked)_&]:inline">{{ __('مزود الشبكة') }}</span><span class="hidden [form:has(select[name=type]_option[value=bnpl]:checked)_&]:inline">{{ __('المزود') }}</span></label><input id="pmProv" name="bank_name" class="input" list="pmProviders" placeholder="{{ __('مثل: الراجحي، STC Pay، تابي') }}">

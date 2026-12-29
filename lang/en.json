@@ -7315,6 +7315,7 @@
     ":field غير صحيح.": ":field is invalid.",
     "آخر 4 أرقام من البطاقة": "Card last 4 digits",
     "أجهزة الشبكة (مدى والبطاقات): كل جهاز طريقة، وعملياته على حساب التسوية التابع له.": "Card terminals (mada and cards): each terminal is a method, and its transactions post to its settlement account.",
+    "أجهزة الشبكة (مدى والبطاقات): كل جهاز طريقة، وتُحوَّل مبالغه إلى الحساب البنكي المرتبط به.": "Card terminals (mada and cards): each terminal is a method, and its amounts are transferred to its linked bank account.",
     "أرفق :name (:method).": "Attach :name (:method).",
     "ألغِ التحديد لتخصيص هذه الطريقة": "Clear it to customize this method",
     "إيصال التحويل": "Transfer receipt",

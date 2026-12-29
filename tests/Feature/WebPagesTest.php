@@ -64,7 +64,7 @@ class WebPagesTest extends TestCase
         $this->assertSame(['شاحن سريع 25 واط'], $found->pluck('name')->all());
         $this->get('/customers?tab=companies')->assertOk()->assertSee('شركة الأفق')->assertDontSee('محمد العتيبي');
         $this->get('/settings/accounts')->assertRedirect('/settings/payment-methods'); // الرابط القديم للحسابات المالية
-        $this->get('/settings/payment-methods')->assertOk()->assertSee('البنك الأهلي - المبيعات')->assertSee('id="pm-bank"', false)->assertSee('الآيبان / الرقم'); // جدول لكل نوع
+        $this->get('/settings/payment-methods')->assertOk()->assertSee('البنك الأهلي - المبيعات')->assertSee('id="pm-bank"', false)->assertSee('الآيبان / الرقم')->assertDontSee('حساب تسوية')->assertDontSee('حساب التسوية'); // جدول لكل نوع، وبلا عبارة «حساب التسوية» (TAS-4133)
         $this->get('/settings/roles')->assertOk()->assertSee('أمين مستودع');
         $this->get('/settings/users')->assertOk()->assertSee('cashier@lfeen.test');
     }
