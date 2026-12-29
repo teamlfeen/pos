@@ -446,8 +446,9 @@
             {{-- الصرف النثري: على من؟ المحل (مصروف)، أو موظف بسلفة تُخصم من راتبه، أو عهدة تُسوّى لاحقًا --}}
             <div id="cashOnBox" class="hidden">
                 <div class="label">{{ __('على من؟') }}</div>
-                <div class="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 p-1 text-sm dark:border-slate-700" role="radiogroup" aria-label="{{ __('على من؟') }}">
-                    @foreach (array_filter(['shop' => __('المحل (مصروف)'), 'advance' => $advanceEmployees->isNotEmpty() ? __('سلفة موظف') : null, 'custody' => __('عهدة')]) as $k => $l)
+                @php $cashOn = array_filter(['shop' => __('مصروف أو شراء'), 'supplier' => $cashSuppliers->isNotEmpty() ? __('دفعة لمورد') : null, 'advance' => $advanceEmployees->isNotEmpty() ? __('سلفة موظف') : null, 'custody' => __('عهدة')]); @endphp
+                <div @class(['grid gap-1 rounded-xl border border-slate-200 p-1 text-sm dark:border-slate-700', 'grid-cols-2' => count($cashOn) === 4, 'grid-cols-3' => count($cashOn) !== 4]) role="radiogroup" aria-label="{{ __('على من؟') }}">
+                    @foreach ($cashOn as $k => $l)
                         <label class="cursor-pointer"><input type="radio" name="on" value="{{ $k }}" class="peer sr-only" @checked($k === 'shop')><span class="block whitespace-nowrap rounded-lg px-1 py-1.5 text-center max-sm:text-xs peer-checked:bg-brand-600 peer-checked:font-semibold peer-checked:text-on-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500">{{ $l }}</span></label>
                     @endforeach
                 </div>
@@ -462,6 +463,8 @@
                 <div><label class="label" for="cashEmp">{{ __('الموظف') }}</label><select id="cashEmp" class="input">@foreach ($advanceEmployees as $e)<option value="{{ $e->id }}">{{ $e->name }}{{ $e->code ? ' · '.$e->code : '' }}</option>@endforeach</select></div>
                 <div><label class="label" for="cashInst">{{ __('الأقساط') }}</label><input id="cashInst" type="number" min="1" max="{{ \App\Services\AdvanceService::MAX_INSTALLMENTS }}" value="1" class="input tabular-nums" inputmode="numeric"></div>
             </div>
+            <div id="cashSupBox" class="hidden"><label class="label" for="cashSup">{{ __('المورد') }}</label>
+                <select id="cashSup" class="input">@foreach ($cashSuppliers as $s)<option value="{{ $s->id }}">{{ $s->name }}{{ (float) $s->balance < 0 ? ' · '.__('مستحق').' '.number_format(-(float) $s->balance, 2) : '' }}</option>@endforeach</select></div>
             <div id="cashCusBox" class="hidden"><label class="label" for="cashCus">{{ __('المستلم') }}</label>
                 <select id="cashCus" class="input">@foreach ($custodians as $c)<option value="{{ $c->id }}" @selected($c->id === auth()->id())>{{ $c->name }}</option>@endforeach</select></div>
             <div id="cashExpBox" class="hidden"><label class="label" for="cashExp">{{ __('نوع المصروف') }}</label>
@@ -3438,6 +3441,9 @@
         function reqHtml(req, p, scope, small = false) {
             const ref = p.method === 'cash' || small;
             return req.fields.filter(f => ref || f.key !== 'reference').map(f => { const v = f.key === 'reference' ? p.reference : p.details?.[f.key];
+                // نوع البطاقة (TAS-4134): شرائح اختيار بتصميم النظام، لا قائمة الجهاز
+                if (f.input === 'card_scheme') return `<div class="${small ? '' : 'col-span-2'}" role="radiogroup" aria-label="${esc(f.label)}">${small ? '' : `<div class="label">${esc(f.label)}${f.required ? ' <span class="text-rose-500">*</span>' : ''}</div>`}<div class="flex flex-wrap gap-1.5">`
+                    + (f.options || []).map(o => `<label class="cursor-pointer"><input type="radio" class="peer sr-only" name="rq-${scope}-${f.key}" data-rq="${scope}" data-d="${f.key}" value="${esc(o.value)}" ${v === o.value ? 'checked' : ''}><span class="block rounded-lg border border-slate-300 ${small ? 'px-2 py-0.5 text-xs' : 'px-3 py-1.5 text-sm'} peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 dark:border-slate-600 dark:peer-checked:border-white dark:peer-checked:bg-white dark:peer-checked:text-slate-900">${esc(o.label)}</span></label>`).join('') + '</div></div>';
                 return small
                     ? `<input data-rq="${scope}" data-d="${f.key}" class="input w-36 !py-1 text-sm" ${REQ_IN[f.input] || REQ_IN.text} placeholder="${esc(f.label)}${f.required ? ' *' : ''}" aria-label="${esc(f.label)}" value="${esc(v || '')}">`
                     : `<div class="${req.fields.length === 1 ? 'col-span-2' : ''}"><label class="label" for="rq-${scope}-${f.key}">${esc(f.label)}${f.required ? ' <span class="text-rose-500">*</span>' : ''}</label><input id="rq-${scope}-${f.key}" data-rq="${scope}" data-d="${f.key}" class="input" autocomplete="off" ${REQ_IN[f.input] || REQ_IN.text} value="${esc(v || '')}"></div>`; }).join('')
@@ -3453,7 +3459,7 @@
             const req = reqOf(p), linked = p.method === 'card' && terminals.find(t => t.id === +p.payment_terminal_id)?.integration === 'integrated';
             for (const f of req.fields) {
                 const v = f.key === 'reference' ? p.reference : p.details?.[f.key];
-                if (f.required && !String(v || '').trim() && !(f.key === 'reference' && linked)) return __('اكتب :x.').replace(':x', f.label);
+                if (f.required && !String(v || '').trim() && !(f.key === 'reference' && linked)) return __(f.input === 'card_scheme' ? 'اختر :x.' : 'اكتب :x.').replace(':x', f.label);
             }
             for (const a of req.attachments) if (a.required && !p.attachments?.[a.key] && online) return __('أرفق :x.').replace(':x', a.label);
             return null;
@@ -4058,16 +4064,17 @@
             return k === 'expense' && on !== 'shop' ? on : k;
         };
         function cashSync() {
-            const k = cashKind(), petty = ['expense', 'advance', 'custody'].includes(k);
+            const k = cashKind(), petty = ['expense', 'supplier', 'advance', 'custody'].includes(k);
             $('cashOnBox').classList.toggle('hidden', !petty);
             $('cashAccBox').classList.toggle('hidden', petty); $('cashExpBox').classList.toggle('hidden', k !== 'expense');
-            $('cashEmpBox').classList.toggle('hidden', k !== 'advance'); $('cashCusBox').classList.toggle('hidden', k !== 'custody');
+            $('cashEmpBox').classList.toggle('hidden', k !== 'advance'); $('cashCusBox').classList.toggle('hidden', k !== 'custody'); $('cashSupBox').classList.toggle('hidden', k !== 'supplier');
             // العهد تُسترد بالإيداع فقط
             const cg = $('cashAcc').querySelector('optgroup[data-custody]');
             if (cg) { cg.hidden = cg.disabled = k !== 'pay_in'; if (k !== 'pay_in' && $('cashAcc').selectedOptions[0]?.parentElement === cg) $('cashAcc').selectedIndex = 0; }
             $('cashAccLbl').textContent = k === 'drop' ? __('إلى') : __('من');
             $('cashHint').textContent = {drop: __('تُخرج النقدية من الدرج إلى خزنة أو بنك (تسليم فائض الدرج) — تُنقص النقد المتوقع.'), pay_in: __('تُدخل نقدية إلى الدرج (فكة أو تعزيز أو باقي عهدة) — تزيد النقد المتوقع.'),
-                expense: __('مصروف على المحل يُدفع من الدرج ويُسجَّل على الوردية والقسم.'),
+                expense: __('مصروف أو شراء نثري للمحل (مستلزمات، ضيافة، صيانة…) يُدفع من الدرج ويُسجَّل على الوردية والقسم بنوعه.'),
+                supplier: __('دفعة نقدية لمورد من الدرج بسند صرف: تُخفّض مستحقه وتُسدَّد بها أقدم فواتيره.'),
                 advance: __('سلفة على الموظف تُصرف من الدرج وتُخصم من راتبه بالأقساط (تظهر في الموارد البشرية ← السلف).'),
                 custody: __('عهدة نقدية في ذمة الموظف: يصرف منها ثم يُرجع الباقي بـ«إيداع في الدرج ← استرداد عهدة»، وتُسجَّل فواتيرها مصروفات من حساب عهدته.')}[k];
         }
@@ -4084,7 +4091,7 @@
                 const r = await post(`{{ route('pos.cash') }}`, {cash_register_id: register, kind: k, amount: $('cashAmt').value,
                     account_id: ['drop', 'pay_in'].includes(k) ? +$('cashAcc').value : null, expense_type: k === 'expense' ? $('cashExp').value : null,
                     employee_id: k === 'advance' ? +$('cashEmp').value : null, installments: k === 'advance' ? +$('cashInst').value || 1 : null,
-                    custodian_id: k === 'custody' ? +$('cashCus').value : null, notes: $('cashNote').value});
+                    custodian_id: k === 'custody' ? +$('cashCus').value : null, party_id: k === 'supplier' ? +$('cashSup').value : null, notes: $('cashNote').value});
                 const d = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || __('تعذر التسجيل.')));
                 $('cashOk').innerHTML = `<div class="font-semibold">✓ ${esc(d.message)}</div><div class="mt-1 text-slate-500">${__('النقد المتوقع في الدرج الآن:')} <span class="font-semibold tabular-nums text-slate-900 dark:text-white">${money(d.expected_cash)}</span></div>${d.warning ? `<div class="mt-1 text-amber-700 dark:text-amber-400">${esc(d.warning)}</div>` : ''}`;

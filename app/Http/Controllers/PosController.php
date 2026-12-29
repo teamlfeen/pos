@@ -307,6 +307,9 @@ class PosController extends Controller
             'advanceEmployees' => $register && $user->can('manage-cash') && $user->can('hr')
                 ? Employee::where('establishment_id', $user->establishment_id)->where('status', 'active')->whereIn('branch_id', $user->branchIds())->orderBy('name')->get(['id', 'public_id', 'name', 'code']) : collect(),
             'custodians' => $register && $user->can('manage-cash') ? self::custodians($user) : collect(),
+            // دفعة لمورد من الدرج (TAS-4134): الموردون ومستحقهم (الرصيد السالب = مستحق للمورد)
+            'cashSuppliers' => $register && $user->can('manage-cash')
+                ? \App\Models\Party::where('establishment_id', $user->establishment_id)->where('is_supplier', true)->orderBy('name')->limit(500)->get(['id', 'name', 'balance']) : collect(),
             // عهد عليها رصيد: تُسترد نقدًا إلى الدرج من «إيداع في الدرج»
             'custodyAccounts' => $register && $user->can('manage-cash') ? self::custodyAccounts($user->establishment_id) : collect(),
             'discountLimit' => PosApprovalService::limit($user),
@@ -750,16 +753,17 @@ class PosController extends Controller
         abort_unless($user->can('manage-cash'), 403);
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer'],
-            // الصرف النثري ثلاثة: expense على المحل، وadvance سلفة على موظف، وcustody عهدة لموظف تُسوّى لاحقًا
-            'kind' => ['required', Rule::in(['drop', 'pay_in', 'expense', 'advance', 'custody'])],
+            // الصرف النثري أربعة: expense على المحل (مصروف أو شراء نثري)، وsupplier دفعة لمورد بسند صرف، وadvance سلفة على موظف، وcustody عهدة لموظف تُسوّى لاحقًا
+            'kind' => ['required', Rule::in(['drop', 'pay_in', 'expense', 'supplier', 'advance', 'custody'])],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'account_id' => ['nullable', 'required_if:kind,drop,pay_in', 'integer'],
             'expense_type' => ['nullable', 'required_if:kind,expense', Rule::in(array_keys(CashMovement::EXPENSE_TYPES))],
             'employee_id' => ['nullable', 'required_if:kind,advance', 'integer'],
             'installments' => ['nullable', 'integer', 'min:1', 'max:'.AdvanceService::MAX_INSTALLMENTS],
             'custodian_id' => ['nullable', 'required_if:kind,custody', 'integer'],
+            'party_id' => ['nullable', 'required_if:kind,supplier', 'integer'],
             'notes' => ['nullable', 'string', 'max:255'],
-        ], ['account_id.required_if' => __('اختر الحساب.'), 'expense_type.required_if' => __('اختر نوع المصروف.'),
+        ], ['account_id.required_if' => __('اختر الحساب.'), 'expense_type.required_if' => __('اختر نوع المصروف.'), 'party_id.required_if' => __('اختر المورد.'),
             'employee_id.required_if' => __('اختر الموظف.'), 'custodian_id.required_if' => __('اختر الموظف المستلم للعهدة.')]);
         $register = CashRegister::with('openSession', 'cashAccount')->forUser($user)->findOrFail($data['cash_register_id']);
         if (! $register->openSession) {
@@ -771,11 +775,23 @@ class PosController extends Controller
         $amount = round((float) $data['amount'], 2);
         $notes = trim((string) ($data['notes'] ?? '')) ?: null;
 
-        if ($data['kind'] === 'expense') {
+        if (in_array($data['kind'], ['expense', 'supplier'], true)) {
             $cash = FinancialAccount::find($register->cash_account_id);
             if ($amount - (float) $cash->balance > 0.004) {
                 throw ValidationException::withMessages(['amount' => __('رصيد «:account» (:balance) غير كافٍ.', ['account' => $cash->name, 'balance' => number_format((float) $cash->balance, 2)])]);
             }
+        }
+        if ($data['kind'] === 'supplier') {
+            // دفعة لمورد نقدًا من الدرج (TAS-4134): سند صرف مرقّم يخفّض مستحق المورد ويُوزَّع على أقدم فواتيره، وقيده على حساب الموردين
+            $supplier = \App\Models\Party::where('establishment_id', $user->establishment_id)->where('is_supplier', true)->find($data['party_id'])
+                ?? throw ValidationException::withMessages(['party_id' => __('اختر المورد.')]);
+            $m = app(\App\Services\PartyVoucherService::class)->create($supplier, $register, 'out', ['method' => 'cash', 'amount' => $amount], $user,
+                $notes ?? __('دفعة نقدية من درج :register', ['register' => $register->name]), 'pos');
+            $label = __('دفعة للمورد :name', ['name' => $supplier->name]);
+            $ref = $m->voucher_number;
+            $over = null;
+        } elseif ($data['kind'] === 'expense') {
+            $cash = FinancialAccount::find($register->cash_account_id);
             $overruns = rescue(fn () => app(Budgets::class)->overruns($user->establishment_id, 'expense_'.$data['expense_type'],
                 $register->branch_id, $register->department_id, $amount), [], true);
             if (collect($overruns)->contains('control', 'block')) {

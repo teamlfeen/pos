@@ -80,6 +80,7 @@ class RegisterSessionService
         return [
             'payments' => $this->payments($session),
             'online_cards' => $this->onlineCards($session),
+            'card_schemes' => $this->cardSchemes($session),
             'movements' => $this->movements($session),
             'voids' => ['count' => (int) $voids->sum('count'), 'amount' => round((float) $voids->sum('amount'), 2),
                 'cleared' => (int) ($voids['sale_cleared']->count ?? 0)],
@@ -101,15 +102,45 @@ class RegisterSessionService
     /** الدفع الإلكتروني في الوردية حسب نوع البطاقة (TAS-3933): مدى، فيزا، Apple Pay (مدى)…، وتابي وتمارا بأسمائهما */
     public function onlineCards(RegisterSession $session): array
     {
-        return InvoicePayment::query()->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')
+        $rows = InvoicePayment::query()->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')
             ->join('financial_accounts as fa', 'fa.id', '=', 'invoice_payments.financial_account_id')
             ->where('invoices.register_session_id', $session->id)->where('invoices.status', 'issued')->where('invoice_payments.method', 'transfer')
             ->get(['invoice_payments.amount', 'invoice_payments.meta', 'invoices.kind as doc_kind', 'fa.system_key'])
-            ->filter(fn ($p) => CashMovement::isOnlineAccount($p->system_key) && ! empty($p->meta['provider']))
-            ->groupBy(fn ($p) => StorePayments::labelFor($p->meta['provider'], $p->meta['brand'] ?? null, $p->meta['network'] ?? null))
+            ->filter(fn ($p) => CashMovement::isOnlineAccount($p->system_key) && ! empty($p->meta['provider']));
+        // دفعة بلا شبكة محفوظة في الفاتورة (Apple Pay قبل TAS-3933): شبكتها من الدفعة الإلكترونية نفسها (TAS-4134)
+        $missing = $rows->filter(fn ($p) => empty($p->meta['network']))->pluck('meta.online_payment_id')->filter()->unique();
+        $networks = $missing->isEmpty() ? collect() : \App\Models\OnlinePayment::whereKey($missing)->get(['id', 'brand', 'card_network', 'card_bin'])
+            ->mapWithKeys(fn ($o) => [$o->id => $o->card_network ?? StorePayments::network($o->brand === 'APPLEPAY' ? null : $o->brand, $o->card_bin)]);
+
+        return $rows
+            ->groupBy(fn ($p) => StorePayments::labelFor($p->meta['provider'], $p->meta['brand'] ?? null, $p->meta['network'] ?? $networks[$p->meta['online_payment_id'] ?? 0] ?? null))
             ->map(fn ($g, $label) => ['label' => $label, 'count' => $g->count(),
                 'net' => round((float) $g->sum(fn ($p) => $p->doc_kind === 'credit_note' ? -$p->amount : $p->amount), 2)])
             ->sortByDesc('net')->values()->all();
+    }
+
+    /**
+     * الشبكة في الوردية حسب نوع البطاقة (TAS-4134): الجهاز المربوط يرجع النوع (meta.card_scheme)، والجهاز اليدوي بما اختاره الكاشير
+     * (details.card_scheme). البيع موجب والمرتجع سالب. فارغة إن لم يُعرف نوع أي عملية، فلا يتكرر سطر «غير محدد» وحده.
+     *
+     * @return list<array{scheme: string, label: string, count: int, net: float}>
+     */
+    public function cardSchemes(RegisterSession $session): array
+    {
+        $rows = InvoicePayment::query()->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')
+            ->leftJoin('cash_movements as cm', 'cm.id', '=', 'invoice_payments.cash_movement_id')
+            ->where('invoices.register_session_id', $session->id)->where('invoices.status', 'issued')->where('invoice_payments.method', 'card')
+            ->get(['invoice_payments.amount', 'invoice_payments.meta', 'cm.details as mv_details', 'invoices.kind as doc_kind']);
+        $scheme = fn ($p) => PaymentMethods::cardScheme($p->meta['card_scheme'] ?? null) ?? strtolower((string) ($p->meta['card_scheme'] ?? ''))
+            ?: (PaymentMethods::cardScheme(json_decode((string) $p->mv_details, true)['card_scheme'] ?? null) ?? '');
+        $groups = $rows->groupBy($scheme);
+        if ($groups->keys()->filter()->isEmpty()) {
+            return [];
+        }
+
+        return $groups->map(fn ($g, $k) => ['scheme' => (string) $k, 'label' => PaymentMethods::cardSchemeLabel($k ?: null), 'count' => $g->count(),
+            'net' => round((float) $g->sum(fn ($p) => $p->doc_kind === 'credit_note' ? -$p->amount : $p->amount), 2)])
+            ->sortBy(fn ($r) => [$r['scheme'] === '' ? 1 : 0, -$r['net']])->values()->all();
     }
 
     public function payments(RegisterSession $session): array
@@ -144,11 +175,14 @@ class RegisterSessionService
      */
     public function movements(RegisterSession $session): array
     {
+        // المصروف بنوعه (TAS-4134): «مصروف — مستلزمات تشغيل»، فيظهر الشراء النثري والضيافة وغيرهما منفصلة
         return CashMovement::where('register_session_id', $session->id)->whereNotIn('category', ['sale', 'sale_return'])
-            ->selectRaw('category, direction, SUM(amount) as total, COUNT(*) as n')->groupBy('category', 'direction')->get()
-            ->groupBy('category')->map(fn ($g, $cat) => [
-                'category' => (string) $cat,
-                'label' => __(CashMovement::CATEGORIES[$cat] ?? (string) $cat),
+            ->selectRaw("category, CASE WHEN category = 'expense' THEN COALESCE(expense_type, 'other') ELSE NULL END as etype, direction, SUM(amount) as total, COUNT(*) as n")
+            ->groupByRaw("category, CASE WHEN category = 'expense' THEN COALESCE(expense_type, 'other') ELSE NULL END, direction")->get()
+            ->groupBy(fn ($r) => $r->category.($r->etype ? ':'.$r->etype : ''))->map(fn ($g, $key) => [
+                'category' => (string) $g->first()->category,
+                'label' => $g->first()->etype ? __('مصروف — :type', ['type' => __(CashMovement::EXPENSE_TYPES[$g->first()->etype] ?? $g->first()->etype)])
+                    : __(CashMovement::CATEGORIES[$g->first()->category] ?? (string) $g->first()->category),
                 'in' => round((float) $g->where('direction', 'in')->sum('total'), 2),
                 'out' => round((float) $g->where('direction', 'out')->sum('total'), 2),
                 'count' => (int) $g->sum('n'),

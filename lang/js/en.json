@@ -2173,5 +2173,8 @@
     "محاذاة لليسار": "Align left",
     "اسحب لتغيير الحجم": "Drag to resize",
     "وقّع داخل الإطار أولًا": "Sign inside the box first",
-    "تعذّر عرض المستند. أعد تحميل الصفحة، وإن تكرر فارفع الملف مرة أخرى.": "The document could not be shown. Reload the page, and if it happens again, upload the file again."
+    "تعذّر عرض المستند. أعد تحميل الصفحة، وإن تكرر فارفع الملف مرة أخرى.": "The document could not be shown. Reload the page, and if it happens again, upload the file again.",
+    "اختر :x.": "Choose :x.",
+    "مصروف أو شراء نثري للمحل (مستلزمات، ضيافة، صيانة…) يُدفع من الدرج ويُسجَّل على الوردية والقسم بنوعه.": "A shop expense or petty purchase (supplies, hospitality, maintenance…) paid from the drawer and recorded on the shift and department by its type.",
+    "دفعة نقدية لمورد من الدرج بسند صرف: تُخفّض مستحقه وتُسدَّد بها أقدم فواتيره.": "A cash payment to a supplier from the drawer with a payment voucher: it reduces what they are owed and settles their oldest invoices."
 }

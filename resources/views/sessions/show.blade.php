@@ -24,9 +24,18 @@
             <div class="overflow-x-auto"><table class="table">
                 <thead><tr><th>{{ __('الطريقة') }}</th><th>{{ __('داخل') }}</th><th>{{ __('خارج') }}</th><th class="text-end">{{ __('الصافي') }}</th></tr></thead>
                 <tbody>@foreach ($summary['methods'] as $k => $row)<tr><td>{{ __($m[$k]) }}</td><td class="tabular-nums text-emerald-600">{{ $f($row['in']) }}</td><td class="tabular-nums text-rose-600">{{ $f($row['out']) }}</td><td class="text-end font-semibold tabular-nums">{{ $f($row['net']) }}</td></tr>
+                    @if ($k === 'card')@foreach ($summary['card_schemes'] ?? [] as $c)<tr class="text-xs text-slate-500" data-card-scheme><td class="ps-6">{{ $c['label'] }} ({{ $c['count'] }})</td><td></td><td></td><td class="text-end tabular-nums">{{ $f($c['net']) }}</td></tr>@endforeach @endif
                     @if ($k === 'online')@foreach ($summary['online_cards'] ?? [] as $c)<tr class="text-xs text-slate-500" data-online-card><td class="ps-6">{{ $c['label'] }} ({{ $c['count'] }})</td><td></td><td></td><td class="text-end tabular-nums">{{ $f($c['net']) }}</td></tr>@endforeach @endif
                 @endforeach</tbody>
             </table></div>
+            @if (! empty($summary['movements']))
+                {{-- حركات الصندوق غير البيع بأنواعها (TAS-4134): المصروف بنوعه، ودفعات الموردين، والسلف، والعهد، والسحب والإيداع --}}
+                <div class="mb-2 mt-6 font-bold">{{ __('حركات الصندوق الأخرى') }}</div>
+                <div class="overflow-x-auto"><table class="table" data-movements>
+                    <thead><tr><th>{{ __('النوع') }}</th><th>{{ __('داخل') }}</th><th>{{ __('خارج') }}</th><th class="text-end">{{ __('الصافي') }}</th></tr></thead>
+                    <tbody>@foreach ($summary['movements'] as $mv)<tr><td>{{ $mv['label'] }} <span class="text-xs text-slate-500">({{ $mv['count'] }})</span></td><td class="tabular-nums text-emerald-600">{{ $mv['in'] ? $f($mv['in']) : '' }}</td><td class="tabular-nums text-rose-600">{{ $mv['out'] ? $f($mv['out']) : '' }}</td><td class="text-end font-semibold tabular-nums">{{ $f($mv['in'] - $mv['out']) }}</td></tr>@endforeach</tbody>
+                </table></div>
+            @endif
             <div class="mb-2 mt-6 font-bold">{{ __('أجهزة الشبكة') }}</div>
             <div class="overflow-x-auto"><table class="table">
                 <thead><tr><th>{{ __('الجهاز') }}</th><th>TID</th><th>{{ __('عدد العمليات') }}</th><th class="text-end">{{ __('الصافي') }}</th></tr></thead>

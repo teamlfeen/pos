@@ -77,6 +77,7 @@
         @isset($summary['payments'])
             @forelse ($summary['payments'] as $p)
                 <tr class="b"><td>{{ $p['label'] }} ({{ $p['count'] }})</td><td class="n">{{ $f($p['net']) }}</td></tr>
+                @if ($p['method'] === 'card')@foreach ($summary['card_schemes'] ?? [] as $c)<tr class="sm"><td>· {{ $c['label'] }} ({{ $c['count'] }})</td><td class="n">{{ $f($c['net']) }}</td></tr>@endforeach @endif
                 @if (str_starts_with($p['label'], __('دفع إلكتروني')))@foreach ($summary['online_cards'] ?? [] as $c)<tr class="sm"><td>· {{ $c['label'] }} ({{ $c['count'] }})</td><td class="n">{{ $f($c['net']) }}</td></tr>@endforeach @endif
                 @if ($p['refunds'] > 0)<tr class="sm"><td colspan="2">{{ __('بيع') }} {{ $f($p['sales']) }} · {{ __('مرتجع') }} {{ $f($p['refunds']) }}</td></tr>@endif
             @empty

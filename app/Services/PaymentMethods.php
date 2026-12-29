@@ -39,6 +39,7 @@ class PaymentMethods
         'sender_bank' => ['البنك المحوَّل منه', 'text'],
         'transfer_date' => ['تاريخ التحويل', 'date'],
         'card_last4' => ['آخر 4 أرقام من البطاقة', 'last4'],
+        'card_scheme' => ['نوع البطاقة', 'card_scheme'],
         'payer_phone' => ['جوال الدافع', 'phone'],
         'payer_id' => ['رقم هوية الدافع', 'id'],
     ];
@@ -58,7 +59,7 @@ class PaymentMethods
     /** ما يُتاح لكل نوع من الحقول والمرفقات */
     public const TYPE_FIELDS = [
         'cash' => ['reference', 'payer_phone', 'payer_id'],
-        'card' => ['reference', 'card_last4', 'payer_phone'],
+        'card' => ['card_scheme', 'reference', 'card_last4', 'payer_phone'],
         'bank' => ['reference', 'sender_name', 'sender_bank', 'transfer_date', 'payer_phone', 'payer_id'],
         'wallet' => ['reference', 'sender_name', 'payer_phone'],
         'bnpl' => ['reference', 'payer_phone', 'payer_id'],
@@ -77,7 +78,7 @@ class PaymentMethods
     /** الافتراضي يطابق السلوك السابق: التحويل والمحفظة والتقسيط برقم مرجع إجباري، والشبكة اختياري */
     public const DEFAULTS = [
         'cash' => [],
-        'card' => ['fields' => ['reference' => 'optional']],
+        'card' => ['fields' => ['card_scheme' => 'optional', 'reference' => 'optional']],
         'bank' => ['fields' => ['reference' => 'required']],
         'wallet' => ['fields' => ['reference' => 'required']],
         'bnpl' => ['fields' => ['reference' => 'required']],
@@ -85,6 +86,35 @@ class PaymentMethods
     ];
 
     public const LEVELS = ['optional', 'required'];
+
+    /**
+     * أنواع البطاقة في الشبكة (TAS-4134): يختارها الكاشير للجهاز غير المربوط، ويرجعها الجهاز المربوط بنفسه (card_scheme).
+     * Apple Pay يُختار يدويًا فقط، فالجهاز المربوط يرجع شبكة البطاقة التي خلفه.
+     */
+    public const CARD_SCHEMES = ['mada' => 'مدى', 'visa' => 'Visa', 'mastercard' => 'Mastercard', 'applepay' => 'Apple Pay', 'amex' => 'American Express', 'other' => 'أخرى'];
+
+    /** رمز نوع البطاقة من قيمة حرة (التطبيق أو نسخة قديمة): mada أو «مدى» أو MASTER… وnull إن لم يُعرف */
+    public static function cardScheme(?string $value): ?string
+    {
+        $v = strtolower(preg_replace('/[\s_-]+/u', '', (string) $value));
+
+        return match (true) {
+            $v === '' => null,
+            in_array($v, ['mada', 'مدى'], true) => 'mada',
+            in_array($v, ['visa', 'فيزا'], true) => 'visa',
+            in_array($v, ['mastercard', 'master', 'mc', 'ماستركارد', 'ماستر'], true) => 'mastercard',
+            in_array($v, ['applepay', 'apple', 'أبلباي', 'ابلباي'], true) => 'applepay',
+            in_array($v, ['amex', 'americanexpress'], true) => 'amex',
+            in_array($v, ['other', 'أخرى', 'اخرى'], true) => 'other',
+            default => null,
+        };
+    }
+
+    /** اسم نوع البطاقة للعرض: من الأنواع اليدوية، وإلا من رموز أجهزة الشبكة */
+    public static function cardSchemeLabel(?string $scheme): string
+    {
+        return $scheme ? (isset(self::CARD_SCHEMES[$scheme]) ? __(self::CARD_SCHEMES[$scheme]) : \App\Models\TerminalTransaction::schemeLabel($scheme)) : __('غير محدد');
+    }
 
     public const MAX_FILE_KB = 5120;
 
@@ -118,10 +148,15 @@ class PaymentMethods
         return self::clean($type, is_array($saved) ? $saved : self::DEFAULTS[$type] ?? []);
     }
 
-    /** قواعد الطريقة: إعدادها الخاص، وإلا إعداد النوع */
+    /** قواعد الطريقة: إعدادها الخاص، وإلا إعداد النوع. الجهاز المربوط لا يُسأل عن نوع البطاقة، فهو يرجعه بنفسه */
     public static function rulesFor(?Establishment $est, string $type, FinancialAccount|PaymentTerminal|null $leaf = null): array
     {
-        return is_array($leaf?->requirements) ? self::clean($type, $leaf->requirements) : self::typeRules($est, $type);
+        $rules = is_array($leaf?->requirements) ? self::clean($type, $leaf->requirements) : self::typeRules($est, $type);
+        if ($leaf instanceof PaymentTerminal && $leaf->isIntegrated()) {
+            unset($rules['fields']['card_scheme']);
+        }
+
+        return $rules;
     }
 
     /** للواجهات وAPI: الحقول والمرفقات المطلوبة بأسمائها */
@@ -131,7 +166,7 @@ class PaymentMethods
             'fields' => collect($rules['fields'] ?? [])->map(fn ($level, $key) => [
                 'key' => $key, 'label' => __($key === 'reference' ? self::REFERENCE_LABELS[$type] : self::FIELDS[$key][0]),
                 'input' => self::FIELDS[$key][1], 'required' => $level === 'required',
-            ])->values()->all(),
+            ] + ($key === 'card_scheme' ? ['options' => collect(self::CARD_SCHEMES)->map(fn ($l, $k) => ['value' => $k, 'label' => __($l)])->values()->all()] : []))->values()->all(),
             'attachments' => collect($rules['attachments'] ?? [])->map(fn ($level, $key) => [
                 'key' => $key, 'label' => __(self::ATTACHMENTS[$key]), 'required' => $level === 'required',
             ])->values()->all(),
@@ -254,6 +289,7 @@ class PaymentMethods
             $value = strtr($value, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
             $bad = match (self::FIELDS[$key][1]) {
                 'last4' => ! preg_match('/^\d{4}$/', $value) ? __(':field 4 أرقام.', ['field' => $label]) : null,
+                'card_scheme' => ($value = self::cardScheme($value) ?? '') === '' ? __('اختر :field.', ['field' => $label]) : null,
                 'phone' => ! preg_match('/^(\+?966|0)?5\d{8}$/', preg_replace('/[\s-]/', '', $value)) ? __(':field غير صحيح (مثل 05xxxxxxxx).', ['field' => $label]) : null,
                 'id' => ! preg_match('/^[12]\d{9}$/', $value) ? __(':field 10 أرقام تبدأ بـ 1 أو 2.', ['field' => $label]) : null,
                 'date' => Validator::make(['d' => $value], ['d' => 'date_format:Y-m-d|before_or_equal:today|after:2000-01-01'])->fails() ? __(':field غير صحيح.', ['field' => $label]) : null,

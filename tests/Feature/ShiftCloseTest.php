@@ -69,7 +69,8 @@ class ShiftCloseTest extends TestCase
         $this->sell([['method' => 'cash', 'amount' => $total]]);
         $this->sell([['method' => 'transfer', 'amount' => $total, 'financial_account_id' => $tabby->id, 'reference' => 'TB-1']]);
         $session = $this->register->openSession;
-        $before = collect($this->shift()['session']['summary']['movements'])->firstWhere('category', 'expense') ?? ['out' => 0, 'count' => 0];
+        // المصروف بنوعه (TAS-4134): بلا نوع = «مصروف — أخرى»
+        $before = collect($this->shift()['session']['summary']['movements'])->firstWhere('label', 'مصروف — أخرى') ?? ['out' => 0, 'count' => 0];
         CashMovement::create([
             'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'cash_register_id' => $this->register->id,
             'register_session_id' => $session->id, 'direction' => 'out', 'method' => 'cash', 'amount' => 35, 'financial_account_id' => $this->register->cash_account_id,
@@ -82,8 +83,8 @@ class ShiftCloseTest extends TestCase
         $this->assertEquals($total, $byLabel['تابي']['net']);
         $this->assertSame(1, $byLabel['تابي']['count']);
         $this->assertArrayNotHasKey('شبكة', $byLabel->all()); // لا تُعرض طريقة لم تُستخدم
-        $expense = collect($summary['movements'])->firstWhere('category', 'expense');
-        $this->assertSame('مصروف', $expense['label']);
+        $expense = collect($summary['movements'])->firstWhere('label', 'مصروف — أخرى');
+        $this->assertSame('expense', $expense['category']);
         $this->assertEquals($before['out'] + 35, $expense['out']);
         $this->assertSame($before['count'] + 1, $expense['count']);
         $this->assertNull(collect($summary['movements'])->firstWhere('category', 'sale')); // البيع في طرق الدفع لا هنا
