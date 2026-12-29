@@ -184,7 +184,7 @@ class RegisterSessionService
     }
 
     /** فئات الريال للعدّ (ورق ثم معدن) */
-    public const DENOMINATIONS = [500, 200, 100, 50, 20, 10, 5, 1, 2.0, 0.5, 0.25, 0.1, 0.05];
+    public const DENOMINATIONS = [500, 200, 100, 50, 20, 10, 5, 2.0, 1, 0.5, 0.25];
 
     /** [القيمة => العدد] → [{value, count, total}] للفئات المعروفة فقط، بترتيب الفئات */
     public static function countDenominations(array $denominations): array
