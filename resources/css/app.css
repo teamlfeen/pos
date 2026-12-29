@@ -619,25 +619,25 @@ dialog.store-sheet[open] { animation: sheet-up .28s cubic-bezier(.2, .8, .2, 1);
     .fill-num { @apply pointer-events-none absolute -bottom-5 inset-x-0 text-center text-xs text-slate-400; }
     /* الحقل: النص أسود دائمًا لأنه على ورق أبيض، حتى في الوضع الداكن */
     /* النص مكتوب على الصفحة مباشرة كأنه مطبوع (طلب حسن): بلا إطار ولا خلفية، وإطار متقطع خفيف عند المرور أو التحديد فقط */
-    .ff { @apply absolute rounded-[2px] text-black outline-1 outline-dashed outline-transparent; font-family: Cairo, sans-serif; font-size: calc(var(--pt, 1px) * var(--size, 11)); line-height: 1.5; }
-    .ff:hover { @apply outline-sky-500/50; }
-    .ff.ff-sel, .ff:focus-within { @apply z-10 outline-sky-600/80; }
-    .ff-check:not(.ff-on), .ff-sign:not(:has(img)) { @apply outline-sky-500/50; }
+    .fill-f { @apply absolute rounded-[2px] text-black outline-1 outline-dashed outline-transparent; font-family: Cairo, sans-serif; font-size: calc(var(--pt, 1px) * var(--size, 11)); line-height: 1.5; }
+    .fill-f:hover { @apply outline-sky-500/50; }
+    .fill-f.fill-f-sel, .fill-f:focus-within { @apply z-10 outline-sky-600/80; }
+    .fill-f-check:not(.fill-f-on), .fill-f-sign:not(:has(img)) { @apply outline-sky-500/50; }
     /* تعتيم خفيف على النص المكتوب في المحرر فقط (طلب حسن): يُعرف أنه قابل للضغط والتعديل والتكرار والنقل، ولا يظهر في PDF */
-    .ff-text, .ff-date { @apply bg-slate-900/[.06]; }
-    .ff textarea { @apply block size-full resize-none overflow-hidden border-0 bg-transparent p-0 text-black caret-sky-600 outline-none placeholder:text-slate-400; font: inherit; line-height: 1.5; }
-    .ff-check, .ff-sign { @apply cursor-pointer; touch-action: none; }
-    .ff-check svg { @apply size-full opacity-0; }
-    .ff-check.ff-on svg { @apply opacity-100; }
-    .ff-sign img { @apply pointer-events-none size-full object-contain; }
-    .ff-ph { @apply grid size-full place-items-center bg-sky-50/80 text-center text-xs text-sky-700; font-size: 11px; }
-    .ff-bar { @apply absolute bottom-full mb-1 hidden items-center gap-0.5 whitespace-nowrap rounded-lg bg-slate-900 p-0.5 text-white shadow-lg dark:bg-white dark:text-slate-900; font-size: 12px; line-height: 1; left: 0; }
-    .ff-end .ff-bar { left: auto; right: 0; } /* حقل في النصف الأيمن: الشريط يمتد نحو الوسط فلا يخرج عن الصفحة */
-    .ff-sel .ff-bar, .ff:focus-within .ff-bar { @apply flex; }
-    .ff-bar button, .ff-move { @apply grid size-7 place-items-center rounded-md hover:bg-white/15 dark:hover:bg-slate-900/10; }
-    .ff-bar svg { @apply size-4; }
-    .ff-move { @apply cursor-move; touch-action: none; }
-    .ff-tag { @apply max-w-40 truncate px-1.5 text-[11px] opacity-80; }
-    .ff-grip { @apply absolute -bottom-1.5 -right-1.5 hidden size-3 cursor-se-resize rounded-sm border-2 border-white bg-sky-600; touch-action: none; }
-    .ff-sel .ff-grip, .ff:focus-within .ff-grip { @apply block; }
+    .fill-f-text, .fill-f-date { @apply bg-slate-900/[.06]; }
+    .fill-f textarea { @apply block size-full resize-none overflow-hidden border-0 bg-transparent p-0 text-black caret-sky-600 outline-none placeholder:text-slate-400; font: inherit; line-height: 1.5; }
+    .fill-f-check, .fill-f-sign { @apply cursor-pointer; touch-action: none; }
+    .fill-f-check svg { @apply size-full opacity-0; }
+    .fill-f-check.fill-f-on svg { @apply opacity-100; }
+    .fill-f-sign img { @apply pointer-events-none size-full object-contain; }
+    .fill-f-ph { @apply grid size-full place-items-center bg-sky-50/80 text-center text-xs text-sky-700; font-size: 11px; }
+    .fill-f-bar { @apply absolute bottom-full mb-1 hidden items-center gap-0.5 whitespace-nowrap rounded-lg bg-slate-900 p-0.5 text-white shadow-lg dark:bg-white dark:text-slate-900; font-size: 12px; line-height: 1; left: 0; }
+    .fill-f-end .fill-f-bar { left: auto; right: 0; } /* حقل في النصف الأيمن: الشريط يمتد نحو الوسط فلا يخرج عن الصفحة */
+    .fill-f-sel .fill-f-bar, .fill-f:focus-within .fill-f-bar { @apply flex; }
+    .fill-f-bar button, .fill-f-move { @apply grid size-7 place-items-center rounded-md hover:bg-white/15 dark:hover:bg-slate-900/10; }
+    .fill-f-bar svg { @apply size-4; }
+    .fill-f-move { @apply cursor-move; touch-action: none; }
+    .fill-f-tag { @apply max-w-40 truncate px-1.5 text-[11px] opacity-80; }
+    .fill-f-grip { @apply absolute -bottom-1.5 -right-1.5 hidden size-3 cursor-se-resize rounded-sm border-2 border-white bg-sky-600; touch-action: none; }
+    .fill-f-sel .fill-f-grip, .fill-f:focus-within .fill-f-grip { @apply block; }
 }

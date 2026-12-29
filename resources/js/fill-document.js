@@ -292,7 +292,7 @@ if (root) {
         el.style.height = `${f.h * 100}%`;
         el.style.setProperty('--size', f.size);
         if (f.type === 'text' || f.type === 'date') el.style.fontFamily = FONTS[f.font] ?? FONTS.cairo;
-        el.classList.toggle('ff-end', f.x + f.w / 2 > 0.5);
+        el.classList.toggle('fill-f-end', f.x + f.w / 2 > 0.5);
     }
     // النص يُكتب على الصفحة مباشرة: عرض الحقل يتبع أطول سطر فيه، فلا يغطي مربع خفي ما حوله،
     // ويتسع من جهة بدايته (موضع الضغط) إلا إذا غيّر المستخدم عرضه يدويًا (fixed)
@@ -329,7 +329,7 @@ if (root) {
         const p = pageEls[f.page];
         if (!p) return;
         const el = document.createElement('div');
-        el.className = `ff ff-${f.type}`;
+        el.className = `fill-f fill-f-${f.type}`;
         el.tabIndex = -1;
         f.el = el;
         if (f.type === 'text' || f.type === 'date') {
@@ -373,11 +373,11 @@ if (root) {
     }
     function refresh(f) {
         if (f.type === 'check') {
-            f.el.classList.toggle('ff-on', f.value === '1');
+            f.el.classList.toggle('fill-f-on', f.value === '1');
             f.el.setAttribute('aria-checked', String(f.value === '1'));
         } else if (f.type === 'sign') {
             f.el.querySelector('img')?.remove();
-            f.el.querySelector('.ff-ph')?.remove();
+            f.el.querySelector('.fill-f-ph')?.remove();
             if (f.value) {
                 const img = new Image();
                 img.src = f.value;
@@ -385,7 +385,7 @@ if (root) {
                 f.el.prepend(img);
             } else {
                 const ph = document.createElement('span');
-                ph.className = 'ff-ph';
+                ph.className = 'fill-f-ph';
                 ph.textContent = __('اضغط للتوقيع');
                 f.el.prepend(ph);
             }
@@ -395,7 +395,7 @@ if (root) {
     // أدوات الحقل المحدد: سحب، وحجم، ومحاذاة، وحذف، ومقبض التكبير
     function chrome(f) {
         const bar = document.createElement('div');
-        bar.className = 'ff-bar';
+        bar.className = 'fill-f-bar';
         const btn = (label, html, fn) => {
             const b = document.createElement('button');
             b.type = 'button';
@@ -407,14 +407,14 @@ if (root) {
             return b;
         };
         const move = document.createElement('span');
-        move.className = 'ff-move';
+        move.className = 'fill-f-move';
         move.title = __('اسحب للتحريك');
         move.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>';
         bar.append(move);
         drag(move, f, 'move');
         if (f.bind) {
             const tag = document.createElement('span');
-            tag.className = 'ff-tag';
+            tag.className = 'fill-f-tag';
             tag.textContent = binds[f.bind]?.label ?? '';
             tag.title = __('يُحدَّث من بيانات المنشأة عند التعبئة من القالب');
             bar.append(tag);
@@ -433,7 +433,7 @@ if (root) {
         bar.append(btn(__('حذف'), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', () => remove(f)));
         f.el.append(bar);
         const grip = document.createElement('span');
-        grip.className = 'ff-grip';
+        grip.className = 'fill-f-grip';
         grip.title = __('اسحب لتغيير الحجم');
         f.el.append(grip);
         drag(grip, f, 'resize');
@@ -459,7 +459,7 @@ if (root) {
 
     function drag(handle, f, mode, onTap = null) {
         handle.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0 || (e.target.closest('.ff-bar') && handle === f.el)) return;
+            if (e.button !== 0 || (e.target.closest('.fill-f-bar') && handle === f.el)) return;
             e.preventDefault();
             e.stopPropagation();
             select(f);
@@ -505,9 +505,9 @@ if (root) {
 
     function select(f) {
         if (selected === f) return;
-        selected?.el?.classList.remove('ff-sel');
+        selected?.el?.classList.remove('fill-f-sel');
         selected = f;
-        f?.el?.classList.add('ff-sel');
+        f?.el?.classList.add('fill-f-sel');
         if (f && (f.type === 'text' || f.type === 'date')) {
             sizeValue.textContent = f.size;
             showFont(f.font ?? 'cairo');
@@ -708,7 +708,7 @@ if (root) {
     }
 
     // الضغط خارج الحقول يلغي التحديد
-    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.ff, .fill-bar, dialog')) select(null); });
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.fill-f, .fill-bar, dialog')) select(null); });
 
     // ---------- التحميل ----------
     (async () => {
