@@ -74,12 +74,9 @@ class PosPayLinkSettingsTest extends TestCase
     public function test_pos_methods_are_independent_of_the_store_checkout(): void
     {
         \App\Models\PlatformSetting::put('store_payments', ['card_mode' => 'each']); // كل نوع بخيار (التجميع في اختباره)
-        // التاجر أخفى تابي وتمارا من إتمام طلب المتجر، فيبقيان متاحين للرابط في نقطة البيع
-        $this->store->update(['payment_settings' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]);
-        $this->assertSame(['card'], app(StorePayments::class)->methods($this->store->fresh()));
         $this->assertSame(['mada', 'card', 'applepay', 'tabby', 'tamara'], $this->keys());
 
-        // ويختار لنقطة البيع مدى وتابي فقط
+        // ويختار لنقطة البيع مدى وتابي فقط، والمتجر يبقى بطرقه كلها
         $this->save(['methods' => ['mada', 'tabby']])->assertSessionHasNoErrors();
         $this->assertSame(['mada', 'tabby'], $this->keys());
         $this->sell(['applepay'])->assertStatus(422)->assertJsonValidationErrors('pay_link.methods');
@@ -97,6 +94,29 @@ class PosPayLinkSettingsTest extends TestCase
         $this->assertStringContainsString('data-pos-link="on"', $html);
         $this->assertStringContainsString('data-pl-method="tabby" data-state="off"', $html);
         $this->assertStringContainsString('data-pl-method="mada" data-state="on"', $html);
+    }
+
+    /** طلب حسن 29/12: تابي أوقفه التاجر من طرق الدفع وظل يظهر للكاشير في رابط نقطة البيع */
+    public function test_a_method_the_merchant_switched_off_never_reaches_the_cashier(): void
+    {
+        \App\Models\PlatformSetting::put('store_payments', ['card_mode' => 'each']);
+        $this->save(['methods' => ['mada', 'tabby', 'tamara']])->assertSessionHasNoErrors();
+        $this->assertSame(['mada', 'tabby', 'tamara'], $this->keys());
+
+        $this->store->update(['payment_settings' => ['tabby' => ['on' => false]] + (array) $this->store->fresh()->payment_settings]); // «إيقاف» من سطر تابي
+        $store = $this->store->fresh();
+        $this->assertFalse(StorePayments::setting($store, 'tabby')['on']);
+        $this->assertNotContains('tabby', app(StorePayments::class)->configured($store));
+        $this->assertSame(['mada', 'tamara'], $this->keys());
+        $this->sell(['tabby'])->assertStatus(422)->assertJsonValidationErrors('pay_link.methods');
+
+        $html = $this->actingAs($this->owner)->get(route('online-stores.payments', $store))->assertOk()->getContent();
+        $this->assertStringContainsString('data-pl-method="tabby" data-state="stopped"', $html);
+        $this->assertStringContainsString(__('موقوفة في طرق الدفع'), $html);
+
+        // تشغيله يعيده إلى الرابط باختيار التاجر السابق
+        $this->store->update(['payment_settings' => ['tabby' => ['on' => true]] + (array) $store->fresh()->payment_settings]);
+        $this->assertSame(['mada', 'tabby', 'tamara'], $this->keys());
     }
 
     public function test_the_merchant_switches_the_pos_link_off_and_on(): void

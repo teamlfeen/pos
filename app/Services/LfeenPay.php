@@ -137,7 +137,7 @@ class LfeenPay
     public function tree(OnlineStore $store, string $source = 'customer'): array
     {
         $allowed = $this->methodsFor($store, $source);
-        // رابط نقطة البيع: الطرق الجاهزة ولو أخفاها التاجر من إتمام الطلب، بأنواع البطاقة التي سمح بها
+        // رابط نقطة البيع: الطرق الجاهزة غير الموقوفة، بأنواع البطاقة التي سمح بها
         $pos = $this->methods($store) === [] && $allowed !== [] ? $this->posBrands($store) : null;
         $tree = array_map(fn ($g) => ['children' => array_values(array_filter($g['children'], fn ($c) => in_array($c['method'], $allowed, true)
             && ($pos === null || in_array($c['brand'] ?? null, $pos, true))))] + $g, $this->payments->methodTree($store, $pos === null ? null : $this->payments->configured($store)));

@@ -107,13 +107,19 @@ class StorePayments
     }
 
     /**
-     * الطرق الجاهزة في حساب المتجر (إضافتها مفعّلة، ومعتمدة أو بحساب خاص، ومفاتيحها صالحة) بلا اعتبار لإظهارها في إتمام الطلب،
-     * فيختار منها رابط نقطة البيع بإعداده المستقل (TAS-3008) @return list<string>
+     * الطرق الجاهزة في حساب المتجر (إضافتها مفعّلة، ومعتمدة أو بحساب خاص، ومفاتيحها صالحة)، فيختار منها رابط نقطة البيع بإعداده المستقل (TAS-3008).
+     * والطريقة التي أوقفها التاجر من سطرها في «الدفع الإلكتروني» موقوفة في كل مكان، فلا تصل إلى الكاشير ولا يُبدأ بها دفع (طلب حسن 29/12) @return list<string>
      */
     public function configured(OnlineStore $store): array
     {
         return array_values(array_filter(array_keys(self::METHODS), fn ($m) => Addons::storeOn($store, self::METHODS[$m][1])
-            && $this->allowed($store, $m) && $this->ready($store, $m)));
+            && (self::setting($store, $m)['on'] ?? true) && $this->allowed($store, $m) && $this->ready($store, $m)));
+    }
+
+    /** أوقف التاجر الطريقة من سطرها (بطاقات الرابط مدى وفيزا وApple Pay تتبع «البطاقة») */
+    public static function switchedOffByMerchant(OnlineStore $store, string $method): bool
+    {
+        return ! (self::setting($store, in_array($method, ['mada', 'applepay', 'cards'], true) ? 'card' : $method)['on'] ?? true);
     }
 
     /** الطرق التي يضبط لها التاجر حدود المبلغ في المتجر (TAS-3393)، والدفع عند الاستلام آخرًا */

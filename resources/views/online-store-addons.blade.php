@@ -413,8 +413,8 @@
                 <div class="sm:col-span-2 lg:col-span-4"><div class="text-xs text-slate-500">{{ __('طرق الدفع في الرابط') }}</div>
                     <div class="mt-1 flex flex-wrap gap-1.5">
                         @foreach ($plKeys as $m)
-                            @php $chosen = $plHas($pl['methods'], $m); $ready = $plHas($plReady, $m); @endphp
-                            <span @class(['badge', 'badge-good' => $pl['on'] && $chosen && $ready]) data-pl-method="{{ $m }}" data-state="{{ ! $ready ? 'unready' : ($chosen ? 'on' : 'off') }}">{{ $plNames[$m] }} · {{ ! $ready ? __('غير جاهزة في حسابك') : ($chosen ? __('مفعّلة') : __('موقوفة')) }}</span>
+                            @php $chosen = $plHas($pl['methods'], $m); $ready = $plHas($plReady, $m); $stopped = ! $ready && StorePayments::switchedOffByMerchant($store, $m); @endphp
+                            <span @class(['badge', 'badge-good' => $pl['on'] && $chosen && $ready]) data-pl-method="{{ $m }}" data-state="{{ $stopped ? 'stopped' : (! $ready ? 'unready' : ($chosen ? 'on' : 'off')) }}">{{ $plNames[$m] }} · {{ $stopped ? __('موقوفة في طرق الدفع') : (! $ready ? __('غير جاهزة في حسابك') : ($chosen ? __('مفعّلة') : __('موقوفة'))) }}</span>
                         @endforeach
                     </div>
                 </div>
@@ -424,7 +424,7 @@
                 <div data-pl-after><div class="text-xs text-slate-500">{{ __('بعد نجاح الدفع') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::afterLabels()[$pl['after']] }}</div></div>
             </div>
             <x-platform-lock :lock="$plLock" control="pay_link" class="mt-2" />
-            <p class="mt-2 text-xs text-slate-500">{{ __('طرق الرابط مستقلة عن إتمام طلب المتجر: يمكنك مثلًا إتاحة تابي في نقطة البيع وإخفاءه من المتجر. والطريقة غير الجاهزة تحتاج تفعيل إضافتها وإعداد حسابها أعلاه.') }}</p>
+            <p class="mt-2 text-xs text-slate-500">{{ __('تختار طرق الرابط مستقلة عن إتمام طلب المتجر، من طرق الدفع المفعّلة. والطريقة التي أوقفتها لا تظهر للكاشير، وغير الجاهزة تحتاج تفعيل إضافتها وإعداد حسابها أعلاه.') }}</p>
         </section>
         <x-form-dialog id="dlg-pos-link" :label="__('رابط الدفع في نقطة البيع')" :action="route('online-stores.pos-link.update', $store)">
             <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" @disabled($plLock)> <b>{{ __('إتاحة رابط الدفع للكاشير في نافذة الدفع') }}</b></label>
