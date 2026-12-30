@@ -217,7 +217,7 @@
                     <div><span class="label">{{ __('خريطة الموقع (Sitemap)') }}</span>{!! $copy(\App\Support\StoreDomain::route('store.sitemap', $store->slug), __('خريطة الموقع')) !!}</div>
                     <div>
                         <label class="label" for="mk-robots">{{ __('قواعد الزحف (robots.txt)') }}</label>
-                        <textarea id="mk-robots" name="robots" rows="6" class="input text-left font-mono text-xs placeholder:text-left" dir="ltr" maxlength="3000" placeholder="User-agent: *&#10;Disallow: /s/*/checkout">{{ old('robots', $set['robots']) }}</textarea>
+                        <textarea id="mk-robots" name="robots" rows="6" class="input text-left font-mono text-xs placeholder:text-left" dir="ltr" maxlength="3000" placeholder="Disallow: /s/*/checkout&#10;Disallow: /s/*/account">{{ old('robots', $set['robots']) }}</textarea>
                         <p class="mt-1 text-xs text-slate-500">{{ __('تُطبّق على نطاقك الخاص (yourstore.com/robots.txt)، ويُضاف إليها سطر خريطة الموقع تلقائيًا. الأسطر المقبولة: User-agent، Allow، Disallow، Crawl-delay. اتركها فارغة للقواعد المقترحة.') }}</p>
                     </div>
                 </section>
