@@ -126,7 +126,7 @@ class StoreNav
                 ['البريد الإلكتروني', route('mail-accounts.index'), 'العنوان الذي تُرسل منه رسائل المتجر'],
             ]],
             ['marketing', 'التسويق والتحليلات', 'أدوات القياس والإعلانات، والكتالوجات، ومصدر كل طلب.', 'M4 19V9M10 19V5M16 19v-7M22 19H2', [
-                ['الأدوات والربط', route('online-stores.marketing', $s), 'Google وMeta وTikTok وSnapchat وX وأدوات تحليل السلوك'],
+                ['الأدوات والربط', route('online-stores.marketing', $s), 'Google، Meta، TikTok، Snapchat، X، وأدوات تحليل السلوك'],
                 ['الأحداث', route('online-stores.marketing', [$s, 'tab' => 'events']), 'ما يُرسل من الزيارة حتى الشراء والاسترداد'],
                 ['الكتالوجات والروابط', route('online-stores.marketing', [$s, 'tab' => 'catalog']), 'كتالوج لكل منصة، وروابط الحملات المختصرة، وrobots.txt'],
                 ['التقارير التسويقية', route('online-stores.marketing', [$s, 'tab' => 'reports']), 'المبيعات لكل قناة والعائد على الإنفاق'],

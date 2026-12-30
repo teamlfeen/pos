@@ -64,21 +64,21 @@ class MarketingTools
             'id' => ['معرّف البكسل (Pixel ID)', '123456789012345', '/^\d{8,20}$/', true, false],
             'token' => ['رمز الوصول (Access Token)', 'EAAB…', '/^[A-Za-z0-9_-]{20,400}$/', true, true],
             'test_code' => ['رمز أحداث الاختبار (اختياري)', 'TEST12345', '/^[A-Za-z0-9]{4,20}$/', false, false],
-        ], '*', 'الإرسال من الخادم، فلا تضيع التحويلات مع مانعات الإعلانات.'],
+        ], ['purchase'], 'الإرسال من الخادم، فلا تضيع التحويلات مع مانعات الإعلانات.'],
         'tiktok' => ['TikTok Pixel', 'ads', [
             'id' => ['معرّف البكسل', 'CXXXXXXXXXXXXXXXXXXX', '/^[A-Z0-9]{10,30}$/i', true, false],
-        ], '*', ''],
+        ], ['page_view', 'search', 'view_item', 'add_to_wishlist', 'add_to_cart', 'begin_checkout', 'add_payment_info', 'purchase'], ''],
         'tiktok_api' => ['TikTok Events API', 'ads', [
             'id' => ['معرّف البكسل', 'CXXXXXXXXXXXXXXXXXXX', '/^[A-Z0-9]{10,30}$/i', true, false],
             'token' => ['رمز الوصول (Access Token)', 'xxxxxxxxxxxxxxxxxxxxxxxx', '/^[A-Za-z0-9_-]{20,400}$/', true, true],
             'test_code' => ['رمز أحداث الاختبار (اختياري)', 'TEST12345', '/^[A-Za-z0-9]{4,20}$/', false, false],
-        ], '*', 'الإرسال من الخادم بالربط اليدوي.'],
+        ], ['purchase'], 'الإرسال من الخادم بالربط اليدوي.'],
         'snap' => ['Snapchat Ads', 'ads', [
             'org' => ['معرّف المؤسسة (Organization ID)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', '/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i', false, false],
             'account' => ['معرّف الحساب الإعلاني (Ad Account ID)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', '/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i', false, false],
             'id' => ['معرّف البكسل (Pixel ID)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', '/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i', true, false],
             'token' => ['رمز Conversions API (اختياري، للإرسال من الخادم)', 'xxxxxxxxxxxxxxxxxxxxxxxx', '/^[A-Za-z0-9._-]{20,600}$/', false, true],
-        ], '*', 'من Snapchat Ads Manager ← Events Manager.'],
+        ], ['page_view', 'search', 'view_item_list', 'view_item', 'add_to_wishlist', 'add_to_cart', 'begin_checkout', 'add_payment_info', 'purchase'], 'من Snapchat Ads Manager ← Events Manager.'],
         'x' => ['X Pixel', 'ads', [
             'id' => ['معرّف البكسل', 'o1abc', '/^[a-z0-9]{4,10}$/i', true, false],
             // معرّف حدث X لكل حدث يختاره التاجر: tw-<pixel>-<event>

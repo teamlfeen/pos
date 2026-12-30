@@ -34,7 +34,7 @@
                         @foreach ($items as $k)
                             @php [$st, $stText, $stDetail] = MarketingTools::state($store, $k, $set); $on = $set['tools'][$k]['on'] ?? false; $builtin = in_array($k, MarketingTools::BUILTIN, true); @endphp
                             <li class="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5" data-mk-tool="{{ $k }}" data-state="{{ $st }}">
-                                <div class="min-w-0 flex-1">
+                                <div class="w-full min-w-0 sm:w-auto sm:flex-1">
                                     <div class="flex flex-wrap items-center gap-2"><span class="font-semibold" dir="ltr">{{ $T[$k][0] }}</span><span class="{{ $tone[$st] }}">{{ $stText }}</span></div>
                                     <p class="mt-0.5 text-xs text-slate-500">
                                         @if ($k === 'gsc')
@@ -101,7 +101,7 @@
                         <label class="label" for="mk-{{ $k }}-{{ $f }}">{{ __($label) }}</label>
                         @if ($secret)
                             @php $saved = in_array($f, $secrets[$k] ?? [], true); @endphp
-                            <input id="mk-{{ $k }}-{{ $f }}" name="{{ $f }}" type="password" class="input font-mono text-sm" dir="ltr" maxlength="600" autocomplete="new-password" placeholder="{{ $saved ? __('محفوظ — اتركه فارغًا لإبقائه') : $example }}" @if ($required && ! $saved) required @endif>
+                            <input id="mk-{{ $k }}-{{ $f }}" name="{{ $f }}" type="password" class="input font-mono text-sm placeholder:font-sans" dir="ltr" maxlength="600" autocomplete="new-password" placeholder="{{ $saved ? __('محفوظ — اتركه فارغًا لإبقائه') : $example }}" @if ($required && ! $saved) required @endif>
                             @if ($saved)<label class="mt-1.5 flex items-center gap-2 text-xs text-slate-500"><input type="checkbox" name="forget_{{ $f }}" value="1" class="size-3.5"> {{ __('حذف الرمز المحفوظ') }}</label>@endif
                         @else
                             <input id="mk-{{ $k }}-{{ $f }}" name="{{ $f }}" value="{{ $set['tools'][$k][$f] ?? (in_array($k, ['meta_capi', 'tiktok_api'], true) && $f === 'id' ? ($set['tools'][$k === 'meta_capi' ? 'meta' : 'tiktok']['id'] ?? '') : '') }}" class="input font-mono text-sm" dir="ltr" maxlength="200" placeholder="{{ $example }}" autocomplete="off" @required($required)>
@@ -109,7 +109,7 @@
                     </div>
                 @endforeach
                 @if ($k === 'snap')
-                    <p class="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 sm:col-span-2 dark:bg-slate-800/60 dark:text-slate-300">{{ __('تجد المؤسسة والحساب الإعلاني والبكسل في Snapchat Ads Manager ← Business Details وEvents Manager. ورمز Conversions API من Events Manager ← Conversions API Token.') }}</p>
+                    <p class="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 sm:col-span-2 dark:bg-slate-800/60 dark:text-slate-300">{{ __('تجد المؤسسة والحساب الإعلاني في Snapchat Ads Manager ← Business Details، والبكسل في Events Manager. ورمز Conversions API من Events Manager ← Conversions API Token.') }}</p>
                 @elseif (in_array($k, ['meta_capi', 'tiktok_api'], true))
                     <p class="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 sm:col-span-2 dark:bg-slate-800/60 dark:text-slate-300">{{ __('يُرسل الشراء من الخادم بمعرّف الحدث نفسه الذي يرسله البكسل في المتصفح، فتحتسبه المنصة مرة واحدة. ورمز الاختبار يجعل الأحداث تظهر في «أحداث الاختبار» فقط.') }}</p>
                 @endif
@@ -127,7 +127,7 @@
                 </div>
                 <ul class="divide-y divide-slate-200 dark:divide-slate-800">
                     @foreach (MarketingTools::EVENTS as $ev => $label)
-                        @php $to = collect($act)->keys()->filter(fn ($k) => in_array($ev, MarketingTools::eventsFor($k, [$ev]), true) && ($ev !== 'refund' || $k === 'ga4'))->map(fn ($k) => $T[$k][0]); @endphp
+                        @php $to = collect($act)->keys()->filter(fn ($k) => in_array($ev, MarketingTools::eventsFor($k, [$ev]), true) && ($ev !== 'refund' || $k === 'ga4') && ($k !== 'x' || $ev === 'page_view' || ! empty($set['tools']['x']['events'][$ev])))->map(fn ($k) => $T[$k][0]); @endphp
                         <li><label class="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-slate-50 sm:px-5 dark:hover:bg-slate-800/40">
                             <input type="checkbox" name="events[]" value="{{ $ev }}" class="mt-1 size-4 shrink-0 accent-slate-900 dark:accent-white" @checked(in_array($ev, $set['events'], true))>
                             <span class="min-w-0 flex-1">
@@ -142,7 +142,7 @@
                 <section class="card space-y-3">
                     <h2 class="text-base font-bold">{{ __('طريقة الإرسال') }}</h2>
                     <label class="fd-check"><input type="checkbox" name="server" value="1" @checked($set['server'])>
-                        <span><span class="block font-medium">{{ __('الإرسال من الخادم أيضًا') }}</span><span class="text-xs text-slate-500">{{ __('الشراء والاسترداد يُرسلان من الخادم إلى GA4 وMeta وTikTok وSnapchat حين تحفظ رموزها، فلا تضيع التحويلات مع مانعات الإعلانات.') }}</span></span></label>
+                        <span><span class="block font-medium">{{ __('الإرسال من الخادم أيضًا') }}</span><span class="text-xs text-slate-500">{{ __('الشراء والاسترداد يُرسلان من الخادم أيضًا إلى الأدوات التي حفظت رموزها (GA4، Meta، TikTok، Snapchat)، فلا تضيع التحويلات مع مانعات الإعلانات.') }}</span></span></label>
                     <ul class="list-disc space-y-1 ps-5 text-xs text-slate-600 dark:text-slate-300">
                         <li>{{ __('الشراء يُحتسب مرة واحدة لكل طلب: يحمل معرّف الحدث نفسه في المتصفح والخادم، ولا يُرسل ثانيةً إذا فتح العميل صفحة طلبه مرة أخرى.') }}</li>
                         <li>{{ __('مع Google Tag Manager تصل كل الأحداث إلى طبقة البيانات (dataLayer) بصيغة التجارة الإلكترونية في GA4.') }}</li>
@@ -181,7 +181,7 @@
                     @else
                         <ul class="divide-y divide-slate-200 dark:divide-slate-800">
                             @foreach ($links as $l)
-                                <li class="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5" data-mk-link="{{ $l->code }}">
+                                <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5" data-mk-link="{{ $l->code }}" data-clicks="{{ $l->clicks }}">
                                     <div class="min-w-0 flex-1">
                                         <a href="{{ $l->shortUrl($store) }}" target="_blank" class="block truncate font-mono text-sm font-semibold underline" dir="ltr">{{ $l->shortUrl($store) }}</a>
                                         <p class="mt-0.5 truncate text-xs text-slate-500" dir="ltr">{{ $l->target }}@if ($l->utm_source) · {{ collect($l->only(\App\Models\StoreShortLink::UTM))->filter()->join(' / ') }}@endif</p>
@@ -199,7 +199,7 @@
                 </section>
             </div>
 
-            <form method="POST" action="{{ route('online-stores.marketing.catalog', $store) }}" class="space-y-4" data-mk-catalog>
+            <form method="POST" action="{{ route('online-stores.marketing.catalog', $store) }}" class="space-y-4 pb-20" data-mk-catalog>{{-- مسافة تحت «حفظ» كي لا يغطيه زر المساعدة العائم --}}
                 @csrf @method('PUT')
                 @php $base = $store->establishment->currency ?? 'SAR'; $cur = old('currency', $set['catalog']['currency'] ?? $base); @endphp
                 <section class="card grid gap-3 sm:grid-cols-2">
@@ -217,8 +217,8 @@
                     <div><span class="label">{{ __('خريطة الموقع (Sitemap)') }}</span>{!! $copy(\App\Support\StoreDomain::route('store.sitemap', $store->slug), __('خريطة الموقع')) !!}</div>
                     <div>
                         <label class="label" for="mk-robots">{{ __('قواعد الزحف (robots.txt)') }}</label>
-                        <textarea id="mk-robots" name="robots" rows="6" class="input font-mono text-xs" dir="ltr" maxlength="3000" placeholder="User-agent: *&#10;Disallow: /s/*/checkout">{{ old('robots', $set['robots']) }}</textarea>
-                        <p class="mt-1 text-xs text-slate-500">{{ __('تُطبّق على نطاقك الخاص (yourstore.com/robots.txt)، ويُضاف إليها سطر خريطة الموقع تلقائيًا. الأسطر المقبولة: User-agent وAllow وDisallow وCrawl-delay. اتركها فارغة للقواعد المقترحة.') }}</p>
+                        <textarea id="mk-robots" name="robots" rows="6" class="input text-left font-mono text-xs placeholder:text-left" dir="ltr" maxlength="3000" placeholder="User-agent: *&#10;Disallow: /s/*/checkout">{{ old('robots', $set['robots']) }}</textarea>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('تُطبّق على نطاقك الخاص (yourstore.com/robots.txt)، ويُضاف إليها سطر خريطة الموقع تلقائيًا. الأسطر المقبولة: User-agent، Allow، Disallow، Crawl-delay. اتركها فارغة للقواعد المقترحة.') }}</p>
                     </div>
                 </section>
                 <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
@@ -275,7 +275,7 @@
                                         <tr data-mk-channel="{{ $row['channel'] }}">
                                             <td class="px-4 py-2 font-medium sm:px-5">{{ $row['label'] }}</td><td class="px-3 py-2 text-end tabular-nums">{{ $row['orders'] }}</td><td class="px-3 py-2 text-end tabular-nums">{{ $money($row['sales']) }}</td>
                                             <td class="px-3 py-2 text-end tabular-nums">{{ $money($row['aov']) }}</td><td class="px-3 py-2 text-end tabular-nums">{{ $row['spend'] ? $money($row['spend']) : '—' }}</td>
-                                            <td class="px-4 py-2 text-end font-semibold tabular-nums sm:px-5">{{ $row['roas'] !== null ? number_format($row['roas'], 2).'×' : '—' }}</td>
+                                            <td class="px-4 py-2 text-end font-semibold tabular-nums sm:px-5"><span dir="ltr">{{ $row['roas'] !== null ? number_format($row['roas'], 2).'×' : '—' }}</span></td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -300,7 +300,7 @@
                                     @if ($journey)
                                         <ol class="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300" aria-label="{{ __('رحلة العميل') }}">
                                             @foreach ($journey as $i => $t)
-                                                @if ($i)<li aria-hidden="true" class="text-slate-400">←</li>@endif
+                                                @if ($i)<li aria-hidden="true" class="inline-block text-slate-400 rtl:-scale-x-100">→</li>@endif
                                                 <li class="rounded-full bg-slate-100 px-2 py-0.5 dark:bg-slate-800" dir="auto">{{ MarketingReport::touchText($t) }}</li>
                                             @endforeach
                                         </ol>

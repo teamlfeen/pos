@@ -21,7 +21,7 @@ class Attribution
     public const CHANNELS = [
         'google' => 'Google Ads', 'meta' => 'Meta', 'tiktok' => 'TikTok', 'snap' => 'Snapchat', 'x' => 'X', 'microsoft' => 'Microsoft Ads', 'yandex' => 'Yandex',
         'email' => 'البريد', 'sms' => 'الرسائل النصية', 'whatsapp' => 'واتساب', 'influencer' => 'المؤثرون',
-        'organic' => 'البحث المجاني', 'social' => 'التواصل الاجتماعي', 'referral' => 'مواقع أخرى', 'campaign' => 'حملات أخرى', 'direct' => 'مباشر',
+        'organic' => 'البحث المجاني', 'social' => 'التواصل الاجتماعي', 'referral' => 'مواقع أخرى', 'campaign' => 'حملات أخرى', 'direct' => 'زيارة مباشرة',
     ];
 
     private const SOURCES = [

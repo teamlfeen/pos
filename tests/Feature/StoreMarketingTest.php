@@ -178,7 +178,7 @@ class StoreMarketingTest extends TestCase
         $this->assertStringContainsString('/products?c=abc&utm_source=instagram&utm_medium=paid_social&utm_campaign=ramadan_27', $to);
         $this->assertSame(1, $link->fresh()->clicks);
         $this->get(route('store.go', [$this->store->slug, 'missing'], false))->assertNotFound();
-        $this->get(route('online-stores.marketing', [$this->store, 'tab' => 'catalog']))->assertOk()->assertSee('data-mk-link="ramadan"', false)->assertSee('نقرة واحدة');
+        $this->get(route('online-stores.marketing', [$this->store, 'tab' => 'catalog']))->assertOk()->assertSee('data-mk-link="ramadan" data-clicks="1"', false);
     }
 
     public function test_order_source_journey_and_roas_report(): void
