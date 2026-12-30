@@ -57,7 +57,8 @@ class StoreMarketingController extends Controller
                 continue;
             }
             $have = $secret && MarketingTools::value($store, $tool, $f);
-            $rules[$f] = [$on && $required && ! $have ? 'required' : 'nullable', 'string', 'max:600', 'regex:'.$re];
+            // التعطيل من القائمة (toggle)، فخانات الأداة الإجبارية مطلوبة في النافذة مفعّلة أو معطّلة، كما في الواجهة
+            $rules[$f] = [$required && ! $have ? 'required' : 'nullable', 'string', 'max:600', 'regex:'.$re];
             $attrs[$f] = __($label);
         }
         $request->merge(collect($fields)->keys()->reject(fn ($f) => $f === 'events')->mapWithKeys(fn ($f) => [$f => is_string($v = $request->input($f)) ? trim($v) : $v])->all());
