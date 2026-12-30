@@ -324,11 +324,13 @@
 
 @push('scripts')
 @if ($referral)@vite('resources/js/store-scan.js')@endif
-<script>addEventListener('DOMContentLoaded', () => window.storeTrack?.('begin', {items: (window.Cart?.items() || []).map(i => ({id: i.product_id, qty: i.quantity}))}));</script>{{-- بدء الدفع لأكواد التتبع (TAS-3778) --}}
+{{-- بدء إتمام الطلب لأدوات التسويق (TAS-4162)، والمنتجات من window.storeItems التي تملؤها الصفحة --}}
+<script>addEventListener('load', () => window.storeTrack?.('begin_checkout', {items: (window.Cart?.lines() || []).map(l => window.storeItem(l.id, l.qty))}));</script>
 @include('partials.na-pin-js')
 <script>
 const CO = (() => {
-    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'remote', 'dways', 'dprep', 'pre']))) }};
+    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'pid', 'category', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'remote', 'dways', 'dprep', 'pre']))) }};
+    products.forEach(p => { window.storeItems[p.id] = {id: p.pid, name: p.name, price: p.price, category: p.category}; }); // أدوات التسويق (TAS-4162)
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
     const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), ME_EMAIL = @json($customer?->email ?? \App\Services\CustomerAccounts::current()?->email ?? ''), BALANCE = @json((float) ($balance ?? 0)), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -624,6 +626,13 @@ const CO = (() => {
 
     // الخطوات (TAS-2789): «خطوة بعد خطوة» تفتح كل خطوة بعد تأكيد التي قبلها، و«كل الخطوات ظاهرة» تعرضها معًا ويتابع المؤشر اكتمالها
     const ORDER = ['customer', 'fulfilment', 'payment'], sec = k => document.querySelector(`[data-step=${k}]`);
+    // معلومات الشحن والدفع لأدوات التسويق (TAS-4162): مرة واحدة لكل منهما في الصفحة
+    const mkSent = new Set(), mkStep = ev => {
+        if (mkSent.has(ev)) return; mkSent.add(ev);
+        const items = Cart.lines().map(l => window.storeItem(l.id, l.qty));
+        window.storeTrack?.(ev, ev === 'add_shipping_info' ? {items, shipping_tier: document.querySelector('[name=fulfilment]:checked')?.value || (DIGITAL ? 'digital' : undefined)} : {items, payment_type: document.querySelector('[name=payment]:checked')?.value});
+    };
+    document.addEventListener('change', e => { if (e.target.matches?.('[name=payment]')) mkStep('add_payment_info'); });
     const confirmed = new Set(LOGGED ? ['customer'] : []);
     // التسليم الرقمي بلا اختيار ولا بريد مطلوب يُتجاوز، وإلا يكمله العميل كأي خطوة
     const DAUTO = DIGITAL && !DPICK && !NEED_MAIL;
@@ -697,6 +706,7 @@ const CO = (() => {
         const k = b.closest('[data-step]').dataset.step;
         if (why(k)) return;
         confirmed.add(k); steps();
+        if (k === 'fulfilment') mkStep('add_shipping_info');
         const nx = sec(current()); nx.scrollIntoView({block: 'start', behavior: 'smooth'}); nx.querySelector('input:not(.sr-only),select')?.focus({preventScroll: true});
     }));
     document.querySelectorAll('[data-step-edit]').forEach(b => b.addEventListener('click', () => go(b.closest('[data-step]').dataset.step)));
@@ -772,6 +782,7 @@ const CO = (() => {
         const bad = ORDER.find(k => why(k));
         if (bad) { $('err').textContent = why(bad); $('err').classList.remove('hidden'); if (GUIDED) go(bad); else sec(bad).scrollIntoView({block: 'start', behavior: 'smooth'}); return; }
         if (!form.reportValidity()) return;
+        mkStep('add_shipping_info'); mkStep('add_payment_info');
         const body = Object.fromEntries(new FormData(form).entries());
         if ('phone' in body) body.phone = phoneVal($('c-phone'));
         if (DIGITAL) body.fulfilment = 'digital';

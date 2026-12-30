@@ -64,6 +64,8 @@
                             ['compare', __('المقارنة'), route('online-stores.compare', $s), \App\Services\StoreCompare::settings($s)['on'] ? '✓' : null],
                             ['maintenance', __('صفحة الصيانة'), route('online-stores.maintenance', $s), $waitingOpen ?: null],
                         ]],
+                    ['marketing', __('التسويق والتحليلات'), route('online-stores.marketing', $s), 'M4 19V9M10 19V5M16 19v-7M22 19H2',
+                        ($mk = count(\App\Marketing\MarketingTools::active($s))) ? __(':count أداة مفعّلة', ['count' => $mk]) : __('لا أدوات مربوطة'), []],
                     ['addons', __('الإضافات'), route('online-stores.addons', $s), 'M12 4v16M4 12h16',
                         $addonsOn ? __(':count إضافة مفعّلة', ['count' => $addonsOn]) : __('لا إضافات مفعّلة'), []],
                 ];
@@ -109,7 +111,7 @@
                     <div class="mb-3 flex items-center gap-2">
                         <h4 class="text-sm font-bold">{{ __('الإعدادات') }}</h4>
                         <span class="ms-auto"></span>
-                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" data-edit-store="{{ $s->public_id }}" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'name_en', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'login_at' => $s->login_at,] + collect(\App\Support\StoreTracking::ids($s))->mapWithKeys(fn ($v, $k) => ["tracking[$k]" => $v])->all() + [ 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, ...collect(\App\Support\OrderUpdates::settings($s))->flatMap(fn ($v, $k) => ["order_updates[$k][on]" => $v['on'], "order_updates[$k][text]" => $v['text']])->all(), 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" data-edit-store="{{ $s->public_id }}" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'name_en', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'login_at' => $s->login_at,] + [ 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, ...collect(\App\Support\OrderUpdates::settings($s))->flatMap(fn ($v, $k) => ["order_updates[$k][on]" => $v['on'], "order_updates[$k][text]" => $v['text']])->all(), 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
                     </div>
                     <div class="grid gap-2 sm:grid-cols-2" data-store-settings>
                         @foreach ($groups as [$key, $title, $href, $icon, $summary, $subs])
@@ -202,12 +204,6 @@
                 <label class="fd-check"><input type="hidden" name="order_updates[{{ $k }}][on]" value="0"><input type="checkbox" name="order_updates[{{ $k }}][on]" value="1"><span><span class="block font-medium">{{ __($label) }}</span><span class="text-xs text-slate-500">{{ __($hint) }}</span></span></label>
                 <textarea name="order_updates[{{ $k }}][text]" class="input" rows="2" maxlength="300" aria-label="{{ __('نص رسالة «:status»', ['status' => __($label)]) }}"></textarea>
             </div>
-        @endforeach
-        {{-- أكواد التتبع والتسويق (TAS-3778): المعرّف فقط، والسكربت الرسمي يكتبه المتجر ويطلق زيارة الصفحة والإضافة للسلة وبدء الدفع والشراء --}}
-        <div class="fd-sec">{{ __('التتبع والتسويق') }}</div>
-        <p class="-mt-2 text-xs text-slate-500 sm:col-span-2">{{ __('الصق معرّف كل منصة فقط. يقيس المتجر الزيارات والإضافة إلى السلة وبدء الدفع والشراء بقيمته، لتقيس حملاتك الإعلانية.') }}</p>
-        @foreach (\App\Support\StoreTracking::PLATFORMS as $key => [$tLabel, $tExample])
-            <div><label class="label" for="st-tr-{{ $key }}">{{ $tLabel }}</label><input id="st-tr-{{ $key }}" name="tracking[{{ $key }}]" class="input font-mono text-sm" dir="ltr" maxlength="60" placeholder="{{ $tExample }}" autocomplete="off"></div>
         @endforeach
     </x-form-dialog>
 

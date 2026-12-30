@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Marketing\Attribution;
 use App\Models\OnlineStore;
 use App\Services\StoreStats;
 use App\Services\StoreThemes;
@@ -42,6 +43,7 @@ class TrackStoreVisit
         try {
             $product = $quick || $name === 'store.product' ? (string) $request->route('product') : null;
             StoreStats::track($request, $store, $quick ? 'product' : self::PAGES[$name], $product, ! $quick);
+            Attribution::remember($request, $store, $response); // مصدر الزيارة ورحلة العميل لأدوات التسويق (TAS-4162)
         } catch (\Throwable $e) {
             report($e); // العدّ لا يُفشل الصفحة
         }

@@ -37,6 +37,9 @@ class OnlineStore extends Model
 
     protected $guarded = ['id'];
 
+    /** رموز الوصول لأدوات التسويق لا تخرج في أي تحويل إلى JSON (TAS-4162) */
+    protected $hidden = ['marketing_secrets'];
+
     private ?Collection $navPagesCache = null;
 
     protected static function booted(): void
@@ -70,7 +73,7 @@ class OnlineStore extends Model
         return [
             'is_active' => 'boolean', 'maintenance' => 'boolean', 'maintenance_page' => 'array', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
-            'design' => 'array', 'tracking' => 'array', 'compare_settings' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'cart_recovery' => 'array', 'order_updates' => 'array', 'reviews' => 'array', 'own_delivery' => 'boolean', 'payment_only' => 'boolean', 'gym_portal' => 'boolean', 'payment_settings' => 'encrypted:array',
+            'design' => 'array', 'tracking' => 'array', 'compare_settings' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'cart_recovery' => 'array', 'order_updates' => 'array', 'reviews' => 'array', 'own_delivery' => 'boolean', 'payment_only' => 'boolean', 'gym_portal' => 'boolean', 'payment_settings' => 'encrypted:array', 'marketing_secrets' => 'encrypted:array',
             'payments_requested_at' => 'datetime', 'payments_reviewed_at' => 'datetime',
         ];
     }
@@ -82,6 +85,17 @@ class OnlineStore extends Model
     }
 
     /** صفحات يكتبها التاجر (TAS-2785) */
+    /** الروابط المختصرة والإنفاق الإعلاني لأدوات التسويق (TAS-4162) */
+    public function shortLinks(): HasMany
+    {
+        return $this->hasMany(StoreShortLink::class);
+    }
+
+    public function adSpends(): HasMany
+    {
+        return $this->hasMany(StoreAdSpend::class);
+    }
+
     public function pages(): HasMany
     {
         return $this->hasMany(StorePage::class)->orderBy('sort')->orderBy('id');

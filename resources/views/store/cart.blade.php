@@ -71,7 +71,10 @@
 @push('scripts')
 <script>
 (() => {
-    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'url']))) }};
+    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'pid', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'url', 'category']))) }};
+    // أدوات التسويق (TAS-4162): بيانات المنتجات لأحداث السلة، ثم «مشاهدة السلة»
+    products.forEach(p => { window.storeItems[p.id] = {id: p.pid, name: p.name, price: p.price, category: p.category}; });
+    addEventListener('load', () => { const rows = Cart.lines(); if (rows.length) window.storeTrack?.('view_cart', {items: rows.map(r => window.storeItem(r.id, r.qty))}); });
     const PROMO = 'store.promo.' + @json($store->slug), MIN = {{ (float) $store->min_order }};
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);

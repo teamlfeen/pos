@@ -65,6 +65,8 @@ class StoreNav
             [null, 'العملاء والرسائل'],
             ['online-stores.carts', 'السلال المتروكة', 'M3 4h2l2.4 11h11L21 7H6M9 20h.01M18 20h.01', $on, []],
             ['online-stores.subscribers', 'مشتركو العروض', 'M3 6h18v12H3zM3 7l9 6 9-6', $on, []],
+            [null, 'التسويق'],
+            ['online-stores.marketing', 'أدوات التسويق والتحليلات', 'M4 19V9M10 19V5M16 19v-7M22 19H2', $has, $p],
             [null, 'الإضافات'],
             ['online-stores.addons', 'إضافات المتجر', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7', $has, $p],
         ];
@@ -122,6 +124,12 @@ class StoreNav
                 ['طلبات التنبيه بالتوفر', route('online-stores.stock-alerts'), 'عملاء ينتظرون صنفًا نفد'],
                 ['النوافذ المنبثقة', $design('popups'), 'العروض والاشتراك عند الزيارة'],
                 ['البريد الإلكتروني', route('mail-accounts.index'), 'العنوان الذي تُرسل منه رسائل المتجر'],
+            ]],
+            ['marketing', 'التسويق والتحليلات', 'أدوات القياس والإعلانات، والكتالوجات، ومصدر كل طلب.', 'M4 19V9M10 19V5M16 19v-7M22 19H2', [
+                ['الأدوات والربط', route('online-stores.marketing', $s), 'Google وMeta وTikTok وSnapchat وX وأدوات تحليل السلوك'],
+                ['الأحداث', route('online-stores.marketing', [$s, 'tab' => 'events']), 'ما يُرسل من الزيارة حتى الشراء والاسترداد'],
+                ['الكتالوجات والروابط', route('online-stores.marketing', [$s, 'tab' => 'catalog']), 'كتالوج لكل منصة، وروابط الحملات المختصرة، وrobots.txt'],
+                ['التقارير التسويقية', route('online-stores.marketing', [$s, 'tab' => 'reports']), 'المبيعات لكل قناة والعائد على الإنفاق'],
             ]],
             ['policies', 'السياسات', 'الاسترجاع والاستبدال والخصوصية والشروط.', 'M9 12l2 2 4-4M7 3h10l2 2v16H5V5z', [
                 ['سياسات المتجر', route('sales-policies.index'), 'مدة المرتجع والاستبدال وشروط البيع'],

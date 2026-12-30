@@ -271,6 +271,7 @@ class OnlineOrderService
                 'promo_code' => $code && in_array(true, array_map(fn ($l) => $l['promotion_id'] !== null, $lines), true) ? $code : null,
                 'influencer_id' => Influencers::attribute($est, $code, $data['ref_influencer_id'] ?? null),
                 'store_page_id' => $data['ref_page_id'] ?? null, // آخر صفحة هبوط زارها العميل (TAS-2977)
+                'channel' => $data['channel'] ?? null, 'attribution' => $data['attribution'] ?? null, // مصدر الطلب ورحلة العميل (TAS-4162)
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
                 'total' => $total,
@@ -1212,6 +1213,8 @@ class OnlineOrderService
         if ($refund > 0 && $order->paid_online && $order->online_payment_id && ! ($refunded = app(StorePayments::class)->refundPart($order, $refund, $reason))) {
             $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر استرداد '.number_format($refund, 2).' آليًا بعد إلغاء العميل بعض المنتجات، استرده من لوحة المزود.')])->save();
         }
+
+        \App\Marketing\ServerEvents::refunded($order, $refund); // استرداد جزئي لأدوات التسويق (TAS-4162)
 
         return ['order' => $order->load('items'), 'refund' => $refund, 'refunded' => $refunded];
     }

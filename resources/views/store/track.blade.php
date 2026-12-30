@@ -339,15 +339,11 @@
 @endsection
 
 @push('scripts')
-@if (! in_array($order->status, [...OnlineOrder::UNPAID, 'cancelled'], true))
-{{-- حدث الشراء لأكواد التتبع (TAS-3778): مرة واحدة لكل طلب في هذا المتصفح، بعد تأكيد الدفع أو للدفع عند الاستلام --}}
+{{-- حدث الشراء لأدوات التسويق (TAS-4162): بعد تأكيد الدفع أو للدفع عند الاستلام، مرة واحدة لكل طلب على أي جهاز (marketing_events)،
+     وبمعرّف purchase_<رقم الطلب> نفسه الذي يرسله الخادم --}}
+@if (! in_array($order->status, [...OnlineOrder::UNPAID, 'cancelled'], true) && \App\Marketing\MarketingTools::active($store) && \App\Marketing\ServerEvents::claim($order, 'browser_purchase'))
 <script>
-(() => {
-    const k = 'store.tracked.' + @json($order->public_token);
-    if (localStorage.getItem(k)) return;
-    localStorage.setItem(k, '1');
-    window.storeTrack?.('purchase', {id: @json($order->number), value: {{ (float) $order->total }}, items: {{ \Illuminate\Support\Js::from($order->items->map(fn ($i) => ['id' => $i->product_id, 'name' => $i->name, 'qty' => (float) $i->quantity, 'price' => (float) $i->price])->values()) }}});
-})();
+addEventListener('load', () => window.storeTrack?.('purchase', {id: @json($order->number), value: {{ (float) $order->total }}, items: {{ \Illuminate\Support\Js::from($order->items->map(fn ($i) => ['id' => $i->product?->public_id ?? (string) $i->product_id, 'name' => $i->name, 'qty' => (float) $i->quantity, 'price' => (float) $i->price])->values()) }}}));
 </script>
 @endif
 <script>

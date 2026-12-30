@@ -680,6 +680,13 @@
         document.addEventListener('keydown', e => e.key === 'Escape' && document.querySelectorAll('details[data-account][open]').forEach(d => d.removeAttribute('open')));
     // السلة على جهاز العميل: {مفتاح السطر: الكمية}، والأسعار تُحسب على الخادم عند العرض والطلب.
     // المفتاح رقم الصنف، أو «رقم~بصمة» لسطر بخيارات أو ملاحظة (TAS-2786) وتفاصيله في KEY.x: {mods, note, label, plus}
+    // بيانات المنتج لأحداث التسويق (TAS-4162): من [data-ti] في البطاقات والصفحة، ومن window.storeItems (السلة وإتمام الطلب)، بالمعرّف الرقمي أو العام
+    window.storeItems = window.storeItems || {};
+    window.storeItem = (id, qty = 1) => {
+        let t = window.storeItems[id];
+        if (!t) for (const el of document.querySelectorAll('[data-ti]')) { try { const x = JSON.parse(el.dataset.ti); if (String(x.n) === String(id) || x.id === String(id)) { t = x; break; } } catch (e) {} }
+        return {id: String(t?.id ?? id), name: t?.name, price: t?.price, category: t?.category, qty};
+    };
     window.Cart = (() => {
         const KEY = 'store.cart.' + @json($store->slug), XKEY = KEY + '.x', GKEY = KEY + '.gift', EMBED = @json($embed) && window.parent !== window;
         const json = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch { return d; } };
@@ -718,12 +725,12 @@
             if (stock !== null && ofProduct(c, id) + qty > stock) { toast(stock > 0 ? __('المتوفر :n فقط').replace(':n', stock) : __('نفدت الكمية')); return false; }
             if (key !== String(id)) { const x = extras(); x[key] = {mods: extra.mods || [], note: extra.note || '', label: extra.label || '', plus: +extra.plus || 0, ...(extra.form ? {form: extra.form} : {})}; localStorage.setItem(XKEY, JSON.stringify(x)); }
             c[key] = (c[key] || 0) + qty; write(c);
-            window.storeTrack?.('add', {items: [{id, qty}]}); // أكواد التتبع (TAS-3778)
+            window.storeTrack?.('add_to_cart', {items: [window.storeItem(id, qty)]}); // أدوات التسويق (TAS-4162)
             // داخل اللوحة أو النافذة (TAS-2925): الصفحة الأصلية تعرض التنبيه وتغلقها
             if (EMBED) parent.postMessage({type: 'store:added', text: __('أُضيف إلى السلة')}, location.origin); else toast(__('أُضيف إلى السلة'));
             return true;
         }
-        function set(key, qty) { const c = read(); if (qty > 0) c[key] = qty; else delete c[key]; write(c); }
+        function set(key, qty) { const c = read(), was = +c[key] || 0; if (qty > 0) c[key] = qty; else delete c[key]; write(c); if (qty < was) window.storeTrack?.('remove_from_cart', {items: [window.storeItem(pid(key), was - Math.max(0, qty))]}); }
         // أسطر السلة بتفاصيلها، وجسم الطلب للخادم
         const lines = () => { const x = extras(); return Object.entries(read()).map(([key, q]) => ({key, id: pid(key), qty: +q, mods: [], note: '', label: '', plus: 0, ...(x[key] || {})})); };
         const items = () => lines().map(l => ({product_id: l.id, quantity: l.qty, key: l.key, ...(l.mods.length ? {modifiers: l.mods} : {}), ...(l.note ? {note: l.note} : {}), ...(l.form ? {form: l.form} : {})}));
@@ -800,10 +807,13 @@
         async function toggle(pid) {
             const on = !has(pid), before = ids;
             set(on ? [pid, ...ids] : ids.filter(x => x !== pid));
+            if (on) window.storeTrack?.('add_to_wishlist', {items: [window.storeItem(pid)]}); // أدوات التسويق (TAS-4162)
             Cart.toast(on ? __('أُضيف إلى المفضلة') : __('أُزيل من المفضلة'));
             if (LOGGED) { try { set((await post(URL_TOGGLE, {product: pid, on})).ids); } catch { set(before); Cart.toast(__('تعذّر الحفظ — حاول مرة أخرى')); } }
         }
         document.addEventListener('click', e => { const b = e.target.closest('[data-fav]'); if (b) { e.preventDefault(); toggle(b.dataset.fav); } });
+        // اختيار منتج من قائمة (select_item، TAS-4162)
+        document.addEventListener('click', e => { const a = e.target.closest('[data-product-link]'), card = a?.closest('[data-ti]'); if (card) try { const t = JSON.parse(card.dataset.ti); window.storeTrack?.('select_item', {list: document.querySelector('[data-ti-list]')?.dataset.tiList, items: [{id: t.id, name: t.name, price: t.price, qty: 1}]}); } catch (err) {} });
         // بعد الدخول: ما حُفظ على الجهاز يُدمج في الحساب ثم يُمسح من الجهاز
         if (LOGGED && local().length) post(URL_SYNC, {ids: local()}).then(d => { localStorage.removeItem(KEY); set(d.ids); }).catch(() => {});
         paint();

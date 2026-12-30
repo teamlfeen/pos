@@ -334,5 +334,12 @@
         document.querySelectorAll('[data-filter-form]').forEach((f) => f.addEventListener('submit', () => f.querySelectorAll('input[type=number]').forEach((i) => { i.disabled = i.value === ''; })));
     })();
 </script>
+{{-- البحث وعرض قائمة المنتجات لأدوات التسويق (TAS-4162): أول 20 منتجًا ظاهرًا في القائمة --}}
+<script>addEventListener('load', () => {
+    const list = @json(\Illuminate\Support\Str::limit((string) $heading, 90, '')), items = [...document.querySelectorAll('[data-ti]')].slice(0, 20).map(el => { try { const t = JSON.parse(el.dataset.ti); return {id: t.id, name: t.name, price: t.price, qty: 1}; } catch (e) { return null; } }).filter(Boolean);
+    document.body.dataset.tiList = list;
+    @if (filled($q)) window.storeTrack?.('search', {search_term: @json((string) $q)}); @endif
+    if (items.length) window.storeTrack?.('view_item_list', {list, items});
+});</script>
 @include('store.theme-blocks', ['at' => 'after']){{-- أقسام المحرر المرئي بعد محتوى الصفحة (TAS-3757) --}}
 @endsection

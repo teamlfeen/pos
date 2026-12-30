@@ -401,6 +401,8 @@
 @include('store.theme-blocks', ['at' => 'after']){{-- أقسام المحرر المرئي بعد محتوى الصفحة (TAS-3757) --}}
 @endsection
 
+{{-- مشاهدة منتج لأدوات التسويق (TAS-4162) --}}
+@push('scripts')<script>addEventListener('load', () => window.storeTrack?.('view_item', {items: [{{ \Illuminate\Support\Js::from(['id' => $head->public_id, 'name' => $head->label(), 'price' => collect($products)->firstWhere('id', $selected['id'] ?? null)['price'] ?? null, 'category' => $head->category?->label(), 'qty' => 1]) }}]}));</script>@endpush
 @push('scripts')
 @if ($vehicle['view360'] ?? null)@vite('resources/js/vehicle-360.js')@endif
 <script>

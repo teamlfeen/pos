@@ -66,6 +66,14 @@ class OnlineOrder extends Model
                 $order->delivered_at = $last ?? now();
             }
         });
+        // أدوات التسويق (TAS-4162): الشراء المؤكد يُرسل من الخادم مرة واحدة، وإلغاء طلب احتُسب شراؤه استرداد كامل
+        static::saved(function (OnlineOrder $order) {
+            if ($order->wasRecentlyCreated || $order->wasChanged('status')) {
+                DB::afterCommit(fn () => $order->status === 'cancelled' && $order->wasChanged('status')
+                    ? \App\Marketing\ServerEvents::refunded($order, (float) $order->total)
+                    : \App\Marketing\ServerEvents::purchased($order));
+            }
+        });
         // طلب متجر جديد أو تغيّر حالته: بطاقة الموظف في المحفظة (TAS-3938)
         static::created(fn (OnlineOrder $order) => \App\Wallet\StaffPass::fromOnline($order, true));
         static::updated(function (OnlineOrder $order) {
@@ -94,7 +102,7 @@ class OnlineOrder extends Model
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
             'pickup_split' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'address_meta' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
             'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'picked_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime', 'removed_items' => 'array', 'customer_notes' => 'array', 'gift' => 'array', 'deliver_on' => 'date',
-            'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'balance_used' => 'decimal:2', 'deposit_paid' => 'decimal:2', 'preorder_arrived_at' => 'datetime',
+            'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'balance_used' => 'decimal:2', 'deposit_paid' => 'decimal:2', 'preorder_arrived_at' => 'datetime', 'attribution' => 'array', 'marketing_events' => 'array',
         ];
     }
 

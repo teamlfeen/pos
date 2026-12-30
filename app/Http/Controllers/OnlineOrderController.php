@@ -64,7 +64,6 @@ use App\Support\SocialBrand;
 use App\Support\StoreDomain;
 use App\Support\StoreIcons;
 use App\Support\StoreMarks;
-use App\Support\StoreTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -751,13 +750,11 @@ class OnlineOrderController extends Controller
             'login_at' => ['nullable', 'in:start,confirm'],
             'order_updates' => ['nullable', 'array'],
             'order_updates.*.text' => ['nullable', 'string', 'max:300'],
-            ...StoreTracking::rules(),
-        ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')], StoreTracking::attributes());
+        ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')]);
         $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'own_delivery' => $request->boolean('own_delivery', true), 'require_login' => $request->boolean('require_login'),
             // سياسة تعديل الطلب: ما يستطيعه العميل في صفحة طلبه قبل التجهيز
             'customer_cancel_items' => $request->boolean('customer_cancel_items', true), 'customer_cancel_order' => $request->boolean('customer_cancel_order', true), 'customer_notes' => $request->boolean('customer_notes', true)];
         $data['login_at'] = $request->input('login_at') === 'confirm' ? 'confirm' : 'start'; // وقت التحقق من جوال العميل (TAS-3778)
-        $data['tracking'] = StoreTracking::clean($data['tracking'] ?? null); // أكواد التتبع (TAS-3778)
         // رسائل حالة الطلب للعميل (TAS-3280): تُحفظ حين ترسلها النافذة فقط
         if ($request->has('order_updates')) {
             $data['order_updates'] = OrderUpdates::clean((array) $request->input('order_updates'));

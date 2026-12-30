@@ -174,6 +174,8 @@ use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StoreBannerController;
 use App\Http\Controllers\StoreCompareController;
+use App\Http\Controllers\StoreMarketingController;
+use App\Http\Controllers\StoreMarketingPublicController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StoreMarkController;
@@ -892,6 +894,13 @@ Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')
 // خريطة موقع المتجر لمحركات البحث (TAS-3778): قبل مسار ملفات إثبات الملكية لأن نمطه يشمل ‎.xml
 Route::get('/s/{slug}/sitemap.xml', [StorefrontController::class, 'sitemap'])->where('slug', '[a-z0-9-]{3,40}')
     ->middleware(['throttle:store', StoreGate::class])->name('store.sitemap');
+
+// أدوات التسويق (TAS-4162): كتالوج المنتجات للمنصات الإعلانية، والروابط المختصرة، وrobots.txt لنطاق المتجر الخاص
+Route::controller(StoreMarketingPublicController::class)->group(function () {
+    Route::get('/s/{slug}/feed/{platform}.xml', 'feed')->where(['slug' => '[a-z0-9-]{3,40}', 'platform' => '[a-z]{1,10}'])->middleware('throttle:30,1')->name('store.feed');
+    Route::get('/s/{slug}/go/{code}', 'go')->where(['slug' => '[a-z0-9-]{3,40}', 'code' => '[A-Za-z0-9-]{2,40}'])->middleware('throttle:60,1')->name('store.go');
+    Route::get('/robots.txt', 'robots')->name('robots');
+});
 
 // ملف إثبات ملكية النطاق تحت رابط المتجر على نطاق المنصة (store.lfeen.com/{slug}/google1234.html، TAS-3281):
 // خارج بوابة المتجر لأن المنصات تطلبه ولو كان المتجر مغلقًا أو في الصيانة
@@ -2703,6 +2712,20 @@ Route::middleware('auth')->group(function () {
             Route::get('/online-stores/payouts', 'payouts')->name('online-stores.payouts');
             Route::put('/online-stores/payouts/cycle', 'cycle')->name('online-stores.payouts.cycle');
             Route::post('/online-stores/payouts/request', 'requestPayout')->middleware('throttle:5,1')->name('online-stores.payouts.request');
+        });
+        // أدوات التسويق والتحليلات (TAS-4162)
+        Route::middleware('can:settings')->controller(StoreMarketingController::class)->prefix('online-stores/{store}/marketing')->name('online-stores.marketing')->group(function () {
+            Route::get('/', 'show');
+            Route::put('/tools/{tool}', 'saveTool')->where('tool', '[a-z0-9_]+')->name('.tool');
+            Route::put('/tools/{tool}/toggle', 'toggleTool')->where('tool', '[a-z0-9_]+')->name('.toggle');
+            Route::post('/tools/{tool}/test', 'testTool')->where('tool', '[a-z0-9_]+')->middleware('throttle:10,1')->name('.test');
+            Route::put('/events', 'saveEvents')->name('.events');
+            Route::put('/catalog', 'saveCatalog')->name('.catalog');
+            Route::post('/links', 'saveLink')->name('.links.store');
+            Route::put('/links/{link}', 'saveLink')->whereNumber('link')->name('.links.update');
+            Route::delete('/links/{link}', 'deleteLink')->whereNumber('link')->name('.links.destroy');
+            Route::post('/spends', 'saveSpend')->name('.spends.store');
+            Route::delete('/spends/{spend}', 'deleteSpend')->whereNumber('spend')->name('.spends.destroy');
         });
         // مقارنة المنتجات و«شوهدت مؤخرًا» (TAS-2936)
         Route::middleware('can:settings')->controller(StoreCompareController::class)->group(function () {

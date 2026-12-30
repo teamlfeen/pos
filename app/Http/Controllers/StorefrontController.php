@@ -17,6 +17,7 @@ use App\Models\LoyaltyTransaction;
 use App\Models\McpChange;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
+use App\Marketing\Attribution;
 use App\Models\OnlineStore;
 use App\Models\OrderDeliverable;
 use App\Models\OrderUpload;
@@ -1797,6 +1798,7 @@ class StorefrontController extends Controller
         unset($data['brand']);
         $data['ref_influencer_id'] = Influencers::fromCookie($request, $store);
         $data['ref_page_id'] = StoreLanding::fromCookie($request, $store);
+        [$data['channel'], $data['attribution']] = Attribution::forOrder($request, $store, $data['ref_influencer_id']); // مصدر الطلب (TAS-4162)
         $data['referral_code'] = Referrals::normalize($data['referral_code'] ?? null) ?? Referrals::fromCookie($request, $store);
         $order = $this->orders->place($store, $data, $customer);
         // BUG-5113: بريد كتبه للمنتجات الرقمية يُحفظ في حسابه الموحّد إن لم يكن له بريد
