@@ -1287,7 +1287,7 @@ class StorefrontController extends Controller
         if (! $preview) {
             $blocks = array_values(array_filter($blocks, fn ($b) => $b['type'] !== 'countdown' || $b['after'] !== 'hide' || ! ($end = StorePageBlocks::endsAt($b)) || $end > time()));
         }
-        $products = array_intersect(['products', 'sticky_buy', 'hotspots'], $types) || self::sceneProducts($blocks) ? $this->catalog($store) : null;
+        $products = array_intersect(['products', 'sticky_buy', 'hotspots', 'builder'], $types) || self::sceneProducts($blocks) ? $this->catalog($store) : null;
         $blocks = $this->hydrate($store, $blocks, $products);
         // أقسام الهبوط الناقصة (بلا منتج أو آراء أو موعد) لا تظهر للزوار، وتبقى في المعاينة بتنبيه
         if (! $preview) {
@@ -1296,6 +1296,7 @@ class StorefrontController extends Controller
                 'testimonials' => (bool) $b['items'],
                 'countdown' => $b['ends_at'] !== null,
                 'hotspots' => self::spotsReady($b),
+                'builder' => $b['tiles']->isNotEmpty(),
                 default => true,
             }));
         }
@@ -1310,16 +1311,22 @@ class StorefrontController extends Controller
     private function hydrate(OnlineStore $store, array $blocks, ?array $products): array
     {
         $tiles = $products !== null ? $this->tiles($products) : collect();
-        $best = $products !== null && collect($blocks)->contains(fn ($b) => $b['type'] === 'products' && $b['source'] === 'best') ? $this->bestSellers($store) : [];
+        $best = $products !== null && collect($blocks)->contains(fn ($b) => in_array($b['type'], ['products', 'builder'], true) && $b['source'] === 'best') ? $this->bestSellers($store) : [];
+        // منتجات القسم من مصدره (قسم «منتجات» و«اصنع طلبك»)
+        $pick = fn (array $b) => match ($b['source']) {
+            'newest' => $tiles->sortByDesc('created'),
+            'category' => $tiles->filter(fn ($t) => $b['category'] && in_array($b['category'], $t['cats'], true)),
+            'picked' => $tiles->filter(fn ($t) => in_array($t['pid'], $b['products'], true))->sortBy(fn ($t) => array_search($t['pid'], $b['products'], true)),
+            'offers' => $tiles->filter(fn ($t) => $t['offer'] !== null || $t['was'] !== null)->sortBy(fn ($t) => $t['offer'] !== null ? $t['offer'] / max($t['price'], 0.01) : $t['price'] / max($t['was'], 0.01)),
+            default => ! $best ? $tiles->sortByDesc('created') : $tiles->filter(fn ($t) => array_intersect($t['ids'], $best))->sortBy(fn ($t) => min(array_map(fn ($id) => array_search($id, $best, true), array_values(array_intersect($t['ids'], $best))))),
+        };
         foreach ($blocks as &$b) {
             if ($b['type'] === 'products') {
-                $b['tiles'] = (match ($b['source']) {
-                    'newest' => $tiles->sortByDesc('created'),
-                    'category' => $tiles->filter(fn ($t) => $b['category'] && in_array($b['category'], $t['cats'], true)),
-                    'picked' => $tiles->filter(fn ($t) => in_array($t['pid'], $b['products'], true))->sortBy(fn ($t) => array_search($t['pid'], $b['products'], true)),
-                    'offers' => $tiles->filter(fn ($t) => $t['offer'] !== null || $t['was'] !== null)->sortBy(fn ($t) => $t['offer'] !== null ? $t['offer'] / max($t['price'], 0.01) : $t['price'] / max($t['was'], 0.01)),
-                    default => ! $best ? $tiles->sortByDesc('created') : $tiles->filter(fn ($t) => array_intersect($t['ids'], $best))->sortBy(fn ($t) => min(array_map(fn ($id) => array_search($id, $best, true), array_values(array_intersect($t['ids'], $best))))),
-                })->take($b['limit'])->values();
+                $b['tiles'] = $pick($b)->take($b['limit'])->values();
+            }
+            if ($b['type'] === 'builder') {
+                // الرف يعرض ما يُضاف مباشرة فقط (المنتج ذو الخيارات الإجبارية يُختار من صفحته)، والنافد يبقى معطّلًا
+                $b['tiles'] = $pick($b)->filter(fn ($t) => $t['add'])->take(StorePageBlocks::MAX_ITEMS)->values();
             }
             if ($b['type'] === 'sticky_buy') {
                 $b['tile'] = $b['product'] ? $tiles->first(fn ($t) => $t['pid'] === $b['product']) : null;
@@ -1376,14 +1383,14 @@ class StorefrontController extends Controller
             return $page === 'home' ? [] : ['before' => [], 'after' => [], 'loyalty' => null];
         }
         $list = array_values(StorePageVars::fill(array_column($blocks, 'block'), $store));
-        $needs = collect($list)->contains(fn ($b) => in_array($b['type'], ['products', 'hotspots'], true)) || self::sceneProducts($list);
+        $needs = collect($list)->contains(fn ($b) => in_array($b['type'], ['products', 'hotspots', 'builder'], true)) || self::sceneProducts($list);
         $list = $this->hydrate($store, $list, $needs ? ($products ?: $this->catalog($store)) : null);
         $editing = (bool) StoreThemes::editing();
         $keyed = [];
         foreach ($blocks as $i => $e) {
             $b = $list[$i];
             // قسم ناقص (منتجات أو آراء أو صور بلا عناصر) لا يظهر للزوار
-            if (! $editing && (($b['type'] === 'products' && $b['tiles']->isEmpty()) || (in_array($b['type'], ['testimonials', 'gallery'], true) && ! $b['items']) || ($b['type'] === 'hotspots' && ! self::spotsReady($b)))) {
+            if (! $editing && ((in_array($b['type'], ['products', 'builder'], true) && $b['tiles']->isEmpty()) || (in_array($b['type'], ['testimonials', 'gallery'], true) && ! $b['items']) || ($b['type'] === 'hotspots' && ! self::spotsReady($b)))) {
                 continue;
             }
             $keyed[$e['key']] = $b;

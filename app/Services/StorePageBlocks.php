@@ -48,6 +48,8 @@ class StorePageBlocks
         'scene' => ['مشهد بالتمرير', 'فيديو يتحرك مع تمرير الزائر، وتظهر نصوصه على مراحل'],
         // الصورة التفاعلية (TAS-4256): نقاط على الصورة تكشف المنتج وسعره وزر السلة، على طريقة «تسوّق الإطلالة»
         'hotspots' => ['صورة تفاعلية', 'نقاط على صورة تكشف منتجاتها، ويضيفها العميل إلى السلة منها'],
+        // اصنع طلبك (TAS-4258): يملأ العميل علبة أو طبقًا أو كيسًا بالمنتجات ويرى مجموعه، ثم يضيفه إلى السلة مرة واحدة
+        'builder' => ['اصنع طلبك', 'يسحب العميل المنتجات إلى علبة أو طبق أو كيس ويرى المجموع، ثم يضيفها إلى السلة معًا'],
     ];
 
     /** النصوص المترجمة في كل نوع (الحقل وحقله _en)، وحقول العناصر */
@@ -70,6 +72,7 @@ class StorePageBlocks
         'divider' => [],
         'scene' => ['title' => 200, 'text' => 600, 'button' => 40, 'ticker' => 200],
         'hotspots' => ['title' => 200, 'text' => 600],
+        'builder' => ['title' => 200, 'text' => 600, 'button' => 40],
     ];
 
     public const ITEM_TEXTS = [
@@ -99,6 +102,15 @@ class StorePageBlocks
 
     /** الصورة التفاعلية (TAS-4256): قائمة المنتجات المرقمة بجانب الصورة أو تحتها، أو الصورة وحدها */
     public const SPOT_LISTS = ['side' => 'بجانب الصورة', 'below' => 'تحت الصورة', 'none' => 'الصورة وحدها'];
+
+    /** اصنع طلبك (TAS-4258): شكل الوعاء، وعرض المجموع، ومتى يُضاف إلى السلة، وعدد الخانات */
+    public const BUILDER_SHAPES = ['box' => 'علبة بخانات', 'plate' => 'طبق دائري', 'bag' => 'كيس يمتلئ'];
+
+    public const BUILDER_TILLS = ['register' => 'آلة كاشير', 'receipt' => 'فاتورة تُطبع', 'bar' => 'شريط بسيط'];
+
+    public const BUILDER_FILLS = ['full' => 'حين تمتلئ الخانات كلها', 'any' => 'بأي عدد من المنتجات'];
+
+    public const BUILDER_SLOTS = [3, 4, 6, 8, 9, 12];
 
     public const GALLERY_SHAPES = ['square' => 'مربعة', 'wide' => 'عريضة', 'tall' => 'طولية'];
 
@@ -155,7 +167,7 @@ class StorePageBlocks
                 'bg' => $bg,
                 'bg_color' => $bg === 'custom' ? self::hex($s['bg_color'] ?? null) ?? '#f1f5f9' : null,
                 'color' => self::hex($s['color'] ?? null),
-                'align' => isset(self::ALIGNS[$s['align'] ?? '']) ? $s['align'] : (in_array($type, ['hero', 'cta', 'countdown', 'subscribe', 'testimonials', 'scene'], true) ? 'center' : 'start'),
+                'align' => isset(self::ALIGNS[$s['align'] ?? '']) ? $s['align'] : (in_array($type, ['hero', 'cta', 'countdown', 'subscribe', 'testimonials', 'scene', 'builder'], true) ? 'center' : 'start'),
                 'pad' => isset(self::PADS[$s['pad'] ?? '']) ? $s['pad'] : 'md',
                 'anim' => isset(self::TEXTS[$type]['title']) ? StoreMotion::anim($s['anim'] ?? null) : 'none', // العنوان المتحرك (TAS-4256)
             ],
@@ -269,6 +281,17 @@ class StorePageBlocks
         if ($type === 'hotspots') {
             $out['image'] = self::image($b['image'] ?? null);
             $out['list'] = isset(self::SPOT_LISTS[$b['list'] ?? '']) ? $b['list'] : 'side';
+        }
+        if ($type === 'builder') {
+            // المنتجات من المصادر نفسها في قسم «منتجات»، ورف المنتجات حتى 12 منتجًا
+            $out['source'] = isset(self::SOURCES[$b['source'] ?? '']) ? $b['source'] : 'best';
+            $out['category'] = preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($b['category'] ?? '')) ? $b['category'] : null;
+            $out['products'] = array_values(array_slice(array_filter((array) ($b['products'] ?? []), fn ($v) => is_string($v) && preg_match('/^[A-Za-z0-9]{6,40}$/', $v)), 0, self::MAX_ITEMS));
+            $out['shape'] = isset(self::BUILDER_SHAPES[$b['shape'] ?? '']) ? $b['shape'] : 'box';
+            $out['till'] = isset(self::BUILDER_TILLS[$b['till'] ?? '']) ? $b['till'] : 'register';
+            $out['fill'] = isset(self::BUILDER_FILLS[$b['fill'] ?? '']) ? $b['fill'] : 'full';
+            $slots = (int) ($b['slots'] ?? 6);
+            $out['slots'] = in_array($slots, self::BUILDER_SLOTS, true) ? $slots : 6;
         }
         if ($type === 'sticky_buy') {
             $out['product'] = preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($b['product'] ?? '')) ? $b['product'] : null;
@@ -426,6 +449,9 @@ class StorePageBlocks
             'spots' => __('النقاط على الصورة'), 'list' => __('قائمة المنتجات'), 'anim' => __('حركة العنوان'), 'words' => __('الكلمات المتبدلة'),
             'spotsHint' => __('انقر على الصورة لتضع نقطة جديدة، واربط كل نقطة بمنتج أو اكتب لها عنوانًا ونصًا.'), 'spotsMove' => __('انقر على الصورة لتضع النقطة :n في موضعها الجديد.'),
             'spotsNeedImage' => __('ارفع الصورة أولًا، ثم انقر عليها لتضع النقاط.'), 'spotAt' => __('النقطة :n'), 'spotMove' => __('تحريك'), 'spotMoving' => __('انقر على الصورة…'),
+            // اصنع طلبك (TAS-4258)
+            'till' => __('عرض المجموع'), 'slots' => __('عدد الخانات'), 'fill' => __('يُضاف إلى السلة'),
+            'builderHint' => __('يضع العميل المنتجات في الوعاء بالسحب أو بالضغط، ويرى المجموع يتغير، ثم يضيفها إلى السلة معًا. تظهر هنا المنتجات التي تُضاف مباشرة (بلا خيارات إجبارية).'),
             'wordsHint' => __('كلمة في كل سطر أو بينها فاصلة، وتتبدل بعد العنوان (حتى 6 كلمات).'), 'sceneFail' => __('تعذّر تجهيز المشهد. جرّب فيديو MP4 أقصر أو صورًا بصيغة JPG.'), 'stages' => __('مراحل المشهد'), 'clearScene' => __('إزالة'),
         ];
     }
@@ -448,7 +474,7 @@ class StorePageBlocks
 
         return [
             'lines' => $tr(self::DIVIDER_LINES), 'shapes' => $tr(self::GALLERY_SHAPES),
-            'spotLists' => $tr(self::SPOT_LISTS), 'anims' => $tr(StoreMotion::TITLE_ANIMS),
+            'spotLists' => $tr(self::SPOT_LISTS), 'builder' => ['shapes' => $tr(self::BUILDER_SHAPES), 'tills' => $tr(self::BUILDER_TILLS), 'fills' => $tr(self::BUILDER_FILLS), 'slots' => array_combine(self::BUILDER_SLOTS, self::BUILDER_SLOTS)], 'anims' => $tr(StoreMotion::TITLE_ANIMS),
             'scene' => ['lengths' => $tr(self::SCENE_LENGTHS), 'fits' => $tr(self::SCENE_FITS), 'spots' => $tr(self::SCENE_SPOTS), 'max' => self::MAX_FRAMES],
             'types' => $tr(self::TYPES), 'bgs' => $tr(self::BGS), 'aligns' => $tr(self::ALIGNS), 'pads' => $tr(self::PADS), 'sources' => $tr(self::SOURCES), 'reviewSources' => $tr(self::REVIEW_SOURCES), 'afterEnd' => $tr(self::AFTER_END),
             // خيارات الخط الزمني في قسم «خطوات مرقمة» (TAS-3301)
