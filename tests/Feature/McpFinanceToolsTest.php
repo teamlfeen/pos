@@ -146,6 +146,8 @@ class McpFinanceToolsTest extends TestCase
         $this->assertArrayHasKey('diff', $this->ok($token, 'get_vat_summary'));
         $this->assertSame('customers', $this->ok($token, 'get_receivables', ['side' => 'customers'])['side']);
         $this->assertTrue($this->tool($token, 'get_financial_statement', ['statement' => 'income_statement', 'from' => '2026-13-01'])['error']);
+        // التاريخ المرحَّل مرفوض مهما كان اليوم (كان 2026-13-01 يُقبل يوم 1 يناير 2027 لأنه يساوي اليوم)
+        $this->assertTrue($this->tool($token, 'get_financial_statement', ['statement' => 'income_statement', 'from' => '2026-02-30', 'to' => '2026-12-31'])['error']);
     }
 
     public function test_journal_entry_dry_run_post_undo_and_reverse(): void

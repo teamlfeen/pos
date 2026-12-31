@@ -105,7 +105,8 @@ trait FinanceTools
     {
         $tz = config('app.display_timezone');
         $now = Carbon::now($tz);
-        $parse = fn ($v) => filled($v) ? (rescue(fn () => Carbon::createFromFormat('Y-m-d', (string) $v, $tz), null, false) ?? throw new RuntimeException(__('التاريخ «:value» غير صحيح. الصيغة YYYY-MM-DD.', ['value' => $v]))) : null;
+        // createFromFormat يقبل الشهر 13 واليوم 32 ويرحّلهما (2026-13-01 = 2027-01-01)، فالتاريخ يُقبل فقط إن عاد كما كُتب
+        $parse = fn ($v) => filled($v) ? (rescue(fn () => ($d = Carbon::createFromFormat('Y-m-d', (string) $v, $tz)) && $d->format('Y-m-d') === (string) $v ? $d : null, null, false) ?? throw new RuntimeException(__('التاريخ «:value» غير صحيح. الصيغة YYYY-MM-DD.', ['value' => $v]))) : null;
         $from = $parse($a['from'] ?? null) ?? ($default === 'year' ? $now->copy()->startOfYear() : $now->copy()->startOfMonth());
         $to = $parse($a['to'] ?? null) ?? $now->copy();
         $from->lte($to) || throw new RuntimeException(__('بداية الفترة بعد نهايتها.'));

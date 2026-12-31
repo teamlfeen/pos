@@ -1020,12 +1020,14 @@ class DatabaseSeeder extends Seeder
             $tech->departments()->syncWithoutDetaching([$other => ['role' => 'member']]);
         }
 
-        // إجازات السنوات السابقة (حتى يكون الرصيد واقعي)
+        // إجازات السنوات السابقة (حتى يكون الرصيد واقعي): كل سنة تترك 5 أيام تُرحَّل، فلا يقع الرصيد على الحافة أول السنة
+        // (كانت السنة كاملة، فيوم 1 يناير ينزل رصيد أحد الموظفين تحت إجازة العينة البالغة 10 أيام، TAS-4283)
         foreach ($employees as $e) {
             for ($y = $e->hire_date->year + 1; $y < $today->year; $y++) {
                 $from = Carbon::create($y, 7, 1 + $e->id);
+                $len = max(1, $e->annual_leave_days - 5);
                 $e->leaves()->create(['establishment_id' => $est->id, 'type' => 'annual', 'starts_on' => $from->toDateString(),
-                    'ends_on' => $from->copy()->addDays($e->annual_leave_days - 1)->toDateString(), 'days' => $e->annual_leave_days,
+                    'ends_on' => $from->copy()->addDays($len - 1)->toDateString(), 'days' => $len,
                     'status' => 'approved', 'decided_by' => $owner->id, 'decided_at' => $from->copy()->subMonth(), 'reason' => 'الإجازة السنوية']);
             }
         }
