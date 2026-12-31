@@ -67,7 +67,7 @@ class UserAllBranchesContactTest extends TestCase
         Notification::assertNotSentTo($user, UserInvitation::class);
         $this->assertTrue(\App\Services\LoginSecurity::find(User::class, '0551234274')?->is($user));
         $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('0551234274')
-            ->assertDontSee(route('users.invite', $user), false);
+            ->assertDontSee(route('users.invite', $user), false)->assertDontSee('بانتظار التفعيل');
     }
 
     public function test_email_only_user_gets_the_invitation(): void
