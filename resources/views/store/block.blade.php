@@ -167,8 +167,9 @@
                 const p = prods.find(x => +x.dataset.sceneProd === i);
                 if (innerWidth >= 640) { stage.style.removeProperty('--scene-pb'); return; }
                 // المرحلة التي لا بطاقة لها (كالافتتاحية) تنزل نصوصها إلى أسفل المشهد فوق شريط التنقل، لا في منتصفه (طلب حسن، chat:59875)
-                if (! p) { stage.style.setProperty('--scene-pb', (under() + 40) + 'px'); return; }
-                const cardTop = prodsBox.offsetTop + prodsBox.offsetHeight - p.offsetHeight, btn = cta && ! cta.hasAttribute('data-on') ? cta.offsetHeight + 24 : 0;
+                const btn = cta && ! cta.hasAttribute('data-on') ? cta.offsetHeight + 24 : 0;
+                if (! p) { stage.style.setProperty('--scene-pb', Math.max(0, under() + 64 - btn) + 'px'); return; }
+                const cardTop = prodsBox.offsetTop + prodsBox.offsetHeight - p.offsetHeight;
                 stage.style.setProperty('--scene-pb', Math.max(0, stage.clientHeight - cardTop + 20 - btn) + 'px');
             }
             const ratio = () => { const r = el.getBoundingClientRect(), total = el.offsetHeight - stage.offsetHeight; return total > 0 ? Math.min(1, Math.max(0, (stage.getBoundingClientRect().top - r.top) / total)) : 0; };
