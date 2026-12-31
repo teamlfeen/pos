@@ -113,6 +113,10 @@ class StoreOrderBuilderTest extends TestCase
     public function test_the_box_reaches_the_order_with_its_note(): void
     {
         [$a, $b] = $this->products(2)->all();
+        // رصيد البيانات التجريبية عشوائي وقد يقل عن كمية العلبة، فنثبّته في موقع المتجر
+        foreach ([$a, $b] as $p) {
+            $p->locations()->syncWithoutDetaching([$this->store->location_id => ['quantity' => 50]]);
+        }
         $note = __('ضمن «:name»', ['name' => 'اصنع علبتك']);
         // ما يرسله زر «أضف العلبة إلى السلة»: سطر لكل منتج بكميته في العلبة، وملاحظته اسم القسم
         $res = $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [
