@@ -51,39 +51,64 @@ class MenuPrepStoryTest extends TestCase
 
     public function test_product_form_saves_prep_with_kind_defaults_and_clears_it(): void
     {
-        $this->get(route('products'))->assertOk()->assertSee('name="prep_kind"', false)->assertSee('name="prep_minutes"', false)->assertSee('name="prep_temp"', false)
-            ->assertSee('مفرزن: يُفتح ويُخبز في الفرن');
+        $this->get(route('products'))->assertOk()->assertSee('name="prep_story"', false)->assertSee('name="prep_story_minutes"', false)->assertSee('name="prep_story_temp"', false)
+            ->assertSee('name="prep_story_pieces"', false)->assertSee('مفرزن: يُفتح ويُخبز في الفرن');
 
-        // الجاهز بلا مدة: دقيقة واحدة، والحرارة لا تُحفظ له
-        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_kind' => 'ready', 'prep_temp' => 200])->assertSessionHasNoErrors();
+        // الجاهز بلا مدة: دقيقة واحدة، والحرارة والقطع لا تُحفظ له
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'ready', 'prep_story_temp' => 200, 'prep_story_pieces' => 4])->assertSessionHasNoErrors();
         $this->assertSame(['kind' => 'ready'], $this->cookie->fresh()->prep);
         $this->assertSame(['kind' => 'ready', 'minutes' => 1, 'temp' => null], $this->cookie->fresh()->prepInfo());
 
-        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_kind' => 'frozen', 'prep_minutes' => 14])->assertSessionHasNoErrors();
-        $this->assertSame(['kind' => 'frozen', 'minutes' => 14, 'temp' => 180], $this->cookie->fresh()->prepInfo());
-        $this->assertEquals(['prep_kind' => 'frozen', 'prep_minutes' => 14, 'prep_temp' => null], array_intersect_key($this->cookie->fresh()->formValues(), array_flip(['prep_kind', 'prep_minutes', 'prep_temp'])));
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'frozen', 'prep_story_minutes' => 14, 'prep_story_pieces' => 4])->assertSessionHasNoErrors();
+        $this->assertSame(['kind' => 'frozen', 'minutes' => 14, 'temp' => 180, 'pieces' => 4, 'mix' => false, 'flavors' => ['red', 'red', 'red', 'red']], $this->cookie->fresh()->prepInfo());
+        $this->assertEquals(['prep_story' => 'frozen', 'prep_story_minutes' => 14, 'prep_story_temp' => null, 'prep_story_pieces' => 4],
+            array_intersect_key($this->cookie->fresh()->formValues(), array_flip(['prep_story', 'prep_story_minutes', 'prep_story_temp', 'prep_story_pieces'])));
 
         // حفظ بلا قسم المنيو لا يمس الإعداد، وبلا نوع يمحوه
         $this->put(route('products.update', $this->cookie), array_diff_key($this->values(), ['menu_form' => 1]))->assertSessionHasNoErrors();
         $this->assertSame('frozen', $this->cookie->fresh()->prep['kind']);
-        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_kind' => ''])->assertSessionHasNoErrors();
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => ''])->assertSessionHasNoErrors();
         $this->assertNull($this->cookie->fresh()->prep);
 
-        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_kind' => 'grill', 'prep_minutes' => 999, 'prep_temp' => 20])->assertSessionHasErrors(['prep_kind', 'prep_minutes', 'prep_temp']);
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'grill', 'prep_story_minutes' => 999, 'prep_story_temp' => 20, 'prep_story_pieces' => 30])
+            ->assertSessionHasErrors(['prep_story', 'prep_story_minutes', 'prep_story_temp', 'prep_story_pieces']);
+    }
+
+    public function test_story_fields_leave_the_labour_prep_minutes_alone(): void
+    {
+        // وقت التحضير للعمالة (products.prep_minutes) يقبل الكسور ويُحفظ مستقلًا عن مدة القصة
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_minutes' => 0.5, 'prep_story' => 'frozen', 'prep_story_minutes' => 12])->assertSessionHasNoErrors();
+        $p = $this->cookie->fresh();
+        $this->assertEquals(0.5, $p->prep_minutes);
+        $this->assertSame(12, $p->prep['minutes']);
+        $this->assertEquals(0.5, $p->formValues()['prep_minutes']);
+    }
+
+    public function test_frozen_box_pieces_take_their_flavour_from_the_name_and_a_mix_takes_them_all(): void
+    {
+        $info = fn (string $name, string $en = '') => tap($this->cookie->fresh(), fn ($p) => $p->forceFill(['name' => $name, 'name_en' => $en ?: null, 'prep' => ['kind' => 'frozen']]))->prepInfo();
+        $this->assertSame(array_fill(0, 6, 'matcha'), $info('بكج ماتشا مفرزن')['flavors']);
+        $this->assertSame(array_fill(0, 6, 'classic'), $info('عجينة الجدة')['flavors']); // غير المعروف كلاسيك
+        $this->assertSame(array_fill(0, 6, 'smores'), $info('بكج مفرزن', "Frozen S'mores Pack")['flavors']);
+        $mix = $info('بكج مكس مفرزن', 'Frozen Your Choice');
+        $this->assertTrue($mix['mix']);
+        $this->assertSame(['red', 'marble', 'matcha', 'classic', 'smores', 'choco'], $mix['flavors']);
+        $this->assertSame(6, $mix['pieces']);
     }
 
     public function test_menu_item_carries_prep_and_the_story_with_both_kinds(): void
     {
         $this->menu()->assertDontSee('\u0022prep\u0022:{', false);
         $this->cookie->forceFill(['prep' => ['kind' => 'frozen', 'minutes' => 12, 'temp' => 190]])->save();
-        $this->menu()->assertSee('\u0022prep\u0022:{\u0022kind\u0022:\u0022frozen\u0022,\u0022minutes\u0022:12,\u0022temp\u0022:190}', false)
-            ->assertSee('id="mPrepBtn"', false)->assertSee('id="mStory"', false)
-            ->assertSee('data-ps="ready-1"', false)->assertSee('data-ps="frozen-2"', false)
-            ->assertSee('سخّنها :n في المايكرويف')->assertSee('اخبزها على :temp° لمدة :n')->assertSee('شاهد طريقة الخَبز في البيت');
+        $this->menu()->assertSee('\u0022prep\u0022:{\u0022kind\u0022:\u0022frozen\u0022,\u0022minutes\u0022:12,\u0022temp\u0022:190,\u0022pieces\u0022:6,\u0022mix\u0022:false,\u0022flavors\u0022:[\u0022red\u0022', false)
+            ->assertSee('id="mPrep"', false)->assertSee('id="psTpl"', false)->assertSee('id="mStory"', false)->assertSee('prepStory?.mount(', false)
+            ->assertSee('data-ps="ready-1"', false)->assertSee('data-ps="frozen-2"', false)->assertSee('data-ps-dough="win"', false)->assertSee('data-ps-tag', false)
+            ->assertSee('سخّنها :n في المايكرويف')->assertSee('اخبزها على :temp° لمدة :n')->assertSee(':pcs بنكهات مختلفة، جاهزة ومقسّمة');
 
         $en = json_decode(file_get_contents(lang_path('en.json')), true);
-        foreach (['اشتريتها جاهزة', 'سخّنها :n في المايكرويف', 'اكسرها نصفين', 'قطعة قطعة… بالهناء', 'افتح الكيس', 'صفّها على الصينية', 'اخبزها على :temp° لمدة :n', 'اتركها دقيقتين ثم قدّمها',
-            'شاهد طريقة التسخين والأكل', 'شاهد طريقة الخَبز في البيت', 'أعد القصة', 'طريقة التحضير في المنيو', 'جاهز: يُسخَّن في المايكرويف ويؤكل', 'مفرزن: يُفتح ويُخبز في الفرن'] as $k) {
+        foreach (['اشتريتها جاهزة', 'سخّنها :n في المايكرويف', 'اكسرها نصفين', 'قطعة قطعة… بالهناء', 'افتح العلبة', ':pcs من العجين جاهزة ومقسّمة', ':pcs بنكهات مختلفة، جاهزة ومقسّمة', 'صفّها على الصينية',
+            'اخبزها على :temp° لمدة :n', 'اتركها دقيقتين ثم قدّمها', 'أعد القصة', 'طريقة التحضير', 'شاهدها بملء الشاشة', 'حبة واحدة', 'حبتان', ':n حبات', ':n حبة', 'مكس',
+            'طريقة التحضير في المنيو', 'عدد القطع في العلبة المفرزنة', 'جاهز: يُسخَّن في المايكرويف ويؤكل', 'مفرزن: يُفتح ويُخبز في الفرن'] as $k) {
             $this->assertArrayHasKey($k, $en, $k);
         }
     }

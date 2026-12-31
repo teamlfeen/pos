@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class Product extends Model
 {
@@ -66,6 +67,13 @@ class Product extends Model
 
     /** طريقة التحضير في المنيو (TAS-4284): قصة متحركة للعميل، والمدة بالدقائق والحرارة بالمئوية، والافتراضي لكل نوع إن تُركا فارغين */
     public const PREP_KINDS = ['ready' => ['جاهز: يُسخَّن في المايكرويف ويؤكل', 1, null], 'frozen' => ['مفرزن: يُفتح ويُخبز في الفرن', 12, 180]];
+
+    /** قطع العلبة المفرزنة الافتراضية، ونكهات العجين المرسومة في القصة بكلماتها في الاسم (غير المعروف كلاسيك)، وكلمات المكس */
+    public const PREP_PIECES = 6;
+
+    public const PREP_FLAVORS = ['red' => ['ريد فلفت', 'red velvet'], 'marble' => ['ماربل', 'marble'], 'matcha' => ['ماتشا', 'matcha'], 'classic' => ['كلاسيك', 'classic'], 'smores' => ['سمورز', 'smores', "s'mores"], 'choco' => ['شوكولاتة', 'شوكولا', 'chocolate', 'brownie', 'براوني'], 'lotus' => ['لوتس', 'lotus', 'كراميل', 'caramel']];
+
+    public const PREP_MIX = ['مكس', 'mix', 'تشكيلة', 'مشكل', 'منوع', 'assorted', 'your choice', 'variety'];
 
     public const MENU_TAGS = ['new' => 'جديد', 'chef' => 'توصية الشيف', 'spicy' => 'حار', 'vegetarian' => 'نباتي', 'vegan' => 'نباتي صرف', 'healthy' => 'صحي', 'gluten_free' => 'خالٍ من الغلوتين'];
 
@@ -490,7 +498,7 @@ class Product extends Model
             'allergens' => $this->allergens ?? [], 'net_amount' => $this->net_amount, 'net_unit' => $this->net_unit, 'pack_count' => $this->pack_count,
             'order_step' => $this->order_step, 'order_min' => $this->order_min, 'order_max' => $this->order_max,
             ...collect(self::NUTRIENTS)->mapWithKeys(fn ($n, $k) => ['nutrition_'.$k => $this->nutrition[$k] ?? null])->all(),
-            'prep_kind' => $this->prep['kind'] ?? '', 'prep_minutes' => $this->prep['minutes'] ?? null, 'prep_temp' => $this->prep['temp'] ?? null,
+            'prep_story' => $this->prep['kind'] ?? '', 'prep_story_minutes' => $this->prep['minutes'] ?? null, 'prep_story_temp' => $this->prep['temp'] ?? null, 'prep_story_pieces' => $this->prep['pieces'] ?? null,
             'video' => $this->videoInfo(),
             'video_url' => $this->id ? route('products.video.store', $this) : null,
             'order_form_url' => $this->id && ! $this->parent_id ? route('products.order-form', $this) : null,
@@ -848,10 +856,9 @@ class Product extends Model
     }
 
     /**
-     * قواعد كمية الطلب في المنيو: الخطوة والحدان. الصنف الموزون يُطلب بالكيلو بخطوة 0.25 افتراضيًا،
-     * وغيره بالحبة بخطوة 1 وحد أدنى 1.
+     * طريقة التحضير بقيمها النهائية (المدة والحرارة الافتراضية للنوع إن لم تُكتب)، أو null.
+     * والمفرزن علبة بعدد قطعها (6 افتراضيًا) ولكل قطعة نكهة من اسم الصنف، والمكس يوزّع النكهات كلها على قطعه
      */
-    /** طريقة التحضير بقيمها النهائية (المدة والحرارة الافتراضية للنوع إن لم تُكتب)، أو null */
     public function prepInfo(): ?array
     {
         $kind = $this->prep['kind'] ?? null;
@@ -859,10 +866,23 @@ class Product extends Model
             return null;
         }
         [, $minutes, $temp] = self::PREP_KINDS[$kind];
+        $info = ['kind' => $kind, 'minutes' => (int) ($this->prep['minutes'] ?? 0) ?: $minutes, 'temp' => $kind === 'frozen' ? ((int) ($this->prep['temp'] ?? 0) ?: $temp) : null];
+        if ($kind !== 'frozen') {
+            return $info;
+        }
+        $pieces = (int) ($this->prep['pieces'] ?? 0) ?: self::PREP_PIECES;
+        $name = mb_strtolower($this->name.' '.$this->name_en);
+        $mix = Str::contains($name, self::PREP_MIX);
+        $one = collect(self::PREP_FLAVORS)->search(fn ($words) => Str::contains($name, $words)) ?: 'classic';
+        $all = array_keys(self::PREP_FLAVORS);
 
-        return ['kind' => $kind, 'minutes' => (int) ($this->prep['minutes'] ?? 0) ?: $minutes, 'temp' => $kind === 'frozen' ? ((int) ($this->prep['temp'] ?? 0) ?: $temp) : null];
+        return $info + ['pieces' => $pieces, 'mix' => $mix, 'flavors' => array_map(fn ($i) => $mix ? $all[$i % count($all)] : $one, range(0, $pieces - 1))];
     }
 
+    /**
+     * قواعد كمية الطلب في المنيو: الخطوة والحدان. الصنف الموزون يُطلب بالكيلو بخطوة 0.25 افتراضيًا،
+     * وغيره بالحبة بخطوة 1 وحد أدنى 1.
+     */
     public function orderRules(): array
     {
         $step = $this->order_step > 0 ? $this->order_step : ($this->is_weighed ? 0.25 : 1.0);
