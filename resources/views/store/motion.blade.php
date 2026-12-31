@@ -14,6 +14,8 @@
 </script>
 <style>
     [data-anim=rise] .anim-w { display: inline-block }
+    /* العدّاد في هامش الصفحة: يتسع الهامش على الجانبين معًا (الرأس والمحتوى والتذييل) فلا يغطي العدّادُ المحتوى ويبقى كل شيء متحاذيًا */
+    @media (min-width: 1024px) { html.mo-ctr .lg\:px-8:not(.rounded-xl) { padding-inline: 4.5rem } }
     .anim-rot { display: inline-block; position: relative; text-align: start; white-space: nowrap }
     .anim-rot-w { display: inline-block }
     @media (prefers-reduced-motion: no-preference) {
@@ -110,7 +112,7 @@
                     const pad = (n) => String(n).padStart(2, '0'), now = nav.querySelector('[data-mo-now]'), dots = nav.querySelector('[data-mo-dots]');
                     nav.querySelector('[data-mo-total]').textContent = pad(list.length);
                     dots.innerHTML = list.slice(0, 12).map((_, i) => `<button type="button" class="h-1.5 w-1.5 rounded-full bg-current opacity-30 transition-all hover:opacity-80" data-mo-go="${i}" aria-label="${@json(__('القسم :n')).replace(':n', i + 1)}"></button>`).join('');
-                    nav.hidden = false; nav.classList.remove('hidden'); nav.classList.add('flex');
+                    nav.hidden = false; nav.classList.remove('hidden'); nav.classList.add('flex'); html.classList.add('mo-ctr');
                     const mark = (i) => { now.textContent = pad(i + 1); dots.querySelectorAll('button').forEach((b, j) => { b.classList.toggle('opacity-30', j !== i); b.classList.toggle('h-4', j === i); b.setAttribute('aria-current', j === i ? 'true' : 'false'); }); };
                     mark(0);
                     if ('IntersectionObserver' in window) {

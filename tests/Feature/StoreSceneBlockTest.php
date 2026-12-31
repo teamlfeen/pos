@@ -189,4 +189,17 @@ class StoreSceneBlockTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-stores.editor', $this->store))->assertOk()
             ->assertSee('URLS.frames', false)->assertSee('\\u0022frames\\u0022', false);
     }
+
+    public function test_a_few_real_photos_become_a_moving_scene_in_the_editor(): void
+    {
+        // طلب حسن (31/12): صور حقيقية بدل الفيديو؛ من 2 إلى 12 صورة تصير حركة تقريب وانتقالًا متدرجًا، وأكثر منها إطارات كما هي
+        $page = $this->store->pages()->create(['slug' => 'p', 'title' => 'ص', 'is_active' => true]);
+        $this->assertStringContainsString('الأولى للعنوان ثم صورة لكل مرحلة', StorePageBlocks::editorLabels()['sceneHint']);
+        $this->assertSame(__('فيديو أو صور للجوال (اختياري)'), StorePageBlocks::editorLabels()['frames_mobile']);
+        $html = $this->actingAs($this->owner)->get(route('online-stores.pages.edit', [$this->store, $page]))->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('images.length >= 2 && images.length <= 12 ? await photoFrames(', $html);
+        // إطار الجوال عمودي (9:16) وسطح المكتب أفقي (16:9)
+        $this->assertStringContainsString("aspect: input.dataset.key === 'frames_mobile' ? 9 / 16 : 16 / 9", $html);
+    }
 }

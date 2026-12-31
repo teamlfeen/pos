@@ -143,13 +143,16 @@
 
     /**
      * إطارات المشهد بالتمرير (TAS-4253): من الفيديو تُستخرج في المتصفح بالتقديم إطارًا إطارًا على canvas (بلا ffmpeg على الخادم)،
-     * ومن الصور تُرتب بأسمائها، ثم تُرفع دفعات بترتيبها. يُرجع مسارات الإطارات، أو يرمي خطأ.
+     * ومن الصور تُرتب بأسمائها (حتى 12 صورة تصير مراحل بحركة، وأكثر منها إطارات كما هي)، ثم تُرفع دفعات بترتيبها. يُرجع مسارات الإطارات، أو يرمي خطأ.
      */
-    window.sceneFrames ??= async (files, {url, csrf, max = 150, batch = 12, progress = () => {}}) => {
+    window.sceneFrames ??= async (files, {url, csrf, max = 150, batch = 12, aspect = 16 / 9, progress = () => {}}) => {
         files = [...files];
         const video = files.find(f => f.type.startsWith('video/'));
+        const images = files.filter(f => f.type.startsWith('image/')).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+        // صور قليلة (حتى 12) = صورة لكل مرحلة تُصنع منها حركة، وأكثر منها = إطارات متتابعة كما هي
         const frames = video ? await extractFrames(video, Math.min(max, 120), p => progress('extract', p))
-            : files.filter(f => f.type.startsWith('image/')).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).slice(0, max);
+            : images.length >= 2 && images.length <= 12 ? await photoFrames(images, Math.min(max, 120), p => progress('extract', p))
+            : images.slice(0, max);
         if (frames.length < 2) throw new Error('frames');
         const paths = [];
         for (let i = 0; i < frames.length; i += batch) {
@@ -185,6 +188,33 @@
                 return out;
             } finally { URL.revokeObjectURL(src); }
         }
+
+        // صور المراحل (طلب حسن: صور حقيقية بحركة): الأولى للعنوان ثم صورة لكل مرحلة. كل صورة تملأ الإطار بنسبة الجهاز (16:9 أو 9:16)، وتقترب ببطء وتنزاح قليلًا،
+        // ثم تذوب في التالية خلال آخر ربع من جزئها. فتقع كل مرحلة على صورتها لأن المراحل موزعة على المشهد بالتساوي.
+        async function photoFrames(list, cap, onp) {
+            const imgs = [];
+            for (const f of list) {
+                const src = URL.createObjectURL(f);
+                try { imgs.push(await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; })); } catch (e) { throw new Error('image'); }
+            }
+            const c = document.createElement('canvas'), W = aspect >= 1 ? 1280 : Math.round(1280 * aspect), H = aspect >= 1 ? Math.round(1280 / aspect) : 1280;
+            c.width = W; c.height = H;
+            const ctx = c.getContext('2d'), type = c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+            const P = imgs.length, n = Math.max(24, Math.min(cap, P * 20)), out = [];
+            const draw = (img, k, u, alpha) => {
+                const s = Math.max(W / img.naturalWidth, H / img.naturalHeight) * (1.04 + 0.1 * u), w = img.naturalWidth * s, h = img.naturalHeight * s;
+                const dx = (k % 2 ? 1 : -1) * (w - W) * 0.25 * (u - 0.5); // انزياح هادئ يتبدل اتجاهه بين الصور
+                ctx.globalAlpha = alpha; ctx.drawImage(img, (W - w) / 2 + dx, (H - h) / 2, w, h); ctx.globalAlpha = 1;
+            };
+            for (let i = 0; i < n; i++) {
+                const x = i / (n - 1) * P, k = Math.min(P - 1, Math.floor(x)), u = Math.min(1, x - k);
+                draw(imgs[k], k, u, 1);
+                if (k < P - 1 && u > 0.75) draw(imgs[k + 1], k + 1, 0, (u - 0.75) / 0.25);
+                out.push(await new Promise(ok => c.toBlob(ok, type, 0.82)));
+                onp((i + 1) / n);
+            }
+            return out;
+        }
     };
 
     /** حقل المشهد في المحرر: يعرض التقدم في الحقل نفسه، ويضع الإطارات في القسم ثم يستدعي done */
@@ -193,7 +223,7 @@
         const say = (s) => { if (status) status.textContent = s; };
         btn.classList.add('pointer-events-none', 'opacity-60');
         try {
-            obj[input.dataset.key] = await window.sceneFrames(input.files, { url, csrf, max, progress: (stage, p) => say((stage === 'extract' ? L.extracting : L.uploadingFrames).replace(':p', Math.round(p * 100))) });
+            obj[input.dataset.key] = await window.sceneFrames(input.files, { url, csrf, max, aspect: input.dataset.key === 'frames_mobile' ? 9 / 16 : 16 / 9, progress: (stage, p) => say((stage === 'extract' ? L.extracting : L.uploadingFrames).replace(':p', Math.round(p * 100))) });
             done();
         } catch (e) {
             btn.classList.remove('pointer-events-none', 'opacity-60'); say('');

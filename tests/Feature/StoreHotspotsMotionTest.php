@@ -181,7 +181,9 @@ class StoreHotspotsMotionTest extends TestCase
         $style = $this->store->fresh()->designed()['style'];
         $this->assertSame(['rise', 'ring', 'on'], [$style['reveal'], $style['cursor'], $style['counter']]);
         $this->get('/s/spots-shop')->assertOk()->assertSee("'mo-on', 'mo-rise'", false)->assertSee('prefers-reduced-motion: no-preference', false)
-            ->assertSee('data-mo-counter', false)->assertSee('.mo-cursor {', false);
+            ->assertSee('data-mo-counter', false)->assertSee('.mo-cursor {', false)
+            // العدّاد لا يغطي المحتوى: الهامش يتسع على الجانبين معًا حين يظهر
+            ->assertSee("html.classList.add('mo-ctr')", false)->assertSee('html.mo-ctr .lg\\:px-8:not(.rounded-xl) { padding-inline: 4.5rem }', false);
 
         $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['device' => 'general', 'style_form' => 1, 'style' => ['reveal' => 'spin']])->assertSessionHasErrors('style.reveal');
 
