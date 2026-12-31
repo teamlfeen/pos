@@ -703,6 +703,9 @@
             @case('builder')
                 @include('store.order-builder')
                 @break
+            @case('shelf')
+                @include('store.shelf')
+                @break
             @case('divider')
                 <div @class(['flex items-center', 'h-4' => $b['height'] === 'sm', 'h-10' => $b['height'] === 'md', 'h-16' => $b['height'] === 'lg']) role="separator" data-divider="{{ $b['rule'] }}">
                     @if ($b['rule'] === 'line')<hr class="w-full border-current opacity-15">@elseif ($b['rule'] === 'dots')<span class="mx-auto tracking-[.6em] opacity-40" aria-hidden="true">• • •</span>@endif

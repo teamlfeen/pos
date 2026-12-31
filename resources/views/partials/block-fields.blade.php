@@ -35,6 +35,9 @@
             // اصنع طلبك (TAS-4258): رف منتجات ووعاء بخانات وعرض للمجموع، وزر يضيف الوعاء كله إلى السلة
             builder: [['hint', 'hint', L.builderHint], ['title', 'text'], ['text', 'textarea'], ['shape', 'select', O.builder.shapes], ['slots', 'select', O.builder.slots], ['till', 'select', O.builder.tills],
                 ['fill', 'select', O.builder.fills], ['source', 'select', O.sources], ['category', 'cat'], ['products', 'picked'], ['button', 'text']],
+            // الرف الدوّار (TAS-4276): منتجات على رف منحنٍ يدور، والزر أسفل القسم
+            shelf: [['hint', 'hint', L.shelfHint], ['title', 'text'], ['text', 'textarea'], ['source', 'select', O.sources], ['category', 'cat'], ['products', 'picked'],
+                ['deco', 'select', O.shelf.decos], ['auto', 'select', O.shelf.autos], ['button', 'text'], ['link', 'link']],
         };
         let armed = null; // رقم النقطة التي ينتظر موضعها الجديد نقرة على الصورة
         const fresh = (type) => {
@@ -52,6 +55,7 @@
             if (type === 'divider') Object.assign(b, { rule: 'line', height: 'sm' });
             if (type === 'hotspots') Object.assign(b, { items: [], list: 'side' });
             if (type === 'builder') Object.assign(b, { source: 'best', products: [], shape: 'box', slots: 6, till: 'register', fill: 'full', style: { ...b.style, align: 'center' } });
+            if (type === 'shelf') Object.assign(b, { source: 'best', products: [], deco: 'none', auto: 5, style: { ...b.style, bg: 'dark', align: 'center' } });
             if (type === 'scene') Object.assign(b, { frames: [], frames_mobile: [], length: 'md', fit: 'cover', spot: 'bottom', dim: true, bar: true, style: { ...b.style, align: 'center' } });
             return b;
         };

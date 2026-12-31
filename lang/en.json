@@ -25442,5 +25442,17 @@
     "المستخدم بلا بريد، ويدخل برقم جواله.": "This user has no email and signs in with their mobile number.",
     "اكتب البريد أو الجوال.": "Enter an email or a mobile number.",
     "رقم الجوال مسجل لمستخدم آخر — أضف له بريدًا ليدخل به.": "This mobile number belongs to another user. Add an email so this user can sign in with it.",
-    "يكفي البريد أو الجوال. لا يُكتب للمستخدم كلمة مرور: من له بريد تصله دعوة ليعيّنها بنفسه، ومن له جوال فقط يدخل برقمه برمز يصله.": "An email or a mobile number is enough. No password is typed for the user: with an email they get an invitation to set their own, and with only a mobile number they sign in with a code sent to it."
+    "يكفي البريد أو الجوال. لا يُكتب للمستخدم كلمة مرور: من له بريد تصله دعوة ليعيّنها بنفسه، ومن له جوال فقط يدخل برقمه برمز يصله.": "An email or a mobile number is enough. No password is typed for the user: with an email they get an invitation to set their own, and with only a mobile number they sign in with a code sent to it.",
+    "رف دوّار": "Rotating shelf",
+    "منتجاتك على رف منحنٍ يدور بالسحب أو تلقائيًا، واسم المنتج فوقه وزر السلة تحته": "Your products on a curved shelf that turns by swipe or on its own, with the product name above and the cart button below",
+    "حبوب قهوة": "Coffee beans",
+    "نجوم لامعة": "Sparkles",
+    "بلا زخرفة": "No decoration",
+    "الزخرفة العائمة": "Floating decoration",
+    "التدوير التلقائي": "Auto-rotate",
+    "تقف المنتجات على رف منحنٍ، والمنتج النشط في المنتصف أكبر واسمه فوقه وسعره وزر السلة تحته. يدير العميل الرف بالسحب أو بالأسهم، ويدور وحده إن اخترت ذلك. الصور المفرغة أو بخلفية موحدة تظهر أجمل.": "Products stand on a curved shelf; the active one sits larger in the middle with its name above and its price and cart button below. Customers turn the shelf by swiping or with the arrows, and it turns on its own if you choose. Cut-out photos or photos on a plain background look best.",
+    "بلا تدوير تلقائي": "No auto-rotate",
+    "اختر منتجات لتظهر على الرف.": "Choose products to show on the shelf.",
+    "المنتج السابق": "Previous product",
+    "المنتج التالي": "Next product"
 }
