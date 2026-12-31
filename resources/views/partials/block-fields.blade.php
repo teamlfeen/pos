@@ -29,7 +29,11 @@
             // المشهد بالتمرير (TAS-4253): المراحل عناصره، والزر يظهر في آخره
             scene: [['hint', 'hint', L.sceneHint], ['frames', 'scene'], ['frames_mobile', 'scene'], ['title', 'text'], ['text', 'textarea'], ['length', 'select', O.scene.lengths], ['fit', 'select', O.scene.fits],
                 ['spot', 'select', O.scene.spots], ['dim', 'check'], ['bar', 'check'], ['button', 'text'], ['link', 'link'], ['items', 'items', [['title', 'text'], ['text', 'textarea']]]],
+            // الصورة التفاعلية (TAS-4256): النقاط تُوضع بالنقر على الصورة، وكل نقطة منتج أو عنوان ونص ورابط
+            hotspots: [['title', 'text'], ['text', 'textarea'], ['image', 'image'], ['spots', 'spots'], ['list', 'select', O.spotLists],
+                ['items', 'items', [['x', 'spotpos'], ['product', 'product'], ['title', 'text'], ['text', 'textarea'], ['link', 'link']]]],
         };
+        let armed = null; // رقم النقطة التي ينتظر موضعها الجديد نقرة على الصورة
         const fresh = (type) => {
             const b = { type, id: rid(), style: { bg: '', align: ['hero', 'cta'].includes(type) ? 'center' : 'start', pad: 'md' } };
             if (F[type].some(f => f[1] === 'items')) b.items = [{}];
@@ -43,13 +47,14 @@
             if (type === 'testimonials') Object.assign(b, { source: 'manual', limit: 3, items: [{ rating: 5 }] });
             if (type === 'gallery') Object.assign(b, { cols: 3, shape: 'square' });
             if (type === 'divider') Object.assign(b, { rule: 'line', height: 'sm' });
+            if (type === 'hotspots') Object.assign(b, { items: [], list: 'side' });
             if (type === 'scene') Object.assign(b, { frames: [], frames_mobile: [], length: 'md', fit: 'cover', spot: 'bottom', dim: true, bar: true, style: { ...b.style, align: 'center' } });
             return b;
         };
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
         const key = (k, kind) => T.includes(kind) && curLang() === 'en' ? k + '_en' : k;
         const tx = (o, k) => (curLang() === 'en' && o?.[k + '_en']) || o?.[k];
-        const summary = (b) => tx(b, 'title') || tx(b.items?.[0], 'title') || tx(b.items?.[0], 'q') || tx(b, 'text')?.slice(0, 40) || L.untitled;
+        const summary = (b) => tx(b, 'title') || (b.type === 'hotspots' && b.items?.length ? (O.products.find(p => p.id === b.items[0].product)?.name || '') : '') || tx(b.items?.[0], 'title') || tx(b.items?.[0], 'q') || tx(b, 'text')?.slice(0, 40) || L.untitled;
 
         // حقل واحد: path = مسار القيمة داخل القسم (title، items.0.q…)
         function field(path, [k, kind, extra, when], obj) {
@@ -72,6 +77,18 @@
                 case 'scene': {
                     const n = (v || []).length, u = n ? imgUrl(v[Math.floor(n / 2)]) : null;
                     return `<div class="sm:col-span-2" data-scene-field>${label}<div class="flex items-center gap-3"><span class="relative flex h-16 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">${u ? `<img src="${u}" alt="" class="h-full w-full object-cover"><span class="absolute bottom-1 end-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">${esc(L.frameCount.replace(':n', n))}</span>` : esc(L.noImage)}</span><span class="flex min-w-0 flex-col items-start gap-1"><label class="btn btn-ghost h-9 cursor-pointer px-3 text-xs">${esc(n ? L.replaceVideo : L.pickVideo)}<input type="file" accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp" multiple class="sr-only" ${data} data-upload data-scene></label><span class="text-xs text-slate-500 tabular-nums" data-scene-status></span></span>${n ? `<button type="button" class="text-xs text-rose-600 underline" data-clear="${path}" data-clear-key="${name}">${esc(L.clearScene)}</button>` : ''}</div></div>`;
+                }
+                case 'spots': {
+                    const u = imgUrl(obj.image);
+                    if (! u) return `<p class="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 sm:col-span-2 dark:bg-slate-800 dark:text-slate-300">${esc(L.spotsNeedImage)}</p>`;
+                    const dots = (obj.items || []).map((it, j) => `<span class="pointer-events-none absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-xs font-bold shadow-lg ring-2 ${armed === j ? 'bg-amber-400 text-slate-900 ring-white' : 'bg-white text-slate-900 ring-slate-900/70'}" style="left:${+it.x || 50}%;top:${+it.y || 50}%">${j + 1}</span>`).join('');
+                    return `<div class="sm:col-span-2">${label}<button type="button" class="relative block w-full cursor-crosshair overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700" data-spots-pad aria-label="${esc(L.spotsHint)}"><img src="${u}" alt="" class="pointer-events-none block h-auto w-full select-none" draggable="false">${dots}</button>`
+                        + `<p class="mt-1 text-xs ${armed !== null ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500'}">${esc(armed !== null ? L.spotsMove.replace(':n', armed + 1) : L.spotsHint)}</p></div>`;
+                }
+                case 'spotpos': {
+                    const j = +path.split('.').pop();
+                    return `<div class="flex items-center gap-2 text-xs sm:col-span-2"><span class="grid h-6 w-6 place-items-center rounded-full bg-slate-900 font-bold text-white dark:bg-white dark:text-slate-900">${j + 1}</span><span class="flex-1 font-semibold">${esc(L.spotAt.replace(':n', j + 1))}</span>`
+                        + `<button type="button" class="btn btn-ghost !h-7 !px-2.5 text-xs ${armed === j ? 'ring-2 ring-amber-400' : ''}" data-spot-arm="${j}">${esc(armed === j ? L.spotMoving : L.spotMove)}</button></div>`;
                 }
                 case 'icon': {
                     const svg = O.icons.find(i => i.key === v)?.svg;
@@ -99,10 +116,29 @@
                 <div><label class="label">${esc(L.color)}</label><div class="flex items-center gap-2"><label class="flex items-center gap-1.5 text-xs"><input type="checkbox" data-color-toggle="${i}" ${s.color ? 'checked' : ''}>${esc(L.customColor)}</label>${s.color ? `<input type="color" class="h-9 w-16 cursor-pointer rounded-lg border border-slate-200 dark:border-slate-700" data-path="${p}" data-key="color" value="${s.color}">` : ''}</div></div>
                 ${field(p, ['align', 'select', O.aligns], s)}
                 ${field(p, ['pad', 'select', O.pads], s)}
+                ${b.type !== 'scene' && F[b.type].some(f => f[0] === 'title') ? field(p, ['anim', 'select', O.anims], s) : ''}
+                ${s.anim === 'rotate' ? `<div class="sm:col-span-2">${field(String(i), ['words', 'text'], b)}<p class="mt-1 text-xs text-slate-500">${esc(L.wordsHint)}</p></div>` : ''}
             </div>`;
         }
 
-        return {F, T, opt, rid, fresh, esc, key, tx, summary, field, styleFields};
+        /**
+         * النقر في محرر الصورة التفاعلية: على الصورة يضع نقطة جديدة (أو ينقل النقطة المنتظرة)، وزر «تحريك» ينتظر نقرة الموضع.
+         * يُرجع true إن عالج النقرة، فيعيد المحرر الرسم ويحفظ.
+         */
+        function spot(blk, ev, btn) {
+            const d = btn.dataset;
+            if (d.spotArm !== undefined) { armed = armed === +d.spotArm ? null : +d.spotArm; return true; }
+            if (d.spotsPad === undefined) return false;
+            const r = btn.getBoundingClientRect(), pct = (v) => Math.round(Math.min(98, Math.max(2, v * 100)) * 10) / 10;
+            const at = { x: pct((ev.clientX - r.left) / r.width), y: pct((ev.clientY - r.top) / r.height) };
+            blk.items ||= [];
+            if (armed !== null && blk.items[armed]) Object.assign(blk.items[armed], at);
+            else if (blk.items.length < 12) blk.items.push(at);
+            armed = null;
+            return true;
+        }
+
+        return {F, T, opt, rid, fresh, esc, key, tx, summary, field, styleFields, spot};
     };
 
     /**

@@ -145,6 +145,7 @@
                     <div class="space-y-3" data-identity-colors></div>
                     <div class="space-y-3" id="edHeader" data-identity-header></div>
                     <div class="space-y-3" data-identity-font></div>
+                    <div class="space-y-3" data-identity-motion></div>
                 </section>
 
                 {{-- خيارات التصميم --}}
@@ -411,7 +412,7 @@
         if (el.dataset.path === undefined || el.dataset.upload !== undefined) return;
         const obj = target(el.dataset.path, e.block);
         obj[el.dataset.key] = el.dataset.multi !== undefined ? [...el.selectedOptions].map(o => o.value) : el.type === 'checkbox' ? el.checked : el.value;
-        if (['bg', 'source', 'icon', 'after', 'tone'].includes(el.dataset.key) || el.dataset.multi !== undefined) renderDetail(e);
+        if (['bg', 'source', 'icon', 'after', 'tone', 'anim', 'product'].includes(el.dataset.key) || el.dataset.multi !== undefined) renderDetail(e);
         changed(true); if (['title', 'title_en'].includes(el.dataset.key)) renderList();
     });
     dbody.addEventListener('change', async (ev) => {
@@ -432,7 +433,8 @@
         const d = b.dataset, blk = e.block;
         if (d.blangSet) { lang = d.blangSet; renderDetail(e); return; }
         if (!blk) return;
-        if (d.itemAdd !== undefined) (blk.items ||= []).push(blk.type === 'testimonials' ? { rating: 5 } : {});
+        if (BF.spot(blk, ev, b)) { if (b.dataset.spotArm !== undefined) { renderDetail(e); return; } }
+        else if (d.itemAdd !== undefined) (blk.items ||= []).push(blk.type === 'testimonials' ? { rating: 5 } : {});
         else if (d.itemRemove !== undefined) blk.items.splice(+d.itemRemove, 1);
         else if (d.itemMove) { const [j, s] = d.itemMove.split(',').map(Number); [blk.items[j], blk.items[j + s]] = [blk.items[j + s], blk.items[j]]; }
         else if (d.clear) { target(d.clear, blk)[d.clearKey] = null; }
@@ -492,6 +494,10 @@
             + selectField('style.font', {{ \Illuminate\Support\Js::from(__('الخط')) }}, fonts, S.style.font ?? '') + selectField('style.scale', {{ \Illuminate\Support\Js::from(__('حجم النص')) }}, O.scales, S.style.scale)
             + selectField('style.heading', {{ \Illuminate\Support\Js::from(__('حجم عناوين الأقسام')) }}, O.headings, S.style.heading) + selectField('style.head_align', {{ \Illuminate\Support\Js::from(__('محاذاة عناوين الأقسام')) }}, O.headAligns, S.style.head_align)
             + selectField('style.mode', {{ \Illuminate\Support\Js::from(__('وضع العرض')) }}, O.modes, S.style.mode);
+        // حركة الواجهة (TAS-4256)
+        $('[data-identity-motion]').innerHTML = `<h3 class="text-sm font-bold">{{ __('الحركة') }}</h3>`
+            + selectField('style.reveal', {{ \Illuminate\Support\Js::from(__('ظهور الأقسام مع التمرير')) }}, O.reveals, S.style.reveal) + selectField('style.cursor', {{ \Illuminate\Support\Js::from(__('المؤشر على سطح المكتب')) }}, O.cursors, S.style.cursor)
+            + selectField('style.counter', {{ \Illuminate\Support\Js::from(__('عدّاد الأقسام')) }}, O.counters, S.style.counter);
     }
     const identity = $('[data-panel="identity"]');
     identity.addEventListener('input', (ev) => {
@@ -501,7 +507,7 @@
     identity.addEventListener('change', (ev) => {
         const el = ev.target;
         if (el.dataset.auto) { const [g, k] = el.dataset.auto.split('.'); const c = identity.querySelector(`[data-color="${el.dataset.auto}"]`); c.disabled = el.checked; S[g][k] = el.checked ? null : c.value; changed(false); }
-        else if (el.dataset.sel) { const [g, k] = el.dataset.sel.split('.'); S[g][k] = el.value || null; changed(['mode', 'head_align'].includes(k)); }
+        else if (el.dataset.sel) { const [g, k] = el.dataset.sel.split('.'); S[g][k] = el.value || null; changed(['mode', 'head_align', 'reveal', 'cursor', 'counter'].includes(k)); }
     });
 
     // ─── خيارات التصميم ───

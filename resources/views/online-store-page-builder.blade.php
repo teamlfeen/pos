@@ -135,7 +135,7 @@
         let blocks = @json($blocks), lang = 'ar', device = localStorage.pgDevice || 'mobile', open = blocks.length ? blocks[0].id : null, dirty = false, timer;
         const list = document.getElementById('pgList'), form = document.getElementById('pageForm'), pf = document.getElementById('pgPreviewForm'), frame = document.getElementById('pgPreview');
         const imgUrl = (p) => p ? O.base + '/pg/' + p.split('/').pop() : null;
-        const {F, T, opt, rid, fresh, esc, key, tx, summary, field, styleFields} = blockFields({O, L, lang: () => lang, imgUrl});
+        const {F, T, opt, rid, fresh, esc, key, tx, summary, field, styleFields, spot} = blockFields({O, L, lang: () => lang, imgUrl});
 
         function render() {
             list.innerHTML = blocks.length ? '' : `<li class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${esc(L.empty)}</li>`;
@@ -183,7 +183,7 @@
             const obj = target(path);
             obj[el.dataset.key] = el.dataset.multi !== undefined ? [...el.selectedOptions].map(o => o.value) : el.type === 'checkbox' ? el.checked : el.value;
             // حقول تغيّر شكل المحرر نفسه (الخلفية المخصصة، ومصدر المنتجات، والأيقونة)
-            if (['bg', 'source', 'icon', 'after', 'tone'].includes(el.dataset.key) || el.dataset.multi !== undefined) { render(); }
+            if (['bg', 'source', 'icon', 'after', 'tone', 'anim', 'product'].includes(el.dataset.key) || el.dataset.multi !== undefined) { render(); }
             else if (['title', 'title_en', 'q', 'q_en'].includes(el.dataset.key)) { const s = list.querySelector(`[data-block-row="${blocks[+path.split('.')[0]].id}"] [data-toggle] span span:last-child`); if (s) s.textContent = summary(blocks[+path.split('.')[0]]); }
             changed();
         });
@@ -218,6 +218,9 @@
             if (! b) return;
             const d = b.dataset;
             if (d.toggle) { open = open === d.toggle ? null : d.toggle; render(); return; }
+            // الصورة التفاعلية (TAS-4256): وضع النقاط وتحريكها بالنقر على الصورة
+            const row = blocks.find(x => x.id === b.closest('[data-block-row]')?.dataset.blockRow);
+            if (row && spot(row, e, b)) { render(); if (d.spotArm === undefined) changed(true); return; }
             if (d.move) { const [i, s] = d.move.split(',').map(Number); [blocks[i], blocks[i + s]] = [blocks[i + s], blocks[i]]; }
             else if (d.copy) { const i = +d.copy, c = JSON.parse(JSON.stringify(blocks[i])); c.id = rid(); blocks.splice(i + 1, 0, c); open = c.id; }
             else if (d.remove) { if (! confirm(L.confirmRemove)) return; blocks.splice(+d.remove, 1); }

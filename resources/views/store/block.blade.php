@@ -35,6 +35,19 @@
     [data-scene].is-static [data-scene-steps] { gap: 1.5rem }
     [data-scene].is-static .scene-step, [data-scene].is-static .scene-cta { grid-area: auto; opacity: 1; transform: none; pointer-events: auto }
     [data-scene].is-static [data-scene-hint] { display: none }
+    /* الصورة التفاعلية (TAS-4256): النقطة نبضة، والبطاقة تفتح بجانبها نحو داخل الصورة، وفي الجوال أسفل الصورة بعرضها */
+    .hs-dot { position: absolute; z-index: 2; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin: -1.125rem 0 0 -1.125rem; border-radius: 9999px; background: #fff; color: #0f172a; box-shadow: 0 0 0 2px rgba(15, 23, 42, .55), 0 6px 18px rgba(0, 0, 0, .25); transition: transform .25s ease, background .25s ease, color .25s ease }
+    .hs-dot::before { content: ''; position: absolute; inset: -6px; border-radius: inherit; border: 2px solid #fff; opacity: 0; animation: hs-pulse 2.2s ease-out infinite }
+    .hs-dot svg { transition: transform .3s ease } .hs-dot:hover, .hs-dot[aria-expanded=true], .hs-dot[data-lit] { transform: scale(1.12); background: #0f172a; color: #fff; box-shadow: 0 0 0 2px #fff, 0 6px 18px rgba(0, 0, 0, .3) }
+    .hs-dot[aria-expanded=true] svg { transform: rotate(45deg) } .hs-dot:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
+    @keyframes hs-pulse { 0% { transform: scale(.7); opacity: .9 } 100% { transform: scale(1.6); opacity: 0 } }
+    .hs-card { position: absolute; z-index: 3; width: min(17rem, calc(100% - 1rem)); opacity: 0; visibility: hidden; transform: translateY(.4rem) scale(.98); transition: opacity .2s ease, transform .2s ease, visibility 0s linear .2s; pointer-events: none }
+    .hs-card[data-open] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; pointer-events: auto }
+    .hs-card[data-h=l] { left: clamp(.5rem, calc(var(--x) - 1.25rem), calc(100% - min(17rem, calc(100% - 1rem)) - .5rem)) }
+    .hs-card[data-h=r] { right: clamp(.5rem, calc(100% - var(--x) - 1.25rem), calc(100% - min(17rem, calc(100% - 1rem)) - .5rem)) }
+    .hs-card[data-v=t] { top: calc(var(--y) + 1.6rem) } .hs-card[data-v=b] { bottom: calc(100% - var(--y) + 1.6rem) }
+    @media (max-width: 639px) { .hs-card { left: .5rem !important; right: .5rem !important; top: auto !important; bottom: .5rem !important; width: auto } }
+    @media (prefers-reduced-motion: reduce) { .hs-dot::before { animation: none } .hs-card, .hs-dot, .hs-dot svg { transition: none } }
 </style>
 <script>
     // المشهد بالتمرير (TAS-4253): تحميل تدريجي للإطارات (الأول والأخير ثم الأوسط فالأدق)، ورسم أقرب إطار محمّل بحركة ناعمة نحو موضع التمرير
@@ -111,6 +124,47 @@
         document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', boot) : boot();
         return { boot };
     })();
+    // الصورة التفاعلية (TAS-4256): بطاقة واحدة مفتوحة في كل صورة. الضغط يثبّتها، والمرور بالفأرة يفتحها مؤقتًا، وEsc أو النقر خارجها يغلقها
+    window.storeHotspots ??= (() => {
+        const fine = matchMedia('(hover: hover) and (pointer: fine)');
+        let timer = 0;
+        const parts = (box, j) => [box.querySelector(`[data-hs-dot="${j}"]`), box.querySelector(`[data-hs-card="${j}"]`)];
+        function show(box, j, pin) {
+            box.querySelectorAll('[data-hs-card][data-open]').forEach(c => { if (c.dataset.hsCard !== String(j)) close(box, c.dataset.hsCard); });
+            const [dot, card] = parts(box, j); if (! card) return;
+            card.setAttribute('data-open', ''); dot.setAttribute('aria-expanded', 'true');
+            if (pin) card.dataset.pin = '1';
+        }
+        function close(box, j) { const [dot, card] = parts(box, j); card?.removeAttribute('data-open'); card && delete card.dataset.pin; dot?.setAttribute('aria-expanded', 'false'); }
+        const closeAll = (except) => document.querySelectorAll('[data-hotspots]').forEach(box => { if (box !== except) box.querySelectorAll('[data-hs-card][data-open]').forEach(c => close(box, c.dataset.hsCard)); });
+        document.addEventListener('click', (e) => {
+            const box = e.target.closest('[data-hotspots]'), dot = e.target.closest('[data-hs-dot]'), row = e.target.closest('[data-hs-row]');
+            closeAll(box);
+            if (! box) return;
+            if (dot) { const j = dot.dataset.hsDot, card = parts(box, j)[1]; card.dataset.pin && card.hasAttribute('data-open') ? close(box, j) : show(box, j, true); return; }
+            if (row) {
+                show(box, row.dataset.hsRow, true);
+                const fig = box.querySelector('figure').getBoundingClientRect();
+                if (fig.top < 0 || fig.bottom > innerHeight) box.querySelector('figure').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+                return;
+            }
+            if (! e.target.closest('[data-hs-card]')) box.querySelectorAll('[data-hs-card][data-open]').forEach(c => close(box, c.dataset.hsCard));
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(null); });
+        // المرور بالفأرة: النقطة تفتح بطاقتها، والخروج منهما يغلقها بعد لحظة ما لم تُثبّت بالضغط. وصف القائمة يضيء نقطته
+        document.addEventListener('pointerover', (e) => {
+            if (! fine.matches || e.pointerType === 'touch') return;
+            const box = e.target.closest('[data-hotspots]'); if (! box) return;
+            const dot = e.target.closest('[data-hs-dot]'), card = e.target.closest('[data-hs-card]'), row = e.target.closest('[data-hs-row]');
+            box.querySelectorAll('[data-hs-dot][data-lit]').forEach(d => d.removeAttribute('data-lit'));
+            if (row) box.querySelector(`[data-hs-dot="${row.dataset.hsRow}"]`)?.setAttribute('data-lit', '');
+            if (dot || card) { clearTimeout(timer); if (dot && ! box.querySelector('[data-hs-card][data-pin]')) show(box, dot.dataset.hsDot, false); return; }
+            clearTimeout(timer);
+            timer = setTimeout(() => box.querySelectorAll('[data-hs-card][data-open]:not([data-pin])').forEach(c => close(box, c.dataset.hsCard)), 280);
+        });
+        document.addEventListener('pointerout', (e) => { const box = e.target.closest('[data-hotspots]'); if (box && ! box.contains(e.relatedTarget)) { box.querySelectorAll('[data-hs-dot][data-lit]').forEach(d => d.removeAttribute('data-lit')); clearTimeout(timer); timer = setTimeout(() => box.querySelectorAll('[data-hs-card][data-open]:not([data-pin])').forEach(c => close(box, c.dataset.hsCard)), 280); } });
+        return { show, close };
+    })();
 </script>
 @endonce
     @php
@@ -127,6 +181,8 @@
         // بطاقات داخل قسم ملوّن: شفافة على الداكن ولون المتجر، وبيضاء شبه معتمة على الفاتح والمخصص
         $cardBg = in_array($s['bg'], ['dark', 'brand', 'accent'], true) ? 'bg-white/10' : 'bg-white/70 dark:bg-white/10';
         $title = $t($b, 'title');
+        // العنوان بحركته (TAS-4256): يُكتب في وسم العنوان نفسه، وبلا حركة نصًا عاديًا
+        $T = \App\Support\StoreMotion::title($title, $s['anim'] ?? 'none', $t($b, 'words'));
     @endphp
     {{-- المشهد بالتمرير يثبت داخل القسم بـ sticky، وoverflow-hidden في القسم يعطّله --}}
     <section @class(['relative', 'overflow-hidden' => ! $scene, '-mx-4 sm:mx-0' => $scene, 'rounded-3xl' => $styled, $pads[$s['pad']] => $styled, $bgs[$s['bg']], $aligns[$s['align']]]) @if ($inline) style="{{ $inline }}" @endif data-block="{{ $b['type'] }}" id="b-{{ $b['id'] }}">
@@ -135,13 +191,13 @@
                 @php $img = $B::imageUrl($store, $b['image']); @endphp
                 @if ($img)<img src="{{ $img }}" alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy"><div class="absolute inset-0 bg-black/45"></div>@endif
                 <div @class(['relative flex flex-col gap-4', $heights[$b['height']], 'justify-center', 'items-center' => $s['align'] === 'center', 'items-end' => $s['align'] === 'end', 'text-white' => $img && ! $s['color']])>
-                    @if ($title)<{{ $h }} class="max-w-3xl text-3xl font-extrabold leading-tight sm:text-5xl">{{ $title }}</{{ $h }}>@endif
+                    @if ($title)<{{ $h }} class="max-w-3xl text-3xl font-extrabold leading-tight sm:text-5xl">{{ $T }}</{{ $h }}>@endif
                     @if ($x = $t($b, 'text'))<p class="max-w-2xl text-base leading-8 sm:text-lg {{ $img ? 'text-white/90' : $muted }}">{{ $x }}</p>@endif
                     @if (($btn = $t($b, 'button')) && $b['link'])<a href="{{ $href($b['link']) }}" @if ($external($b['link'])) target="_blank" rel="noopener" @endif class="mt-2 inline-flex h-12 items-center rounded-full px-7 text-sm font-bold shadow-sm {{ $img ? 'bg-white text-slate-900 hover:bg-slate-100' : $btnClass }}">{{ $btn }}</a>@endif
                 </div>
                 @break
             @case('rich')
-                @if ($title)<{{ $h }} class="mb-3 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="mb-3 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 <div @class(['pg-rich leading-8', $muted, 'mx-auto max-w-3xl' => $s['align'] === 'center'])>{!! $B::rich($t($b, 'text')) !!}</div>
                 @break
             @case('image_text')
@@ -152,14 +208,14 @@
                         @else<div class="flex aspect-[4/3] w-full items-center justify-center bg-slate-100 text-slate-400 dark:bg-slate-800"><svg class="h-12 w-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></div>@endif
                     </div>
                     <div>
-                        @if ($title)<{{ $h }} class="text-2xl font-bold sm:text-3xl">{{ $title }}</{{ $h }}>@endif
+                        @if ($title)<{{ $h }} class="text-2xl font-bold sm:text-3xl">{{ $T }}</{{ $h }}>@endif
                         @if ($x = $t($b, 'text'))<div class="pg-rich mt-3 leading-8 {{ $muted }}">{!! $B::rich($x) !!}</div>@endif
                         @if (($btn = $t($b, 'button')) && $b['link'])<a href="{{ $href($b['link']) }}" @if ($external($b['link'])) target="_blank" rel="noopener" @endif class="mt-5 inline-flex h-11 items-center rounded-full px-6 text-sm font-bold {{ $btnClass }}">{{ $btn }}</a>@endif
                     </div>
                 </div>
                 @break
             @case('features')
-                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 @if ($x = $t($b, 'text'))<p class="-mt-3 mb-5 {{ $muted }}">{{ $x }}</p>@endif
                 <div @class(['grid gap-3 sm:gap-4', 'sm:grid-cols-2' => true, 'lg:grid-cols-3' => $b['cols'] >= 3, 'lg:grid-cols-4' => $b['cols'] === 4])>
                     @foreach ($b['items'] as $it)
@@ -173,7 +229,7 @@
                 @break
             @case('steps')
                 {{-- خطوات مرقمة في خط زمني (TAS-3301) بالشكل الذي يختاره التاجر --}}
-                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 @if ($x = $t($b, 'text'))<p class="-mt-3 mb-5 {{ $muted }}">{{ $x }}</p>@endif
                 <div @class(['text-start', 'mx-auto max-w-xl' => $b['layout'] === 'vertical', 'mx-auto max-w-4xl' => $b['layout'] === 'zigzag']) data-steps-block>
                     @include('store.timeline', ['look' => $b, 'items' => array_map(fn ($it) => ['icon' => $it['icon'] ?? 'check', 'title' => $t($it, 'title'), 'text' => $t($it, 'text'),
@@ -181,7 +237,7 @@
                 </div>
                 @break
             @case('faq')
-                @if ($title)<{{ $h }} class="mb-4 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="mb-4 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 <div @class(['divide-y overflow-hidden rounded-2xl text-start', 'divide-slate-200 border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900' => ! $styled, 'divide-current/10 '.$cardBg => $styled, 'mx-auto max-w-3xl' => $s['align'] === 'center'])>
                     @foreach ($b['items'] as $it)
                         <details class="group" data-faq>
@@ -196,7 +252,7 @@
                 @break
             @case('products')
                 <div class="mb-4 flex items-end gap-3">
-                    @if ($title)<{{ $h }} class="flex-1 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@else<span class="flex-1"></span>@endif
+                    @if ($title)<{{ $h }} class="flex-1 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@else<span class="flex-1"></span>@endif
                     @if (($btn = $t($b, 'button')) && $b['link'])<a href="{{ $href($b['link']) }}" class="shrink-0 text-sm font-semibold underline-offset-4 hover:underline">{{ $btn }}</a>@endif
                 </div>
                 @if ($b['tiles']->isEmpty())
@@ -210,14 +266,14 @@
             @case('cta')
                 <div @class(['flex flex-col gap-4', 'items-center' => $s['align'] === 'center', 'items-end' => $s['align'] === 'end', 'sm:flex-row sm:items-center sm:justify-between' => $s['align'] === 'start'])>
                     <div>
-                        @if ($title)<{{ $h }} class="text-2xl font-extrabold sm:text-3xl">{{ $title }}</{{ $h }}>@endif
+                        @if ($title)<{{ $h }} class="text-2xl font-extrabold sm:text-3xl">{{ $T }}</{{ $h }}>@endif
                         @if ($x = $t($b, 'text'))<p class="mt-2 {{ $muted }}">{{ $x }}</p>@endif
                     </div>
                     @if (($btn = $t($b, 'button')) && $b['link'])<a href="{{ $href($b['link']) }}" @if ($external($b['link'])) target="_blank" rel="noopener" @endif class="inline-flex h-12 shrink-0 items-center rounded-full px-7 text-sm font-bold shadow-sm {{ $btnClass }}">{{ $btn }}</a>@endif
                 </div>
                 @break
             @case('stats')
-                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 <dl class="grid grid-cols-2 gap-6 {{ $smCols[min(4, max(2, count($b['items'])))] }}">
                     @foreach ($b['items'] as $it)
                         <div data-stat><dt class="sr-only">{{ $t($it, 'label') }}</dt><dd class="text-3xl font-extrabold tabular-nums sm:text-4xl" dir="ltr">{{ $it['value'] }}</dd><dd class="mt-1 text-sm {{ $muted }}">{{ $t($it, 'label') }}</dd></div>
@@ -225,7 +281,7 @@
                 </dl>
                 @break
             @case('loyalty')
-                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 @if ($x = $t($b, 'text'))<p class="-mt-3 mb-5 {{ $muted }}">{{ $x }}</p>@endif
                 @if (! $loyalty)
                     @if ($preview)<div class="rounded-2xl border border-dashed border-current/30 p-6 text-center text-sm">{{ __('برنامج الولاء غير مفعّل، فلن يظهر هذا القسم لزوار المتجر. فعّله من الإعدادات ← برنامج الولاء.') }}</div>@endif
@@ -269,7 +325,7 @@
                     $left = $end ? max(0, $end - now()->getTimestamp()) : 0;
                     $parts = ['d' => intdiv($left, 86400), 'h' => intdiv($left % 86400, 3600), 'm' => intdiv($left % 3600, 60), 's' => $left % 60];
                 @endphp
-                @if ($title)<{{ $h }} class="text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 @if ($x = $t($b, 'text'))<p class="mt-2 {{ $muted }}">{{ $x }}</p>@endif
                 @if (! $end)
                     <div class="mt-4 rounded-2xl border border-dashed border-current/30 p-4 text-sm">{{ __('اختر موعد الانتهاء ليظهر العدّاد للزوار.') }}</div>
@@ -287,7 +343,7 @@
                 @if (($btn = $t($b, 'button')) && $b['link'])<a href="{{ $href($b['link']) }}" @if ($external($b['link'])) target="_blank" rel="noopener" @endif class="mt-5 inline-flex h-12 items-center rounded-full px-7 text-sm font-bold shadow-sm {{ $btnClass }}">{{ $btn }}</a>@endif
                 @break
             @case('testimonials')
-                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="mb-5 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 @if (! $b['items'])
                     <div class="rounded-2xl border border-dashed border-current/30 p-6 text-center text-sm">{{ $b['source'] === 'reviews' ? __('لا توجد تقييمات منشورة بأربع نجوم فأكثر بعد، فلن يظهر هذا القسم للزوار.') : __('أضف رأيًا واحدًا على الأقل.') }}</div>
                 @else
@@ -304,7 +360,7 @@
                 @break
             @case('subscribe')
                 <div @class(['mx-auto max-w-xl' => $s['align'] === 'center', 'max-w-xl' => $s['align'] !== 'center', 'ms-auto' => $s['align'] === 'end'])>
-                    @if ($title)<{{ $h }} class="text-2xl font-extrabold sm:text-3xl">{{ $title }}</{{ $h }}>@endif
+                    @if ($title)<{{ $h }} class="text-2xl font-extrabold sm:text-3xl">{{ $T }}</{{ $h }}>@endif
                     @if ($x = $t($b, 'text'))<p class="mt-2 {{ $muted }}">{{ $x }}</p>@endif
                     <form class="mt-5 flex flex-col gap-2 text-start text-slate-900 sm:flex-row dark:text-slate-100" data-page-subscribe novalidate>
                         <label class="sr-only" for="ps-{{ $b['id'] }}">{{ __('رقم الجوال') }}</label>
@@ -318,7 +374,7 @@
                 @break
             @case('gallery')
                 {{-- صور بروابط (TAS-3757): مربعة أو عريضة أو طولية، بعدد أعمدة يختاره التاجر --}}
-                @if ($title)<{{ $h }} class="mb-4 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
+                @if ($title)<{{ $h }} class="mb-4 text-xl font-bold sm:text-2xl">{{ $T }}</{{ $h }}>@endif
                 @if (! $b['items'])
                     @if ($preview)<div class="rounded-2xl border border-dashed border-current/30 p-6 text-center text-sm">{{ __('أضف صورة واحدة على الأقل.') }}</div>@endif
                 @else
@@ -375,6 +431,79 @@
                             <span class="pointer-events-none absolute end-4 top-4 hidden rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white tabular-nums backdrop-blur" data-scene-load></span>
                             @if ($b['bar'])<div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15"><div class="h-full origin-left bg-white/90 rtl:origin-right" style="transform:scaleX(0)" data-scene-bar></div></div>@endif
                         </div>
+                    </div>
+                @endif
+                @break
+            @case('hotspots')
+                {{-- الصورة التفاعلية (TAS-4256): النقطة تفتح بطاقة المنتج بالضغط (وبالمرور على سطح المكتب)، والقائمة المرقمة تفتح نقطتها --}}
+                @php
+                    $img = $B::imageUrl($store, $b['image']);
+                    $spots = $b['items'];
+                    $hsList = $b['list'] !== 'none' && $spots;
+                    $plus = '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+                @endphp
+                @if ($title)<{{ $h }} class="mb-2 text-xl font-bold sm:text-3xl">{{ $T }}</{{ $h }}>@endif
+                @if ($x = $t($b, 'text'))<p class="mb-5 {{ $muted }}">{{ $x }}</p>@endif
+                @if (! $img)
+                    @if ($preview || \App\Services\StoreThemes::editing())<div class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('ارفع صورة القسم، ثم انقر عليها لتضع النقاط.') }}</div>@endif
+                @else
+                    <div @class(['grid gap-4 text-start sm:gap-6', 'lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-center' => $hsList && $b['list'] === 'side']) data-hotspots>
+                        <figure class="relative m-0">
+                            <img src="{{ $img }}" alt="{{ $title }}" class="block h-auto w-full rounded-2xl" loading="lazy">
+                            @foreach ($spots as $j => $it)
+                                @php
+                                    $tile = $it['tile'];
+                                    $name = $tile ? $tile['name'] : $t($it, 'title');
+                                    $price = $tile ? ($tile['offer'] ?? $tile['price']) : null;
+                                    $was = $tile ? ($tile['offer'] !== null ? ($tile['price'] > $tile['offer'] ? $tile['price'] : null) : ($tile['was'] ?? null)) : null;
+                                    $out = $tile && $tile['stock'] !== null && $tile['stock'] <= 0;
+                                    $more = $it['link'] ?? null;
+                                @endphp
+                                <button type="button" class="hs-dot" style="left:{{ $it['x'] }}%;top:{{ $it['y'] }}%" data-hs-dot="{{ $j }}" aria-expanded="false" aria-controls="hs-{{ $b['id'] }}-{{ $j }}" aria-label="{{ $name }}">{!! $plus !!}</button>
+                                <div id="hs-{{ $b['id'] }}-{{ $j }}" class="hs-card rounded-2xl border border-slate-200 bg-white p-3 text-slate-900 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" style="--x:{{ $it['x'] }}%;--y:{{ $it['y'] }}%"
+                                    data-h="{{ $it['x'] > 50 ? 'r' : 'l' }}" data-v="{{ $it['y'] > 55 ? 'b' : 't' }}" data-hs-card="{{ $j }}" role="group" aria-label="{{ $name }}">
+                                    @if ($tile)
+                                        {{-- في الجوال بطاقة مختصرة بسطر واحد (الزر بجانب الاسم) كي لا تغطي الصورة، وفي الشاشات الأوسع الوصف والزر تحته --}}
+                                        @php
+                                            $act = fn (string $cls) => $out ? '<span class="'.$cls.' bg-slate-100 font-semibold text-slate-500 dark:bg-slate-800">'.e(__('نفدت الكمية')).'</span>'
+                                                : ($tile['add'] ? '<button type="button" class="'.$cls.' bg-brand-600 font-bold text-on-brand hover:bg-brand-700" data-add="'.e($tile['add']).'" data-stock="'.e($tile['stock']).'">'.e(__('أضف للسلة')).'</button>'
+                                                : '<a href="'.e($tile['url']).'" class="'.$cls.' bg-brand-600 font-bold text-on-brand hover:bg-brand-700">'.e(__('اختر الخيارات')).'</a>');
+                                        @endphp
+                                        <div class="flex items-center gap-3">
+                                            @if ($tile['img'])<img src="{{ $tile['img'] }}" alt="" class="h-12 w-12 shrink-0 rounded-xl object-cover sm:h-16 sm:w-16" loading="lazy">@endif
+                                            <a href="{{ $tile['url'] }}" class="min-w-0 flex-1">
+                                                <span class="line-clamp-1 text-sm font-bold sm:line-clamp-2">{{ $name }}</span>
+                                                <span class="mt-0.5 block text-sm font-extrabold tabular-nums">{{ $money($price) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span>@if ($was) <s class="text-xs font-normal text-slate-400">{{ $money($was) }}</s>@endif</span>
+                                            </a>
+                                            {!! $act('inline-flex h-10 shrink-0 items-center rounded-xl px-4 text-sm sm:hidden') !!}
+                                        </div>
+                                        @if ($x = $t($it, 'text'))<p class="mt-2 hidden text-xs leading-6 text-slate-600 sm:block dark:text-slate-300">{{ $x }}</p>@endif
+                                        {!! $act('mt-3 hidden h-10 w-full items-center justify-center rounded-xl text-sm sm:flex') !!}
+                                    @else
+                                        <div class="text-sm font-bold">{{ $name }}</div>
+                                        @if ($x = $t($it, 'text'))<p class="mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300">{{ $x }}</p>@endif
+                                        @if ($more)<a href="{{ $href($more) }}" @if ($external($more)) target="_blank" rel="noopener" @endif class="mt-2 inline-flex text-sm font-semibold underline underline-offset-4">{{ __('اكتشف المزيد') }}</a>@endif
+                                    @endif
+                                </div>
+                            @endforeach
+                        </figure>
+                        @if ($hsList)
+                            <ol @class(['grid gap-2', 'sm:grid-cols-2' => $b['list'] === 'below', 'sm:grid-cols-2 lg:grid-cols-1' => $b['list'] === 'side'])>
+                                @foreach ($spots as $j => $it)
+                                    @php $tile = $it['tile']; @endphp
+                                    <li>
+                                        <button type="button" @class(['flex w-full items-center gap-3 rounded-2xl p-2.5 text-start transition', 'border border-slate-200 bg-white hover:border-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-600' => ! $styled, $cardBg => $styled]) data-hs-row="{{ $j }}">
+                                            <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white tabular-nums dark:bg-white dark:text-slate-900">{{ $j + 1 }}</span>
+                                            @if ($tile && $tile['img'])<img src="{{ $tile['img'] }}" alt="" class="h-11 w-11 shrink-0 rounded-lg object-cover" loading="lazy">@endif
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block truncate text-sm font-semibold">{{ $tile ? $tile['name'] : $t($it, 'title') }}</span>
+                                                @if ($tile)<span class="text-xs tabular-nums {{ $muted }}">{{ $money($tile['offer'] ?? $tile['price']) }} {{ $cur }}</span>@elseif ($x = $t($it, 'text'))<span class="block truncate text-xs {{ $muted }}">{{ $x }}</span>@endif
+                                            </span>
+                                        </button>
+                                    </li>
+                                @endforeach
+                            </ol>
+                        @endif
                     </div>
                 @endif
                 @break

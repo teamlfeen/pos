@@ -8,6 +8,7 @@ use App\Models\StoreTheme;
 use App\Models\StoreThemeVersion;
 use App\Models\User;
 use App\Support\CustomTheme;
+use App\Support\StoreMotion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
@@ -42,7 +43,7 @@ class StoreThemes
     public const TOKEN_HOURS = 6;
 
     /** أنواع أقسام «صفحات المتجر» المتاحة في المحرر (بلا العدّاد والاشتراك وزر الشراء الثابت: لها منطق صفحة الهبوط) */
-    public const BLOCK_TYPES = ['hero', 'rich', 'image_text', 'gallery', 'products', 'features', 'steps', 'faq', 'cta', 'stats', 'testimonials', 'loyalty', 'divider', 'scene'];
+    public const BLOCK_TYPES = ['hero', 'rich', 'image_text', 'gallery', 'products', 'features', 'steps', 'faq', 'cta', 'stats', 'testimonials', 'loyalty', 'divider', 'scene', 'hotspots'];
 
     public const PAGES = ['home' => 'الصفحة الرئيسية', 'product' => 'صفحة المنتج', 'category' => 'صفحة القسم والبحث', 'cart' => 'السلة'];
 
@@ -539,7 +540,8 @@ class StoreThemes
             $style = (array) ($old['style'] ?? []);
             $hasFile = StoreLook::fontFile($style['font_file'] ?? null) !== null;
             $style['font'] = isset(CustomTheme::FONTS[$in['font'] ?? '']) || (($in['font'] ?? null) === 'custom' && $hasFile) ? $in['font'] : null;
-            foreach (['scale' => StoreLook::TEXT_SCALES, 'heading' => StoreLook::HEADING_SIZES, 'mode' => StoreLook::THEME_MODES, 'head_align' => StoreLook::HEAD_ALIGN, 'more_at' => StoreLook::MORE_PLACES] as $k => $list) {
+            foreach (['scale' => StoreLook::TEXT_SCALES, 'heading' => StoreLook::HEADING_SIZES, 'mode' => StoreLook::THEME_MODES, 'head_align' => StoreLook::HEAD_ALIGN, 'more_at' => StoreLook::MORE_PLACES,
+                'reveal' => StoreMotion::REVEALS, 'cursor' => StoreMotion::CURSORS, 'counter' => StoreMotion::COUNTERS] as $k => $list) {
                 if (isset($list[$in[$k] ?? ''])) {
                     $style[$k] = $in[$k];
                 }

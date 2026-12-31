@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\OnlineStore;
 use App\Support\CustomTheme;
 use App\Support\StoreIcons;
+use App\Support\StoreMotion;
 
 /**
  * تحكم التاجر الكامل بشكل المتجر (TAS-2923):
@@ -202,6 +203,9 @@ class StoreLook
             'valign' => self::pick($i, 'valign', self::INTRO_VALIGN, 'center'),
             'height' => self::pick($i, 'height', self::INTRO_HEIGHTS, 'auto'),
             'title_size' => self::pick($i, 'title_size', self::INTRO_TITLE_SIZES, 'md'),
+            // العنوان المتحرك (TAS-4256)، والكلمات المتبدلة بعده لكل لغة
+            'anim' => StoreMotion::anim($i['anim'] ?? null),
+            'words' => self::text($i, 'words', 200), 'words_en' => self::text($i, 'words_en', 200),
             'overlay' => in_array($overlay, self::INTRO_OVERLAYS, true) ? $overlay : 40,
             'bg' => self::color($i['bg'] ?? null), 'fg' => self::color($i['fg'] ?? null), // بلا لون = داكن في الفاتح وفاتح في الداكن
         ];
@@ -376,6 +380,10 @@ class StoreLook
             'mode' => self::pick($s, 'mode', self::THEME_MODES, 'toggle'),
             'head_align' => self::pick($s, 'head_align', self::HEAD_ALIGN, 'start'),
             'more_at' => self::pick($s, 'more_at', self::MORE_PLACES, 'side'),
+            // حركة الواجهة (TAS-4256): ظهور الأقسام مع التمرير، والمؤشر المخصص وعدّاد الأقسام لسطح المكتب (المتاجر القائمة بلا حركة)
+            'reveal' => self::pick($s, 'reveal', StoreMotion::REVEALS, 'off'),
+            'cursor' => self::pick($s, 'cursor', StoreMotion::CURSORS, 'off'),
+            'counter' => self::pick($s, 'counter', StoreMotion::COUNTERS, 'off'),
             'font_file' => self::fontFile($s['font_file'] ?? null),
             'font_name' => self::text($s, 'font_name', 40),
         ];

@@ -64,6 +64,7 @@ use App\Support\SocialBrand;
 use App\Support\StoreDomain;
 use App\Support\StoreIcons;
 use App\Support\StoreMarks;
+use App\Support\StoreMotion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -1133,6 +1134,7 @@ class OnlineOrderController extends Controller
             'intro.link' => ['nullable', 'string', 'max:300', 'regex:#^(https?://|/(?!/)|\#)#i'],
             'intro.align' => $in(StoreLook::INTRO_ALIGN), 'intro.valign' => $in(StoreLook::INTRO_VALIGN),
             'intro.height' => $in(StoreLook::INTRO_HEIGHTS), 'intro.title_size' => $in(StoreLook::INTRO_TITLE_SIZES),
+            'intro.anim' => $in(StoreMotion::TITLE_ANIMS), 'intro.words' => ['nullable', 'string', 'max:200'], 'intro.words_en' => ['nullable', 'string', 'max:200'],
             'intro.overlay' => ['nullable', Rule::in(StoreLook::INTRO_OVERLAYS)],
             ...$this->colorRules('intro', ['bg', 'fg']),
             'splash' => ['nullable', 'array'],
@@ -1182,6 +1184,7 @@ class OnlineOrderController extends Controller
             'style.font_upload' => ['nullable', 'file', 'max:'.StoreLook::FONT_MAX_KB],
             'style.font_name' => ['nullable', 'string', 'max:40'],
             'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES), 'style.head_align' => $in(StoreLook::HEAD_ALIGN), 'style.more_at' => $in(StoreLook::MORE_PLACES), 'style.mode' => $in(StoreLook::THEME_MODES),
+            'style.reveal' => $in(StoreMotion::REVEALS), 'style.cursor' => $in(StoreMotion::CURSORS), 'style.counter' => $in(StoreMotion::COUNTERS),
         ];
     }
 

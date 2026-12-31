@@ -1287,7 +1287,7 @@ class StorefrontController extends Controller
         if (! $preview) {
             $blocks = array_values(array_filter($blocks, fn ($b) => $b['type'] !== 'countdown' || $b['after'] !== 'hide' || ! ($end = StorePageBlocks::endsAt($b)) || $end > time()));
         }
-        $products = array_intersect(['products', 'sticky_buy'], $types) ? $this->catalog($store) : null;
+        $products = array_intersect(['products', 'sticky_buy', 'hotspots'], $types) ? $this->catalog($store) : null;
         $blocks = $this->hydrate($store, $blocks, $products);
         // أقسام الهبوط الناقصة (بلا منتج أو آراء أو موعد) لا تظهر للزوار، وتبقى في المعاينة بتنبيه
         if (! $preview) {
@@ -1295,6 +1295,7 @@ class StorefrontController extends Controller
                 'sticky_buy' => (bool) $b['tile'],
                 'testimonials' => (bool) $b['items'],
                 'countdown' => $b['ends_at'] !== null,
+                'hotspots' => self::spotsReady($b),
                 default => true,
             }));
         }
@@ -1323,6 +1324,11 @@ class StorefrontController extends Controller
             if ($b['type'] === 'sticky_buy') {
                 $b['tile'] = $b['product'] ? $tiles->first(fn ($t) => $t['pid'] === $b['product']) : null;
             }
+            if ($b['type'] === 'hotspots') {
+                // منتج كل نقطة من الكتالوج المعروض (المخفي أو المحذوف يسقط، وتبقى نقطته إن كان لها عنوان)
+                $b['items'] = array_values(array_filter(array_map(fn ($it) => ['tile' => $it['product'] ? $tiles->first(fn ($t) => $t['pid'] === $it['product']) : null] + $it, $b['items']),
+                    fn ($it) => $it['tile'] || filled($it['title'])));
+            }
             if ($b['type'] === 'testimonials' && $b['source'] === 'reviews') {
                 $b['items'] = ProductReview::where('online_store_id', $store->id)->where('status', 'published')->where('rating', '>=', 4)->whereNotNull('body')
                     ->latest()->limit($b['limit'])->get()
@@ -1332,6 +1338,12 @@ class StorefrontController extends Controller
         unset($b);
 
         return $blocks;
+    }
+
+    /** الصورة التفاعلية (TAS-4256) تظهر للزوار بصورتها ونقطة واحدة على الأقل */
+    private static function spotsReady(array $b): bool
+    {
+        return $b['image'] && $b['items'];
     }
 
     /** صفحات المتجر بالمحرر المرئي (TAS-3757) */
@@ -1354,14 +1366,14 @@ class StorefrontController extends Controller
             return $page === 'home' ? [] : ['before' => [], 'after' => [], 'loyalty' => null];
         }
         $list = array_values(StorePageVars::fill(array_column($blocks, 'block'), $store));
-        $needs = collect($list)->contains(fn ($b) => $b['type'] === 'products');
+        $needs = collect($list)->contains(fn ($b) => in_array($b['type'], ['products', 'hotspots'], true));
         $list = $this->hydrate($store, $list, $needs ? ($products ?: $this->catalog($store)) : null);
         $editing = (bool) StoreThemes::editing();
         $keyed = [];
         foreach ($blocks as $i => $e) {
             $b = $list[$i];
             // قسم ناقص (منتجات أو آراء أو صور بلا عناصر) لا يظهر للزوار
-            if (! $editing && (($b['type'] === 'products' && $b['tiles']->isEmpty()) || (in_array($b['type'], ['testimonials', 'gallery'], true) && ! $b['items']))) {
+            if (! $editing && (($b['type'] === 'products' && $b['tiles']->isEmpty()) || (in_array($b['type'], ['testimonials', 'gallery'], true) && ! $b['items']) || ($b['type'] === 'hotspots' && ! self::spotsReady($b)))) {
                 continue;
             }
             $keyed[$e['key']] = $b;

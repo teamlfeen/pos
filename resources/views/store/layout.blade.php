@@ -80,6 +80,7 @@
     @include('store.theme-init', ['mode' => $themeMode])
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
+    @unless ($embed || $fit)@include('store.motion', ['style' => $look['style']])@endunless
     <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s; window.LANG = @json($lang); window.CUR = @json($cur);</script>
     {{-- صورة صنف أو قسم تعذّر تحميلها (ملف مفقود): يظهر البديل نفسه الذي يظهر بلا صورة، لا إطار فارغ --}}
     <script>document.addEventListener('error', (e) => { const i = e.target; if (!(i instanceof HTMLImageElement) || !i.hasAttribute('data-fb')) return; const s = document.createElement('span'); s.className = i.dataset.fbClass || ''; s.setAttribute('aria-hidden', 'true'); s.textContent = i.dataset.fb; i.parentElement?.querySelectorAll('[data-card-img2]').forEach((x) => x.remove()); i.replaceWith(s); }, true);</script>

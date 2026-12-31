@@ -14,6 +14,7 @@ use App\Services\StoreThemes;
 use App\Support\CustomTheme;
 use App\Support\HelpCenterSeed;
 use App\Support\StoreDomain;
+use App\Support\StoreMotion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -135,7 +136,7 @@ class StoreThemeController extends Controller
                 'sections' => $tr(OnlineStore::SECTIONS), 'blockTypes' => collect(StoreThemes::BLOCK_TYPES)->mapWithKeys(fn ($t) => [$t => $tr(StorePageBlocks::TYPES[$t])])->all(),
                 'pages' => $tr(StoreThemes::PAGES), 'main' => $tr(StoreThemes::MAIN_LABELS), 'options' => $tr(StoreThemes::OPTIONS),
                 'fonts' => collect(CustomTheme::FONTS)->map(fn ($f) => __($f[0]))->all(), 'scales' => $tr(StoreLook::TEXT_SCALES), 'headings' => $tr(StoreLook::HEADING_SIZES),
-                'modes' => $tr(StoreLook::THEME_MODES), 'fits' => $tr(StoreLook::CARD_FITS), 'headAligns' => $tr(StoreLook::HEAD_ALIGN),
+                'modes' => $tr(StoreLook::THEME_MODES), 'reveals' => $tr(StoreMotion::REVEALS), 'cursors' => $tr(StoreMotion::CURSORS), 'counters' => $tr(StoreMotion::COUNTERS), 'fits' => $tr(StoreLook::CARD_FITS), 'headAligns' => $tr(StoreLook::HEAD_ALIGN),
                 // الأقسام الأساسية التي لها إعدادات أوسع في صفحة التصميم
                 'advanced' => collect(['banners' => 'home', 'promos' => null, 'categories' => 'categories', 'featured' => 'featured', 'steps' => 'home', 'announcement' => 'home', 'payments' => null])
                     ->map(fn ($tab, $k) => $k === 'promos' ? route('online-stores.banners', $store) : ($k === 'payments' ? route('online-stores.payments', $store) : route('online-stores.design', [$store, 'device' => in_array($tab, ['featured'], true) ? 'general' : 'desktop', 'tab' => $tab])))->all(),

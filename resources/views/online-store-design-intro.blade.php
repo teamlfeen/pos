@@ -63,12 +63,21 @@
             <label class="label" for="intro-link">{{ __('رابط الزر') }}</label>
             <input id="intro-link" name="intro[link]" value="{{ $in['link'] }}" maxlength="300" class="input" dir="ltr" placeholder="{{ __('صفحة المنتجات') }}">
         </div>
-        @foreach (['align' => [$L::INTRO_ALIGN, __('محاذاة النص')], 'valign' => [$L::INTRO_VALIGN, __('موضع النص عموديًا')], 'height' => [$L::INTRO_HEIGHTS, __('الارتفاع')], 'title_size' => [$L::INTRO_TITLE_SIZES, __('حجم العنوان')]] as $k => [$list, $label])
+        @foreach (['align' => [$L::INTRO_ALIGN, __('محاذاة النص')], 'valign' => [$L::INTRO_VALIGN, __('موضع النص عموديًا')], 'height' => [$L::INTRO_HEIGHTS, __('الارتفاع')], 'title_size' => [$L::INTRO_TITLE_SIZES, __('حجم العنوان')], 'anim' => [\App\Support\StoreMotion::TITLE_ANIMS, __('حركة العنوان')]] as $k => [$list, $label])
             <fieldset>
                 <legend class="label">{{ $label }}</legend>
                 <div class="flex flex-wrap gap-2">@foreach ($list as $v => $l)<label class="chip"><input type="radio" name="intro[{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($in[$k] === $v) data-ip="{{ $k }}">{{ __($l) }}</label>@endforeach</div>
             </fieldset>
         @endforeach
+        {{-- الكلمات المتبدلة بعد العنوان (TAS-4256) --}}
+        <div class="sm:col-span-2" data-ip-words>
+            <label class="label" for="intro-words">{{ __('الكلمات المتبدلة') }}</label>
+            <div class="grid gap-2 sm:grid-cols-2">
+                <input id="intro-words" name="intro[words]" value="{{ $in['words'] }}" maxlength="200" class="input" placeholder="{{ __('قهوة، حلويات، هدايا') }}">
+                <input name="intro[words_en]" value="{{ $in['words_en'] }}" maxlength="200" class="input" dir="ltr" placeholder="Coffee, sweets, gifts" aria-label="{{ __('الكلمات المتبدلة') }} ({{ __('بالإنجليزية') }})">
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('كلمة في كل سطر أو بينها فاصلة، وتتبدل بعد العنوان (حتى 6 كلمات).') }}</p>
+        </div>
         <div>
             <label class="label" for="intro-overlay">{{ __('تعتيم الصورة') }}</label>
             <select id="intro-overlay" name="intro[overlay]" class="input" data-ip="overlay">@foreach ($L::INTRO_OVERLAYS as $o)<option value="{{ $o }}" @selected($in['overlay'] === $o)>{{ $o ? $o.'%' : __('بلا تعتيم') }}</option>@endforeach</select>
@@ -143,6 +152,7 @@
             q('[data-ip-text]').textContent = v('text') || defaults.text;
             cta.hidden = !q('[data-ip="cta_on"]').checked; cta.textContent = v('cta') || defaults.cta;
             card.querySelectorAll('[data-ip-cta-row]').forEach(r => r.hidden = cta.hidden);
+            q('[data-ip-words]').hidden = v('anim') !== 'rotate';
             cta.style.backgroundColor = bg ? fg : '#ffffff'; cta.style.color = bg || '#0f172a';
             // عبارات الخدمات: صف فارغ واحد بعد آخر عبارة مكتوبة
             const filled = perkRows.filter(r => r.querySelector('[data-perk-text]').value.trim()).length;

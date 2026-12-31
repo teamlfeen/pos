@@ -35,7 +35,7 @@
         'items-start text-start' => $intro['align'] === 'start', 'items-center text-center' => $intro['align'] === 'center', 'items-end text-end' => $intro['align'] === 'end',
     ])>
         <div @class(['max-w-2xl', '[text-shadow:0_1px_14px_rgb(0_0_0/.45)]' => $img])>
-            <h1 @class(['font-extrabold leading-tight', $titleSize]) data-intro-title>{{ $it['title'] }}</h1>
+            <h1 @class(['font-extrabold leading-tight', $titleSize]) data-intro-title>{{ \App\Support\StoreMotion::title($it['title'], $intro['anim'] ?? 'none', (app()->isLocale('en') && filled($intro['words_en'] ?? null) ? $intro['words_en'] : ($intro['words'] ?? null))) }}</h1>
             @if ($it['text'])<p class="mt-2 text-sm opacity-85 sm:mt-3 sm:text-lg" data-intro-text>{{ $it['text'] }}</p>@endif
             @if ($it['cta'])
                 <a href="{{ $link }}" @class(['mt-5 inline-flex rounded-full px-6 py-2.5 text-sm font-bold transition [text-shadow:none] hover:opacity-90 sm:text-base', 'bg-white text-slate-900 dark:bg-slate-900 dark:text-white' => $plain, 'bg-white text-slate-900' => ! $plain && ! $bg])

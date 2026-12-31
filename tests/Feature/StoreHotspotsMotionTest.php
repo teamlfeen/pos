@@ -1,0 +1,191 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\OnlineStore;
+use App\Models\Product;
+use App\Models\StorePage;
+use App\Models\User;
+use App\Services\OnlineOrderService;
+use App\Services\StorePageBlocks;
+use App\Services\StoreThemes;
+use App\Support\StoreMotion;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/**
+ * واجهة المتجر التفاعلية (TAS-4256): قسم «صورة تفاعلية» بنقاط منتجات يُضاف منها المنتج إلى السلة، والعنوان المتحرك،
+ * وظهور الأقسام مع التمرير، والمؤشر المخصص وعدّاد الأقسام لسطح المكتب.
+ */
+class StoreHotspotsMotionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private OnlineStore $store;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Storage::fake('local');
+        $this->owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
+        $register = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'spots-shop', 'name' => 'متجر النقاط', 'is_active' => true, 'pickup' => true, 'delivery' => false]);
+    }
+
+    private function image(): string
+    {
+        return $this->actingAs($this->owner)->post(route('online-stores.pages.image', $this->store), ['image' => UploadedFile::fake()->image('look.jpg', 1200, 800)])->assertOk()->json('path');
+    }
+
+    private function product(): Product
+    {
+        return OnlineOrderService::catalogQuery($this->store)->whereNull('parent_id')->where('price', '>', 0)->whereDoesntHave('variants')->orderBy('id')->firstOrFail();
+    }
+
+    private function page(array $blocks): StorePage
+    {
+        $page = $this->store->pages()->firstOrCreate(['slug' => 'look'], ['title' => 'الإطلالة', 'is_active' => true]);
+        $this->actingAs($this->owner)->put(route('online-stores.pages.update', [$this->store, $page]), ['title' => 'الإطلالة', 'is_active' => 1, 'blocks' => json_encode($blocks)])->assertRedirect();
+
+        return $page->refresh();
+    }
+
+    public function test_hotspots_are_saved_normalised(): void
+    {
+        $img = $this->image();
+        $p = $this->product();
+        $page = $this->page([[
+            'type' => 'hotspots', 'title' => 'تسوّق الإطلالة', 'image' => $img, 'list' => 'sideways',
+            'items' => [
+                ['x' => 30.456, 'y' => 40, 'product' => $p->public_id, 'text' => 'قطعة الموسم'],
+                ['x' => -20, 'y' => 250, 'title' => 'الخامة', 'text' => 'قطن مصري', 'link' => 'javascript:alert(1)'],
+                ['x' => 'abc', 'y' => null, 'title' => 'في المنتصف', 'link' => '/products'],
+                ['x' => 10, 'y' => 10], // بلا منتج ولا عنوان: تسقط
+            ],
+        ]]);
+
+        $b = $page->blocks[0];
+        $this->assertSame(['hotspots', $img, 'side'], [$b['type'], $b['image'], $b['list']]);
+        $this->assertCount(3, $b['items']);
+        $this->assertEquals([30.5, 40, $p->public_id], [$b['items'][0]['x'], $b['items'][0]['y'], $b['items'][0]['product']]);
+        $this->assertEquals([2, 98, null], [$b['items'][1]['x'], $b['items'][1]['y'], $b['items'][1]['link']]); // الموضع داخل الصورة، والرابط الخطر يسقط
+        $this->assertEquals([50, 50, '/products'], [$b['items'][2]['x'], $b['items'][2]['y'], $b['items'][2]['link']]);
+        $this->assertContains($img, StorePageBlocks::imagesIn($page->blocks)); // صورته لا تُحذف مع الصور غير المستعملة
+    }
+
+    public function test_customer_adds_the_spot_product_to_the_cart_from_the_card(): void
+    {
+        $p = $this->product();
+        $page = $this->page([[
+            'type' => 'hotspots', 'title' => 'تسوّق الإطلالة', 'image' => $this->image(), 'list' => 'below',
+            'items' => [['x' => 25, 'y' => 30, 'product' => $p->public_id, 'text' => 'قطعة الموسم'], ['x' => 70, 'y' => 80, 'title' => 'الخامة', 'text' => 'قطن مصري', 'link' => '/products'],
+                ['x' => 50, 'y' => 50, 'product' => 'ZZZZZZZZZZZZ']], // منتج غير موجود بلا عنوان: لا تظهر نقطته
+        ]]);
+
+        $html = $this->get($page->url($this->store))->assertOk()
+            ->assertSee('data-hotspots', false)->assertSee($p->name)->assertSee('قطعة الموسم')->assertSee('الخامة')->assertSee('قطن مصري')
+            ->assertSee('data-add="'.$p->id.'"', false)->assertSee(__('اكتشف المزيد'))->getContent();
+        $this->assertSame(2, preg_match_all('/data-hs-dot="\d/', $html));
+        $this->assertSame(2, substr_count($html, 'data-hs-row="'));
+        $this->assertStringContainsString('left:25%;top:30%', $html);
+        // البطاقة تفتح نحو داخل الصورة: النقطة اليسرى العليا يمينها وتحتها، واليمنى السفلى يسارها وفوقها
+        $this->assertMatchesRegularExpression('/data-h="l" data-v="t" data-hs-card="0"/', $html);
+        $this->assertMatchesRegularExpression('/data-h="r" data-v="b" data-hs-card="1"/', $html);
+        $this->assertStringContainsString('window.storeHotspots', $html); // الزر نفسه data-add الذي تضيف به بطاقات المتجر إلى السلة
+    }
+
+    public function test_hotspots_without_image_or_spots_are_hidden_from_visitors_and_hinted_in_preview(): void
+    {
+        $page = $this->page([['type' => 'hotspots', 'title' => 'بلا صورة', 'items' => [['title' => 'نقطة']]], ['type' => 'rich', 'text' => 'نص']]);
+        $this->get($page->url($this->store))->assertOk()->assertDontSee('data-hotspots>', false)->assertDontSee(__('ارفع صورة القسم، ثم انقر عليها لتضع النقاط.'));
+
+        $this->actingAs($this->owner)->post(route('online-stores.pages.preview', $this->store), ['blocks' => json_encode($page->blocks), 'title' => 'x'])
+            ->assertOk()->assertSee(__('ارفع صورة القسم، ثم انقر عليها لتضع النقاط.'));
+    }
+
+    public function test_hotspots_on_the_home_page_from_the_visual_editor(): void
+    {
+        $p = $this->product();
+        $this->assertContains('hotspots', StoreThemes::BLOCK_TYPES);
+        $block = StoreThemes::block(['type' => 'hotspots', 'image' => $this->image(), 'items' => [['x' => 40, 'y' => 60, 'product' => $p->public_id]]]);
+        $this->assertSame('hotspots', $block['type']);
+
+        $design = $this->store->design ?? [];
+        $sections = $this->store->designed()['sections'];
+        $sections[] = ['key' => 'b:'.$block['id'], 'on' => true, 'block' => $block];
+        $this->store->update(['design' => ['sections' => $sections] + $design]);
+        $this->get('/s/spots-shop')->assertOk()->assertSee('data-hotspots', false)->assertSee('data-add="'.$p->id.'"', false);
+
+        // المحرران يعرضان القسم وحقل النقاط
+        $pg = $this->store->pages()->create(['slug' => 'b', 'title' => 'ب', 'is_active' => true]);
+        $this->actingAs($this->owner)->get(route('online-stores.pages.edit', [$this->store, $pg]))->assertOk()->assertSee(__('صورة تفاعلية'))->assertSee('data-spots-pad', false);
+        $this->actingAs($this->owner)->get(route('online-stores.editor', $this->store))->assertOk()->assertSee('BF.spot(', false)->assertSee('data-identity-motion', false);
+    }
+
+    public function test_animated_titles_render_each_motion_and_stay_readable(): void
+    {
+        $this->assertSame('عرض &amp; خصم', (string) StoreMotion::title('عرض & خصم'));
+        $rise = (string) StoreMotion::title('قهوة مختصة طازجة', 'rise');
+        $this->assertSame(3, substr_count($rise, 'class="anim-w"'));
+        $this->assertStringContainsString('style="--i:2"', $rise);
+        $type = (string) StoreMotion::title('نكتب لك', 'type');
+        $this->assertStringContainsString('data-anim="type" data-text="نكتب لك"', $type);
+        $this->assertStringContainsString('<span class="sr-only">نكتب لك</span>', $type);
+        $rot = (string) StoreMotion::title('نصنع لك', 'rotate', "قهوة، حلويات\nهدايا");
+        $this->assertStringContainsString('data-anim="rotate"', $rot);
+        $this->assertStringContainsString('<span class="sr-only">نصنع لك قهوة، حلويات، هدايا</span>', $rot); // قارئ الشاشة يقرأ الكلمات كلها مرة واحدة
+        $this->assertSame(['قهوة', 'حلويات', 'هدايا'], StoreMotion::words('قهوة، حلويات | هدايا'));
+        // التبديل بلا كلمات يصير ظهورًا بالتتابع
+        $this->assertStringContainsString('data-anim="rise"', (string) StoreMotion::title('نصنع لك', 'rotate', ''));
+
+        $page = $this->page([['type' => 'hero', 'title' => 'نصنع لك', 'title_en' => 'We make', 'words' => 'قهوة، حلويات', 'words_en' => 'coffee, sweets', 'style' => ['anim' => 'rotate']],
+            ['type' => 'divider', 'style' => ['anim' => 'rise']]]);
+        $this->assertSame(['rotate', 'none'], [$page->blocks[0]['style']['anim'], $page->blocks[1]['style']['anim']]); // الفاصل بلا عنوان فلا حركة له
+        $this->get($page->url($this->store))->assertOk()->assertSee('data-anim="rotate"', false)->assertSee('حلويات');
+        $this->followingRedirects()->get($page->url($this->store).'?lang=en')->assertOk()->assertSee('sweets');
+    }
+
+    public function test_banner_title_motion_is_saved_from_the_hero_design(): void
+    {
+        $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['device' => 'general', 'intro_form' => 1, 'intro' => [
+            'show' => 'always', 'title' => 'متجر النقاط الأسطوري', 'anim' => 'rise', 'words' => 'x', 'cta_on' => 1, 'align' => 'start', 'valign' => 'center', 'height' => 'auto', 'title_size' => 'md', 'overlay' => 40,
+        ]])->assertSessionHasNoErrors();
+        $intro = $this->store->fresh()->designed()['intro'];
+        $this->assertSame(['rise', 'x'], [$intro['anim'], $intro['words']]);
+        $this->get('/s/spots-shop')->assertOk()->assertSee('data-anim="rise"', false)->assertSee('class="anim-w" style="--i:2"', false);
+
+        $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['device' => 'general', 'intro_form' => 1, 'intro' => ['anim' => 'fly']])->assertSessionHasErrors('intro.anim');
+    }
+
+    public function test_reveal_cursor_and_counter_are_store_wide_options_off_by_default(): void
+    {
+        $style = $this->store->designed()['style'];
+        $this->assertSame(['off', 'off', 'off'], [$style['reveal'], $style['cursor'], $style['counter']]);
+        $html = $this->get('/s/spots-shop')->assertOk()->assertSee('window.storeMotion', false)->getContent();
+        $this->assertStringNotContainsString("'mo-on', 'mo-", $html); // المتاجر القائمة لا تتحرك أقسامها
+        $this->assertStringNotContainsString('data-mo-counter', $html);
+        $this->assertStringNotContainsString('.mo-cursor {', $html);
+
+        $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['device' => 'general', 'style_form' => 1,
+            'style' => ['scale' => 'md', 'heading' => 'md', 'reveal' => 'rise', 'cursor' => 'ring', 'counter' => 'on']])->assertSessionHasNoErrors();
+        $style = $this->store->fresh()->designed()['style'];
+        $this->assertSame(['rise', 'ring', 'on'], [$style['reveal'], $style['cursor'], $style['counter']]);
+        $this->get('/s/spots-shop')->assertOk()->assertSee("'mo-on', 'mo-rise'", false)->assertSee('prefers-reduced-motion: no-preference', false)
+            ->assertSee('data-mo-counter', false)->assertSee('.mo-cursor {', false);
+
+        $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['device' => 'general', 'style_form' => 1, 'style' => ['reveal' => 'spin']])->assertSessionHasErrors('style.reveal');
+
+        // الخيارات في تبويب «الأسلوب» من تصميم المتجر
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'style']))->assertOk()->assertSee('name="style[reveal]"', false)->assertSee('name="style[counter]"', false);
+    }
+}

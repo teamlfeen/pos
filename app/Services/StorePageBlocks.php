@@ -8,6 +8,7 @@ use App\Models\StorePage;
 use App\Support\Addons;
 use App\Support\StoreDomain;
 use App\Support\StoreIcons;
+use App\Support\StoreMotion;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -45,6 +46,8 @@ class StorePageBlocks
         'divider' => ['فاصل', 'خط أو مسافة بين الأقسام'],
         // المشهد السينمائي (TAS-4253): فيديو أو صور متتابعة تتقدم مع تمرير الزائر وترجع معه
         'scene' => ['مشهد بالتمرير', 'فيديو يتحرك مع تمرير الزائر، وتظهر نصوصه على مراحل'],
+        // الصورة التفاعلية (TAS-4256): نقاط على الصورة تكشف المنتج وسعره وزر السلة، على طريقة «تسوّق الإطلالة»
+        'hotspots' => ['صورة تفاعلية', 'نقاط على صورة تكشف منتجاتها، ويضيفها العميل إلى السلة منها'],
     ];
 
     /** النصوص المترجمة في كل نوع (الحقل وحقله _en)، وحقول العناصر */
@@ -66,6 +69,7 @@ class StorePageBlocks
         'gallery' => ['title' => 200],
         'divider' => [],
         'scene' => ['title' => 200, 'text' => 600, 'button' => 40],
+        'hotspots' => ['title' => 200, 'text' => 600],
     ];
 
     public const ITEM_TEXTS = [
@@ -76,6 +80,7 @@ class StorePageBlocks
         'testimonials' => ['text' => 600, 'name' => 80],
         'gallery' => ['caption' => 120],
         'scene' => ['title' => 120, 'text' => 400],
+        'hotspots' => ['title' => 80, 'text' => 300],
     ];
 
     /** شكل الفاصل وصور قسم «صور» (TAS-3757) */
@@ -91,6 +96,9 @@ class StorePageBlocks
     public const SCENE_FITS = ['cover' => 'ملء الشاشة مع قص', 'contain' => 'الإطار كاملًا بخلفية'];
 
     public const SCENE_SPOTS = ['bottom' => 'أسفل المشهد', 'center' => 'وسط المشهد', 'top' => 'أعلى المشهد'];
+
+    /** الصورة التفاعلية (TAS-4256): قائمة المنتجات المرقمة بجانب الصورة أو تحتها، أو الصورة وحدها */
+    public const SPOT_LISTS = ['side' => 'بجانب الصورة', 'below' => 'تحت الصورة', 'none' => 'الصورة وحدها'];
 
     public const GALLERY_SHAPES = ['square' => 'مربعة', 'wide' => 'عريضة', 'tall' => 'طولية'];
 
@@ -149,8 +157,13 @@ class StorePageBlocks
                 'color' => self::hex($s['color'] ?? null),
                 'align' => isset(self::ALIGNS[$s['align'] ?? '']) ? $s['align'] : (in_array($type, ['hero', 'cta', 'countdown', 'subscribe', 'testimonials', 'scene'], true) ? 'center' : 'start'),
                 'pad' => isset(self::PADS[$s['pad'] ?? '']) ? $s['pad'] : 'md',
+                'anim' => isset(self::TEXTS[$type]['title']) ? StoreMotion::anim($s['anim'] ?? null) : 'none', // العنوان المتحرك (TAS-4256)
             ],
         ];
+        if (isset(self::TEXTS[$type]['title'])) {
+            $out['words'] = self::str($b['words'] ?? null, 200);
+            $out['words_en'] = self::str($b['words_en'] ?? null, 200);
+        }
         foreach (self::TEXTS[$type] as $k => $max) {
             $out[$k] = self::str($b[$k] ?? null, $max);
             $out[$k.'_en'] = self::str($b[$k.'_en'] ?? null, $max);
@@ -177,8 +190,14 @@ class StorePageBlocks
                 if ($type === 'gallery') {
                     $row['image'] = self::image($it['image'] ?? null);
                 }
+                if ($type === 'hotspots') {
+                    // موضع النقطة بالنسبة المئوية من يسار الصورة وأعلاها (موضع فعلي لا يتبع اتجاه اللغة)
+                    $pos = fn ($v) => is_numeric($v) ? round(min(98, max(2, (float) $v)), 1) : 50.0;
+                    $row = ['x' => $pos($it['x'] ?? null), 'y' => $pos($it['y'] ?? null),
+                        'product' => preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($it['product'] ?? '')) ? $it['product'] : null, 'link' => self::link($it['link'] ?? null)] + $row;
+                }
                 // عنصر بلا أي نص عربي يسقط (والرأي بلا نصه يسقط وإن كان له اسم، والصورة بلا ملفها)
-                if (match ($type) { 'testimonials' => $row['text'], 'gallery' => $row['image'], default => array_filter(array_intersect_key($row, self::ITEM_TEXTS[$type])) }) {
+                if (match ($type) { 'testimonials' => $row['text'], 'gallery' => $row['image'], 'hotspots' => $row['product'] || $row['title'], default => array_filter(array_intersect_key($row, self::ITEM_TEXTS[$type])) }) {
                     $items[] = $row;
                 }
             }
@@ -242,6 +261,10 @@ class StorePageBlocks
             $out['spot'] = isset(self::SCENE_SPOTS[$b['spot'] ?? '']) ? $b['spot'] : 'bottom';
             $out['dim'] = (bool) ($b['dim'] ?? true);
             $out['bar'] = (bool) ($b['bar'] ?? true);
+        }
+        if ($type === 'hotspots') {
+            $out['image'] = self::image($b['image'] ?? null);
+            $out['list'] = isset(self::SPOT_LISTS[$b['list'] ?? '']) ? $b['list'] : 'side';
         }
         if ($type === 'sticky_buy') {
             $out['product'] = preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($b['product'] ?? '')) ? $b['product'] : null;
@@ -394,7 +417,12 @@ class StorePageBlocks
             'dim' => __('تعتيم خفيف تحت النصوص'), 'bar' => __('شريط التقدم أسفل المشهد'),
             'sceneHint' => __('ارفع فيديو قصيرًا (من 4 إلى 12 ثانية) بحركة كاميرا هادئة، مصوّرًا أو مولّدًا بالذكاء الاصطناعي، أو صورًا متتابعة بترتيب أسمائها. نستخرج منه الإطارات في جهازك، فيتقدم المشهد مع تمرير الزائر ويرجع معه. وكل مرحلة تظهر في جزء من المشهد بالترتيب، ثم يظهر الزر في آخره.'),
             'pickVideo' => __('اختر فيديو أو صورًا'), 'replaceVideo' => __('استبدال'), 'frameCount' => __(':n إطار'), 'extracting' => __('جارٍ استخراج الإطارات… :p٪'),
-            'uploadingFrames' => __('جارٍ رفع الإطارات… :p٪'), 'sceneFail' => __('تعذّر تجهيز المشهد. جرّب فيديو MP4 أقصر.'), 'stages' => __('مراحل المشهد'), 'clearScene' => __('إزالة'),
+            'uploadingFrames' => __('جارٍ رفع الإطارات… :p٪'),
+            // الصورة التفاعلية والعنوان المتحرك (TAS-4256)
+            'spots' => __('النقاط على الصورة'), 'list' => __('قائمة المنتجات'), 'anim' => __('حركة العنوان'), 'words' => __('الكلمات المتبدلة'),
+            'spotsHint' => __('انقر على الصورة لتضع نقطة جديدة، واربط كل نقطة بمنتج أو اكتب لها عنوانًا ونصًا.'), 'spotsMove' => __('انقر على الصورة لتضع النقطة :n في موضعها الجديد.'),
+            'spotsNeedImage' => __('ارفع الصورة أولًا، ثم انقر عليها لتضع النقاط.'), 'spotAt' => __('النقطة :n'), 'spotMove' => __('تحريك'), 'spotMoving' => __('انقر على الصورة…'),
+            'wordsHint' => __('كلمة في كل سطر أو بينها فاصلة، وتتبدل بعد العنوان (حتى 6 كلمات).'), 'sceneFail' => __('تعذّر تجهيز المشهد. جرّب فيديو MP4 أقصر.'), 'stages' => __('مراحل المشهد'), 'clearScene' => __('إزالة'),
         ];
     }
 
@@ -416,6 +444,7 @@ class StorePageBlocks
 
         return [
             'lines' => $tr(self::DIVIDER_LINES), 'shapes' => $tr(self::GALLERY_SHAPES),
+            'spotLists' => $tr(self::SPOT_LISTS), 'anims' => $tr(StoreMotion::TITLE_ANIMS),
             'scene' => ['lengths' => $tr(self::SCENE_LENGTHS), 'fits' => $tr(self::SCENE_FITS), 'spots' => $tr(self::SCENE_SPOTS), 'max' => self::MAX_FRAMES],
             'types' => $tr(self::TYPES), 'bgs' => $tr(self::BGS), 'aligns' => $tr(self::ALIGNS), 'pads' => $tr(self::PADS), 'sources' => $tr(self::SOURCES), 'reviewSources' => $tr(self::REVIEW_SOURCES), 'afterEnd' => $tr(self::AFTER_END),
             // خيارات الخط الزمني في قسم «خطوات مرقمة» (TAS-3301)
