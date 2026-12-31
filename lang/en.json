@@ -25409,12 +25409,9 @@
     "أُضيفت العلبة إلى السلة": "Box added to cart",
     "إفراغ": "Empty",
     "اختر منتجات تُضاف مباشرة (بلا خيارات إجبارية) لتظهر على الرف.": "Pick products that can be added directly (no required options) to show them on the shelf.",
-    "اسحب ما تحب إلى :shape، أو اضغط عليه.": "Drag your favourites into :shape, or tap them.",
     "اصنع طلبك": "Build your order",
-    "الطبق": "the plate",
     "الطبق جاهز": "Your plate is ready",
     "العلبة جاهزة": "Your box is ready",
-    "الكيس": "the bag",
     "الكيس جاهز": "Your bag is ready",
     "امتلأ الطبق": "The plate is full",
     "امتلأ الكيس": "The bag is full",
@@ -25435,5 +25432,8 @@
     "يسحب العميل المنتجات إلى علبة أو طبق أو كيس ويرى المجموع، ثم يضيفها إلى السلة معًا": "Customers drag products into a box, plate or bag, watch the total, then add them to the cart together",
     "يضع العميل المنتجات في الوعاء بالسحب أو بالضغط، ويرى المجموع يتغير، ثم يضيفها إلى السلة معًا. تظهر هنا المنتجات التي تُضاف مباشرة (بلا خيارات إجبارية).": "Customers drag or tap products into it, watch the total change, then add them all to the cart. Only products that can be added directly (no required options) appear here.",
     "يُضاف إلى السلة": "Goes to the cart",
-    "منتجات أخرى معه (تظهر بطاقات مائلة، حتى 3)": "Other products with it (shown as tilted cards, up to 3)"
+    "منتجات أخرى معه (تظهر بطاقات مائلة، حتى 3)": "Other products with it (shown as tilted cards, up to 3)",
+    "اسحب ما تحب إلى العلبة، أو اضغط عليه.": "Drag your favourites into the box, or tap them.",
+    "اسحب ما تحب إلى الطبق، أو اضغط عليه.": "Drag your favourites onto the plate, or tap them.",
+    "اسحب ما تحب إلى الكيس، أو اضغط عليه.": "Drag your favourites into the bag, or tap them."
 }

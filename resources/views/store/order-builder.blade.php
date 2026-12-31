@@ -73,7 +73,7 @@
     .bk-reg-screen { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; border-radius: .7rem; padding: .55rem .8rem; background: #0b0f0c; color: #e5f9e7; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .8); transition: background .15s ease }
     .bk-reg.is-ring .bk-reg-screen { background: #1d3b23 }
     .bk-reg-keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: .35rem; margin-top: .65rem }
-    .bk-reg-keys i { height: .75rem; border-radius: .3rem; background: rgba(255, 255, 255, .85); box-shadow: 0 2px 0 rgba(0, 0, 0, .25) }
+    .bk-reg-keys i { height: .75rem; border-radius: .3rem; background: color-mix(in srgb, var(--color-on-brand, #fff) 85%, transparent); box-shadow: 0 2px 0 rgba(0, 0, 0, .25) }
     .bk-reg.is-ring .bk-reg-keys i:nth-child(3n+1) { transform: translateY(2px); box-shadow: none }
     .bk-reg-drawer { position: relative; height: 1.4rem; margin: 0 .6rem; border-radius: 0 0 .7rem .7rem; background: var(--color-brand-700, #27272a); box-shadow: 0 10px 18px -10px rgba(0, 0, 0, .6) }
     .bk-reg-drawer::after { content: ''; position: absolute; left: 42%; right: 42%; top: .5rem; height: .3rem; border-radius: 9999px; background: rgba(255, 255, 255, .5) }
@@ -267,7 +267,7 @@
         </div>
         {{-- الوعاء والمجموع والزر --}}
         <div>
-            <p class="mb-3 text-center text-sm font-semibold {{ $muted }}">{{ __('اسحب ما تحب إلى :shape، أو اضغط عليه.', ['shape' => ['box' => __('العلبة'), 'plate' => __('الطبق'), 'bag' => __('الكيس')][$b['shape']]]) }}</p>
+            <p class="mb-3 text-center text-sm font-semibold {{ $muted }}">{{ ['box' => __('اسحب ما تحب إلى العلبة، أو اضغط عليه.'), 'plate' => __('اسحب ما تحب إلى الطبق، أو اضغط عليه.'), 'bag' => __('اسحب ما تحب إلى الكيس، أو اضغط عليه.')][$b['shape']] }}</p>
             @if ($b['shape'] === 'box')
                 <div class="bk-box grid gap-2" style="grid-template-columns:repeat({{ $cols }},minmax(0,1fr))" data-bk-box>
                     @for ($i = 0; $i < $n; $i++)<button type="button" class="bk-slot" data-bk-slot aria-label="{{ $words['empty'] }}"></button>@endfor

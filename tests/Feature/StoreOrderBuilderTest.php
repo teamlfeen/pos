@@ -137,7 +137,7 @@ class StoreOrderBuilderTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-stores.pages.edit', [$this->store, $pg]))->assertOk()->assertSee('"tills":', false)->assertSee('builder: [', false);
         $this->actingAs($this->owner)->get(route('online-stores.editor', $this->store))->assertOk()->assertSee('builder: [', false);
         $en = json_decode(file_get_contents(lang_path('en.json')), true);
-        foreach (['اصنع طلبك', 'علبة بخانات', 'آلة كاشير', 'فاتورة تُطبع', 'حين تمتلئ الخانات كلها', 'أضف العلبة إلى السلة', 'ضمن «:name»', 'اسحب ما تحب إلى :shape، أو اضغط عليه.'] as $k) {
+        foreach (['اصنع طلبك', 'علبة بخانات', 'آلة كاشير', 'فاتورة تُطبع', 'حين تمتلئ الخانات كلها', 'أضف العلبة إلى السلة', 'ضمن «:name»', 'اسحب ما تحب إلى العلبة، أو اضغط عليه.'] as $k) {
             $this->assertArrayHasKey($k, $en, $k);
         }
     }
