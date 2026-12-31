@@ -86,7 +86,7 @@
             dlg.querySelectorAll('[data-staff-only]').forEach(el => { el.hidden = owner; el.querySelectorAll('input,select').forEach(i => i.disabled = owner); });
             dlg.querySelectorAll('[data-owner-only]').forEach(el => el.classList.toggle('hidden', !owner));
             openForm('dlg-user', values, action); check('dlg-user', 'branches[]', branches); check('dlg-user', 'cash_register_ids[]', registers);
-            dlg.querySelector('input[type=checkbox][name="all_branches"]').checked = values ? !!values.all_branches : true; syncRegs();
+            dlg.querySelector('input[type=checkbox][name="all_branches"]').checked = !!(values?.all_branches ?? true); syncRegs();
         }
         // «كل الفروع» يخفي قائمة الفروع ويعطّلها (فلا تُطلب)، والصناديق تظهر لفروع الموظف فقط، وصندوق فرع أُلغي اختياره يُلغى معه
         function syncRegs() {
