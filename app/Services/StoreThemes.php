@@ -42,7 +42,7 @@ class StoreThemes
     public const TOKEN_HOURS = 6;
 
     /** أنواع أقسام «صفحات المتجر» المتاحة في المحرر (بلا العدّاد والاشتراك وزر الشراء الثابت: لها منطق صفحة الهبوط) */
-    public const BLOCK_TYPES = ['hero', 'rich', 'image_text', 'gallery', 'products', 'features', 'steps', 'faq', 'cta', 'stats', 'testimonials', 'loyalty', 'divider'];
+    public const BLOCK_TYPES = ['hero', 'rich', 'image_text', 'gallery', 'products', 'features', 'steps', 'faq', 'cta', 'stats', 'testimonials', 'loyalty', 'divider', 'scene'];
 
     public const PAGES = ['home' => 'الصفحة الرئيسية', 'product' => 'صفحة المنتج', 'category' => 'صفحة القسم والبحث', 'cart' => 'السلة'];
 

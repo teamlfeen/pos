@@ -977,7 +977,8 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/l/{code}', [StorefrontController::class, 'pageShort'])->where('code', '[a-z0-9]{6}')->name('page-short');
         Route::post('/page-event', [StorefrontController::class, 'pageEvent'])->middleware('throttle:60,1,store-page-event')->name('page-event');
         Route::post('/page-subscribe', [StorefrontController::class, 'pageSubscribe'])->middleware('throttle:10,1,store-subscribe')->name('page-subscribe');
-        Route::get('/pg/{file}', [StorefrontController::class, 'pageImage'])->where('file', '[a-z0-9]{16}\.webp')->name('page-image');
+        // صور الأقسام بحد مستقل (TAS-4253): المشهد بالتمرير وحده يحمّل حتى 150 إطارًا، فلا تستهلك حد صفحات المتجر (120 في الدقيقة)
+        Route::get('/pg/{file}', [StorefrontController::class, 'pageImage'])->where('file', '[a-z0-9]{16}\.webp')->withoutMiddleware('throttle:store')->middleware('throttle:2400,1,store-media')->name('page-image');
         // مراسلة المتجر (TAS-2916): «رسائلي» للعميل المسجّل
         Route::get('/messages', [StoreMessageController::class, 'index'])->name('messages');
         Route::post('/messages', [StoreMessageController::class, 'store'])->middleware('throttle:10,1,store-msg')->name('messages.store');
@@ -2755,6 +2756,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/online-stores/{store}/pages/{page}/edit', 'editPage')->name('online-stores.pages.edit');
             Route::post('/online-stores/{store}/pages/preview', 'previewPage')->name('online-stores.pages.preview');
             Route::post('/online-stores/{store}/pages/image', 'pageImage')->middleware('throttle:30,1')->name('online-stores.pages.image');
+            Route::post('/online-stores/{store}/pages/frames', 'pageFrames')->middleware('throttle:40,1')->name('online-stores.pages.frames');
             Route::post('/online-stores/{store}/zones', 'saveZone')->name('online-stores.zones.store');
             Route::put('/online-stores/{store}/zones/{zone}', 'saveZone')->name('online-stores.zones.update');
             Route::delete('/online-stores/{store}/zones/{zone}', 'deleteZone')->name('online-stores.zones.destroy');

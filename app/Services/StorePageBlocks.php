@@ -43,6 +43,8 @@ class StorePageBlocks
         // محرر المتجر (TAS-3757)
         'gallery' => ['صور', 'صور مربعة أو عريضة، ولكل صورة رابط'],
         'divider' => ['فاصل', 'خط أو مسافة بين الأقسام'],
+        // المشهد السينمائي (TAS-4253): فيديو أو صور متتابعة تتقدم مع تمرير الزائر وترجع معه
+        'scene' => ['مشهد بالتمرير', 'فيديو يتحرك مع تمرير الزائر، وتظهر نصوصه على مراحل'],
     ];
 
     /** النصوص المترجمة في كل نوع (الحقل وحقله _en)، وحقول العناصر */
@@ -63,6 +65,7 @@ class StorePageBlocks
         'subscribe' => ['title' => 200, 'text' => 600, 'button' => 40, 'done' => 200],
         'gallery' => ['title' => 200],
         'divider' => [],
+        'scene' => ['title' => 200, 'text' => 600, 'button' => 40],
     ];
 
     public const ITEM_TEXTS = [
@@ -72,10 +75,22 @@ class StorePageBlocks
         'stats' => ['value' => 20, 'label' => 80],
         'testimonials' => ['text' => 600, 'name' => 80],
         'gallery' => ['caption' => 120],
+        'scene' => ['title' => 120, 'text' => 400],
     ];
 
     /** شكل الفاصل وصور قسم «صور» (TAS-3757) */
     public const DIVIDER_LINES = ['line' => 'خط', 'dots' => 'نقاط', 'space' => 'مسافة فقط'];
+
+    /** المشهد بالتمرير (TAS-4253): حد الإطارات، وطول التمرير (مرات ارتفاع الشاشة)، وملاءمة الإطار، وموضع النصوص */
+    public const MAX_FRAMES = 150;
+
+    public const SCENE_LENGTHS = ['sm' => 'قصير', 'md' => 'متوسط', 'lg' => 'طويل', 'xl' => 'طويل جدًا'];
+
+    public const SCENE_SCREENS = ['sm' => 2.5, 'md' => 4, 'lg' => 5.5, 'xl' => 7];
+
+    public const SCENE_FITS = ['cover' => 'ملء الشاشة مع قص', 'contain' => 'الإطار كاملًا بخلفية'];
+
+    public const SCENE_SPOTS = ['bottom' => 'أسفل المشهد', 'center' => 'وسط المشهد', 'top' => 'أعلى المشهد'];
 
     public const GALLERY_SHAPES = ['square' => 'مربعة', 'wide' => 'عريضة', 'tall' => 'طولية'];
 
@@ -132,7 +147,7 @@ class StorePageBlocks
                 'bg' => $bg,
                 'bg_color' => $bg === 'custom' ? self::hex($s['bg_color'] ?? null) ?? '#f1f5f9' : null,
                 'color' => self::hex($s['color'] ?? null),
-                'align' => isset(self::ALIGNS[$s['align'] ?? '']) ? $s['align'] : (in_array($type, ['hero', 'cta', 'countdown', 'subscribe', 'testimonials'], true) ? 'center' : 'start'),
+                'align' => isset(self::ALIGNS[$s['align'] ?? '']) ? $s['align'] : (in_array($type, ['hero', 'cta', 'countdown', 'subscribe', 'testimonials', 'scene'], true) ? 'center' : 'start'),
                 'pad' => isset(self::PADS[$s['pad'] ?? '']) ? $s['pad'] : 'md',
             ],
         ];
@@ -217,6 +232,17 @@ class StorePageBlocks
             $out['rule'] = isset(self::DIVIDER_LINES[$b['rule'] ?? '']) ? $b['rule'] : 'line';
             $out['height'] = isset(self::PADS[$b['height'] ?? '']) ? $b['height'] : 'sm';
         }
+        if ($type === 'scene') {
+            $out['link'] = self::link($b['link'] ?? null);
+            $frames = fn ($v) => array_values(array_slice(array_filter(array_map(fn ($f) => self::image($f), (array) ($v ?? []))), 0, self::MAX_FRAMES));
+            $out['frames'] = $frames($b['frames'] ?? null);
+            $out['frames_mobile'] = $frames($b['frames_mobile'] ?? null); // فيديو عمودي اختياري للجوال (الفارغ = الفيديو نفسه)
+            $out['length'] = isset(self::SCENE_LENGTHS[$b['length'] ?? '']) ? $b['length'] : 'md';
+            $out['fit'] = isset(self::SCENE_FITS[$b['fit'] ?? '']) ? $b['fit'] : 'cover';
+            $out['spot'] = isset(self::SCENE_SPOTS[$b['spot'] ?? '']) ? $b['spot'] : 'bottom';
+            $out['dim'] = (bool) ($b['dim'] ?? true);
+            $out['bar'] = (bool) ($b['bar'] ?? true);
+        }
         if ($type === 'sticky_buy') {
             $out['product'] = preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($b['product'] ?? '')) ? $b['product'] : null;
         }
@@ -292,15 +318,20 @@ class StorePageBlocks
         return $pages->merge(StoreThemes::blockImages($establishmentId))->unique()->values()->all();
     }
 
-    /** صور أقسام (صورة القسم وصور عناصره، مثل قسم «صور») */
+    /** صور أقسام (صورة القسم وصور عناصره، مثل قسم «صور»، وإطارات المشهد بالتمرير) */
     public static function imagesIn(array $blocks): array
     {
         $out = [];
-        array_walk_recursive($blocks, function ($v, $k) use (&$out) {
-            if ($k === 'image' && is_string($v) && str_starts_with($v, 'store-pages/')) {
-                $out[] = $v;
+        $walk = function (array $a) use (&$walk, &$out) {
+            foreach ($a as $k => $v) {
+                if (is_array($v)) {
+                    in_array($k, ['frames', 'frames_mobile'], true) ? array_push($out, ...array_filter($v, fn ($f) => is_string($f) && str_starts_with($f, 'store-pages/'))) : $walk($v);
+                } elseif ($k === 'image' && is_string($v) && str_starts_with($v, 'store-pages/')) {
+                    $out[] = $v;
+                }
             }
-        });
+        };
+        $walk($blocks);
 
         return $out;
     }
@@ -358,6 +389,12 @@ class StorePageBlocks
             'subscribeHint' => __('المشتركون يظهرون في «المشتركون» باسم هذه الصفحة.'), 'copied' => __('تم النسخ'),
             // قسما «صور» و«فاصل» (TAS-3757)
             'caption' => __('نص تحت الصورة'), 'rule' => __('شكل الفاصل'),
+            // المشهد بالتمرير (TAS-4253)
+            'frames' => __('الفيديو أو الصور المتتابعة'), 'frames_mobile' => __('فيديو عمودي للجوال (اختياري)'), 'length' => __('طول المشهد'), 'fit' => __('عرض الإطار'), 'spot' => __('موضع النصوص'),
+            'dim' => __('تعتيم خفيف تحت النصوص'), 'bar' => __('شريط التقدم أسفل المشهد'),
+            'sceneHint' => __('ارفع فيديو قصيرًا (من 4 إلى 12 ثانية) بحركة كاميرا هادئة، مصوّرًا أو مولّدًا بالذكاء الاصطناعي، أو صورًا متتابعة بترتيب أسمائها. نستخرج منه الإطارات في جهازك، فيتقدم المشهد مع تمرير الزائر ويرجع معه. وكل مرحلة تظهر في جزء من المشهد بالترتيب، ثم يظهر الزر في آخره.'),
+            'pickVideo' => __('اختر فيديو أو صورًا'), 'replaceVideo' => __('استبدال'), 'frameCount' => __(':n إطار'), 'extracting' => __('جارٍ استخراج الإطارات… :p٪'),
+            'uploadingFrames' => __('جارٍ رفع الإطارات… :p٪'), 'sceneFail' => __('تعذّر تجهيز المشهد. جرّب فيديو MP4 أقصر.'), 'stages' => __('مراحل المشهد'), 'clearScene' => __('إزالة'),
         ];
     }
 
@@ -379,6 +416,7 @@ class StorePageBlocks
 
         return [
             'lines' => $tr(self::DIVIDER_LINES), 'shapes' => $tr(self::GALLERY_SHAPES),
+            'scene' => ['lengths' => $tr(self::SCENE_LENGTHS), 'fits' => $tr(self::SCENE_FITS), 'spots' => $tr(self::SCENE_SPOTS), 'max' => self::MAX_FRAMES],
             'types' => $tr(self::TYPES), 'bgs' => $tr(self::BGS), 'aligns' => $tr(self::ALIGNS), 'pads' => $tr(self::PADS), 'sources' => $tr(self::SOURCES), 'reviewSources' => $tr(self::REVIEW_SOURCES), 'afterEnd' => $tr(self::AFTER_END),
             // خيارات الخط الزمني في قسم «خطوات مرقمة» (TAS-3301)
             'tl' => ['layout' => $tr(StoreLook::STEP_LAYOUTS), 'marker' => $tr(StoreLook::STEP_MARKERS), 'shape' => $tr(StoreLook::STEP_SHAPES), 'size' => $tr(StoreLook::STEP_SIZES), 'line' => $tr(StoreLook::STEP_LINES), 'tone' => $tr(StoreLook::STEP_COLORS)],

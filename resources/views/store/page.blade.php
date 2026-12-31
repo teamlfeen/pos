@@ -27,7 +27,7 @@
         $star = '<svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L10 14.8l-5.2 2.8 1-5.8L1.5 7.7l5.9-.8z"/></svg>';
     @endphp
     <article class="mx-auto flex max-w-6xl flex-col gap-5 sm:gap-6" data-store-page="{{ $page->slug }}" @if ($page->exists) data-page-id="{{ $page->id }}" @endif>
-        @unless ($blocks && in_array($blocks[0]['type'], ['hero'], true) && filled($blocks[0]['title']))
+        @unless ($blocks && in_array($blocks[0]['type'], ['hero', 'scene'], true) && filled($blocks[0]['title']) && ($blocks[0]['type'] !== 'scene' || $blocks[0]['frames'] || $blocks[0]['frames_mobile']))
             <h1 class="text-2xl font-bold sm:text-3xl">{{ $page->label() }}</h1>
             @php $firstHeading = false; @endphp
         @endunless

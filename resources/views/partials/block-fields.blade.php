@@ -26,6 +26,9 @@
             // قسما «صور» و«فاصل» (TAS-3757)
             gallery: [['title', 'text'], ['cols', 'select', { 1: '1', 2: '2', 3: '3', 4: '4' }], ['shape', 'select', O.shapes], ['items', 'items', [['image', 'image'], ['caption', 'text'], ['link', 'link']]]],
             divider: [['rule', 'select', O.lines], ['height', 'select', O.pads]],
+            // المشهد بالتمرير (TAS-4253): المراحل عناصره، والزر يظهر في آخره
+            scene: [['hint', 'hint', L.sceneHint], ['frames', 'scene'], ['frames_mobile', 'scene'], ['title', 'text'], ['text', 'textarea'], ['length', 'select', O.scene.lengths], ['fit', 'select', O.scene.fits],
+                ['spot', 'select', O.scene.spots], ['dim', 'check'], ['bar', 'check'], ['button', 'text'], ['link', 'link'], ['items', 'items', [['title', 'text'], ['text', 'textarea']]]],
         };
         const fresh = (type) => {
             const b = { type, id: rid(), style: { bg: '', align: ['hero', 'cta'].includes(type) ? 'center' : 'start', pad: 'md' } };
@@ -40,6 +43,7 @@
             if (type === 'testimonials') Object.assign(b, { source: 'manual', limit: 3, items: [{ rating: 5 }] });
             if (type === 'gallery') Object.assign(b, { cols: 3, shape: 'square' });
             if (type === 'divider') Object.assign(b, { rule: 'line', height: 'sm' });
+            if (type === 'scene') Object.assign(b, { frames: [], frames_mobile: [], length: 'md', fit: 'cover', spot: 'bottom', dim: true, bar: true, style: { ...b.style, align: 'center' } });
             return b;
         };
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -65,6 +69,10 @@
                 case 'hint': return `<p class="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 sm:col-span-2 dark:bg-slate-800 dark:text-slate-300">${esc(extra)}</p>`;
                 case 'product': return `<div class="sm:col-span-2">${label}<select id="${id}" class="input" ${data}><option value="">—</option>${O.products.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>`;
                 case 'check': return `<label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" ${data} ${v ? 'checked' : ''}>${esc(L[k])}</label>`;
+                case 'scene': {
+                    const n = (v || []).length, u = n ? imgUrl(v[Math.floor(n / 2)]) : null;
+                    return `<div class="sm:col-span-2" data-scene-field>${label}<div class="flex items-center gap-3"><span class="relative flex h-16 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">${u ? `<img src="${u}" alt="" class="h-full w-full object-cover"><span class="absolute bottom-1 end-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">${esc(L.frameCount.replace(':n', n))}</span>` : esc(L.noImage)}</span><span class="flex min-w-0 flex-col items-start gap-1"><label class="btn btn-ghost h-9 cursor-pointer px-3 text-xs">${esc(n ? L.replaceVideo : L.pickVideo)}<input type="file" accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp" multiple class="sr-only" ${data} data-upload data-scene></label><span class="text-xs text-slate-500 tabular-nums" data-scene-status></span></span>${n ? `<button type="button" class="text-xs text-rose-600 underline" data-clear="${path}" data-clear-key="${name}">${esc(L.clearScene)}</button>` : ''}</div></div>`;
+                }
                 case 'icon': {
                     const svg = O.icons.find(i => i.key === v)?.svg;
                     return `<div>${label}<div class="flex items-center gap-2"><span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800">${svg ? `<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">${svg}</svg>` : ''}</span><select id="${id}" class="input" ${data}><option value="">${esc(L.none)}</option>${O.icons.map(i => `<option value="${i.key}" ${v === i.key ? 'selected' : ''}>${esc(i.label)}</option>`).join('')}</select></div></div>`;
@@ -95,5 +103,65 @@
         }
 
         return {F, T, opt, rid, fresh, esc, key, tx, summary, field, styleFields};
+    };
+
+    /**
+     * إطارات المشهد بالتمرير (TAS-4253): من الفيديو تُستخرج في المتصفح بالتقديم إطارًا إطارًا على canvas (بلا ffmpeg على الخادم)،
+     * ومن الصور تُرتب بأسمائها، ثم تُرفع دفعات بترتيبها. يُرجع مسارات الإطارات، أو يرمي خطأ.
+     */
+    window.sceneFrames ??= async (files, {url, csrf, max = 150, batch = 12, progress = () => {}}) => {
+        files = [...files];
+        const video = files.find(f => f.type.startsWith('video/'));
+        const frames = video ? await extractFrames(video, Math.min(max, 120), p => progress('extract', p))
+            : files.filter(f => f.type.startsWith('image/')).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).slice(0, max);
+        if (frames.length < 2) throw new Error('frames');
+        const paths = [];
+        for (let i = 0; i < frames.length; i += batch) {
+            const fd = new FormData();
+            frames.slice(i, i + batch).forEach((f, j) => fd.append('frames[]', f, f.name || `f${i + j}.${f.type.split('/')[1]}`));
+            const r = await fetch(url, { method: 'POST', body: fd, headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' } });
+            if (! r.ok) throw new Error('upload');
+            paths.push(...(await r.json()).paths);
+            progress('upload', paths.length / frames.length);
+        }
+        return paths;
+
+        // 12 إطارًا لكل ثانية (بين 24 و120)، وأطول ضلع 1280 بكسل، وWebP إن دعمه المتصفح وإلا JPEG
+        async function extractFrames(file, cap, onp) {
+            const v = document.createElement('video'), src = URL.createObjectURL(file);
+            Object.assign(v, { muted: true, playsInline: true, preload: 'auto', src });
+            try {
+                await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
+                const d = v.duration;
+                if (! isFinite(d) || d <= 0 || ! v.videoWidth) throw new Error('video');
+                const n = Math.max(24, Math.min(cap, Math.round(d * 12))), k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+                const c = document.createElement('canvas');
+                c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+                const ctx = c.getContext('2d'), type = c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+                const out = [];
+                for (let i = 0; i < n; i++) {
+                    const t = Math.min(d - 0.05, 0.02 + i * (d - 0.07) / (n - 1));
+                    await new Promise((ok, no) => { const to = setTimeout(no, 8000); v.onseeked = () => { clearTimeout(to); ok(); }; v.currentTime = t; });
+                    ctx.drawImage(v, 0, 0, c.width, c.height);
+                    out.push(await new Promise(ok => c.toBlob(ok, type, 0.8)));
+                    onp((i + 1) / n);
+                }
+                return out;
+            } finally { URL.revokeObjectURL(src); }
+        }
+    };
+
+    /** حقل المشهد في المحرر: يعرض التقدم في الحقل نفسه، ويضع الإطارات في القسم ثم يستدعي done */
+    window.sceneUpload ??= async (input, obj, {url, csrf, L, max, done}) => {
+        const status = input.closest('[data-scene-field]')?.querySelector('[data-scene-status]'), btn = input.closest('label');
+        const say = (s) => { if (status) status.textContent = s; };
+        btn.classList.add('pointer-events-none', 'opacity-60');
+        try {
+            obj[input.dataset.key] = await window.sceneFrames(input.files, { url, csrf, max, progress: (stage, p) => say((stage === 'extract' ? L.extracting : L.uploadingFrames).replace(':p', Math.round(p * 100))) });
+            done();
+        } catch (e) {
+            btn.classList.remove('pointer-events-none', 'opacity-60'); say('');
+            window.toast ? window.toast(L.sceneFail, 'error') : alert(L.sceneFail);
+        }
     };
 </script>

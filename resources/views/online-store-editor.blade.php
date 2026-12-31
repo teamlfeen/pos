@@ -419,6 +419,7 @@
         if (el.matches('[data-item-on]')) { e.on = el.checked; changed(true); renderList(); return; }
         if (el.dataset.colorToggle !== undefined) { const s = e.block.style; s.color = el.checked ? (s.color || '#111827') : null; renderDetail(e); changed(true); return; }
         if (el.dataset.upload === undefined || !el.files[0]) return;
+        if (el.dataset.scene !== undefined) return window.sceneUpload(el, target(el.dataset.path, e.block), { url: URLS.frames, csrf, L: BL, max: BO.scene.max, done: () => { renderDetail(e); changed(true); } });
         const fd = new FormData(); fd.append('image', el.files[0]);
         el.closest('label').firstChild.textContent = BL.uploading;
         const r = await fetch(URLS.upload, { method: 'POST', body: fd, headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' } });

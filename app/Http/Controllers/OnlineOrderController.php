@@ -81,6 +81,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** لوحة طلبات المتجر الإلكتروني للفرع: قبول ← تجهيز ← توصيل، والتسليم يصير فاتورة من نقطة البيع */
 class OnlineOrderController extends Controller
 {
+    /** إطارات المشهد بالتمرير في كل طلب رفع (TAS-4253) */
+    public const FRAMES_PER_BATCH = 12;
+
     /** تبويبات اللوحة: active = كل المفتوح */
     public const TABS = ['active' => 'المفتوحة', 'awaiting_pay' => 'بانتظار الدفع', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'preorder' => 'طلبات مسبقة', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
 
@@ -1865,6 +1868,22 @@ class OnlineOrderController extends Controller
         $path = ProductImage::storePageImage($store->establishment_id, $request->file('image'));
 
         return response()->json(['path' => $path, 'url' => StorePageBlocks::imageUrl($store, $path)]);
+    }
+
+    /**
+     * إطارات المشهد بالتمرير (TAS-4253): يستخرجها المتصفح من الفيديو ويرفعها دفعات بترتيبها،
+     * وكل إطار صورة صفحة عادية (تُعرض وتُحذف مثلها حين لا تُحفظ)
+     */
+    public function pageFrames(Request $request, OnlineStore $store): JsonResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $request->validate([
+            'frames' => ['required', 'array', 'min:1', 'max:'.self::FRAMES_PER_BATCH],
+            'frames.*' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+        ]);
+        $paths = array_map(fn ($f) => ProductImage::storePageImage($store->establishment_id, $f), $request->file('frames'));
+
+        return response()->json(['paths' => $paths]);
     }
 
     /** منطقة توصيل: رسومها وحدها الأدنى ومجاني فوق ومدتها (الفاضي = شروط المتجر) */

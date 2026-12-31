@@ -25,14 +25,101 @@
     .pg-rich ul { list-style: disc } .pg-rich ol { list-style: decimal } .pg-rich li { margin: .25em 0 }
     .pg-rich a { text-decoration: underline } .pg-rich strong { font-weight: 700 } .pg-rich > :first-child { margin-top: 0 }
     .pg-rich blockquote { border-inline-start: 3px solid currentColor; padding-inline-start: 1em; opacity: .85 }
+    /* المشهد بالتمرير (TAS-4253): المراحل في خلية واحدة تتبادل الظهور، وبلا حركة تظهر كلها تحت بعضها */
+    .scene-step { grid-area: 1 / 1; opacity: 0; transform: translateY(1.25rem); transition: opacity .6s ease, transform .6s ease; pointer-events: none }
+    .scene-step[data-on] { opacity: 1; transform: none; pointer-events: auto }
+    .scene-cta { opacity: 0; transform: translateY(.75rem); transition: opacity .5s ease, transform .5s ease; pointer-events: none }
+    .scene-cta[data-on] { opacity: 1; transform: none; pointer-events: auto }
+    [data-scene].is-static { height: auto !important }
+    [data-scene].is-static [data-scene-stage] { position: relative; min-height: var(--scene-h, 100svh); height: auto !important }
+    [data-scene].is-static [data-scene-steps] { gap: 1.5rem }
+    [data-scene].is-static .scene-step, [data-scene].is-static .scene-cta { grid-area: auto; opacity: 1; transform: none; pointer-events: auto }
+    [data-scene].is-static [data-scene-hint] { display: none }
 </style>
+<script>
+    // المشهد بالتمرير (TAS-4253): تحميل تدريجي للإطارات (الأول والأخير ثم الأوسط فالأدق)، ورسم أقرب إطار محمّل بحركة ناعمة نحو موضع التمرير
+    window.storeScenes ??= (() => {
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, scenes = [];
+        const order = (n) => { const out = [0, n - 1], seen = new Set(out); for (let step = 2 ** Math.ceil(Math.log2(n)); step >= 1; step /= 2) for (let i = 0; i < n; i += step) if (! seen.has(i)) { seen.add(i); out.push(i); } return out; };
+        // أعلى المشهد تحت رأس المتجر الملتصق، وأسفله فوق شريط التنقل السفلي في الجوال، فيبقى المشهد كله ظاهرًا
+        const top = () => { const h = document.querySelector('[data-store-header]'); if (! h || getComputedStyle(h).position !== 'sticky' || ! h.offsetHeight) return 0; return Math.max(0, Math.round(h.getBoundingClientRect().bottom)); };
+        const bottom = () => { const n = document.querySelector('[data-bnav]'); if (! n || ! n.offsetHeight || ! ['fixed', 'sticky'].includes(getComputedStyle(n).position)) return 0; return Math.max(0, Math.min(n.offsetHeight, Math.round(innerHeight - n.getBoundingClientRect().top))); };
+        function init(el) {
+            // الفيديو العمودي للجوال إن رفعه التاجر، والشاشة عمودية
+            const cfg = JSON.parse(el.dataset.scene), $ = (s) => el.querySelector(s);
+            if (cfg.mobile && matchMedia('(max-aspect-ratio: 4/5)').matches) { cfg.frames = cfg.mobile; const p = $('[data-scene-poster]'); if (p) p.src = cfg.frames[0]; }
+            const n = cfg.frames.length;
+            const stage = $('[data-scene-stage]'), canvas = $('[data-scene-canvas]'), ctx = canvas.getContext('2d'), poster = $('[data-scene-poster]');
+            const steps = [...el.querySelectorAll('[data-scene-step]')], cta = $('[data-scene-cta]'), bar = $('[data-scene-bar]'), hint = $('[data-scene-hint]'), load = $('[data-scene-load]');
+            const imgs = new Array(n);
+            let loaded = 0, cur = 0, drawn = -1, raf = 0, active = -1;
+            const S = { el, size, kick };
+            // التحميل: 6 طلبات معًا بالترتيب التدريجي
+            const queue = order(n);
+            const next = () => { const i = queue.shift(); if (i === undefined) return; const im = new Image(); im.decoding = 'async'; im.onload = () => { imgs[i] = im; loaded++; progress(); if (Math.abs(i - Math.round(cur)) < n / 8 || drawn < 0) { drawn = -1; kick(); } next(); }; im.onerror = () => { loaded++; progress(); next(); }; im.src = cfg.frames[i]; };
+            const progress = () => { if (! load) return; load.classList.toggle('hidden', loaded >= n); load.textContent = Math.round(loaded / n * 100) + '%'; };
+            const nearest = (i) => { for (let d = 0; d < n; d++) { if (imgs[i - d]) return imgs[i - d]; if (imgs[i + d]) return imgs[i + d]; } return null; };
+            function size() {
+                const t = top();
+                el.style.setProperty('--scene-top', t + 'px'); el.style.setProperty('--scene-h', (innerHeight - t - bottom()) + 'px');
+                const dpr = Math.min(devicePixelRatio || 1, 2);
+                canvas.width = Math.round(stage.clientWidth * dpr); canvas.height = Math.round(stage.clientHeight * dpr);
+                drawn = -1; kick();
+            }
+            function draw(i) {
+                const im = nearest(i); if (! im) return;
+                const cw = canvas.width, ch = canvas.height, k = (cfg.fit === 'contain' ? Math.min : Math.max)(cw / im.naturalWidth, ch / im.naturalHeight);
+                const w = im.naturalWidth * k, h = im.naturalHeight * k;
+                ctx.clearRect(0, 0, cw, ch); ctx.drawImage(im, (cw - w) / 2, (ch - h) / 2, w, h);
+                if (poster) poster.style.visibility = 'hidden';
+                drawn = i;
+            }
+            const ratio = () => { const r = el.getBoundingClientRect(), total = el.offsetHeight - stage.offsetHeight; return total > 0 ? Math.min(1, Math.max(0, (stage.getBoundingClientRect().top - r.top) / total)) : 0; };
+            function text(q) {
+                // المراحل تتقاسم المشهد بالتساوي (وآخره للزر إن وُجد)، والأخيرة تبقى حتى النهاية
+                const span = cta ? 0.85 : 1, i = steps.length ? Math.min(steps.length - 1, Math.floor(Math.min(q / span, 0.9999) * steps.length)) : -1;
+                if (i !== active) { steps.forEach((s, j) => s.toggleAttribute('data-on', j === i)); active = i; }
+                cta?.toggleAttribute('data-on', q > 0.82);
+                if (bar) bar.style.transform = `scaleX(${q})`;
+                if (hint) hint.style.opacity = q < 0.02 ? 1 : 0;
+            }
+            function tick() {
+                raf = 0;
+                const q = ratio(), target = q * (n - 1);
+                cur += (target - cur) * 0.2;
+                if (Math.abs(target - cur) < 0.05) cur = target;
+                const f = Math.round(cur);
+                if (f !== drawn) draw(f);
+                text(cur / Math.max(1, n - 1));
+                if (cur !== target) raf = requestAnimationFrame(tick);
+            }
+            function kick() { if (! raf) raf = requestAnimationFrame(tick); }
+            if (reduce) {
+                // بلا حركة: إطار المنتصف ثابت، والمراحل والزر ظاهرة كلها
+                el.classList.add('is-static');
+                const im = new Image(); im.onload = () => { imgs[Math.floor(n / 2)] = im; size(); draw(Math.floor(n / 2)); }; im.src = cfg.frames[Math.floor(n / 2)];
+                return null;
+            }
+            for (let k = 0; k < Math.min(6, n); k++) next();
+            size();
+            return S;
+        }
+        const boot = () => document.querySelectorAll('[data-scene]:not([data-scene-on])').forEach(el => { el.setAttribute('data-scene-on', ''); const s = init(el); if (s) scenes.push(s); });
+        // التمرير قد يكون في عنصر داخلي (capture يلتقطه)، وتغيّر حجم الشاشة يعيد حساب ارتفاع المشهد
+        addEventListener('scroll', () => scenes.forEach(s => s.kick()), { passive: true, capture: true });
+        addEventListener('resize', () => scenes.forEach(s => s.size()));
+        document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', boot) : boot();
+        return { boot };
+    })();
+</script>
 @endonce
     @php
         $h ??= 'h2';
         $preview ??= false;
         $loyalty ??= null;
         $s = $b['style'];
-        $styled = $s['bg'] !== '' || $b['type'] === 'hero';
+        $scene = $b['type'] === 'scene';
+        $styled = ($s['bg'] !== '' || $b['type'] === 'hero') && ! $scene;
         $inline = trim(($s['bg'] === 'custom' && $s['bg_color'] ? 'background-color:'.$s['bg_color'].';' : '').($s['color'] ? 'color:'.$s['color'].';' : ''));
         $muted = $s['bg'] === '' && ! $s['color'] ? 'text-slate-600 dark:text-slate-300' : 'opacity-85';
         // الزر عكس خلفية القسم: على لون المتجر بلون نصه (يبقى ظاهرًا حين يصير لون المتجر فاتحًا في الوضع الداكن)
@@ -41,7 +128,8 @@
         $cardBg = in_array($s['bg'], ['dark', 'brand', 'accent'], true) ? 'bg-white/10' : 'bg-white/70 dark:bg-white/10';
         $title = $t($b, 'title');
     @endphp
-    <section @class(['relative overflow-hidden', 'rounded-3xl' => $styled, $pads[$s['pad']] => $styled, $bgs[$s['bg']], $aligns[$s['align']]]) @if ($inline) style="{{ $inline }}" @endif data-block="{{ $b['type'] }}" id="b-{{ $b['id'] }}">
+    {{-- المشهد بالتمرير يثبت داخل القسم بـ sticky، وoverflow-hidden في القسم يعطّله --}}
+    <section @class(['relative', 'overflow-hidden' => ! $scene, '-mx-4 sm:mx-0' => $scene, 'rounded-3xl' => $styled, $pads[$s['pad']] => $styled, $bgs[$s['bg']], $aligns[$s['align']]]) @if ($inline) style="{{ $inline }}" @endif data-block="{{ $b['type'] }}" id="b-{{ $b['id'] }}">
         @switch($b['type'])
             @case('hero')
                 @php $img = $B::imageUrl($store, $b['image']); @endphp
@@ -244,6 +332,49 @@
                                 @if ($cap)<figcaption class="mt-2 text-sm font-medium {{ $muted }}">{{ $cap }}</figcaption>@endif
                             </figure>
                         @endforeach
+                    </div>
+                @endif
+                @break
+            @case('scene')
+                {{-- مشهد بالتمرير (TAS-4253): الإطارات على canvas تتقدم مع التمرير وترجع معه، والمراحل تظهر بالتتابع، والزر في آخره --}}
+                @php
+                    $frames = array_map(fn ($f) => $B::imageUrl($store, $f), $b['frames'] ?: $b['frames_mobile']);
+                    $mobileFrames = $b['frames'] && $b['frames_mobile'] ? array_map(fn ($f) => $B::imageUrl($store, $f), $b['frames_mobile']) : null;
+                    $steps = [];
+                    if ($title || $t($b, 'text')) { $steps[] = ['title' => $title, 'text' => $t($b, 'text'), 'main' => true]; }
+                    foreach ($b['items'] as $it) { $steps[] = ['title' => $t($it, 'title'), 'text' => $t($it, 'text'), 'main' => false]; }
+                    $btn = $t($b, 'button');
+                    $stageBg = $s['bg'] === 'custom' && $s['bg_color'] ? 'background-color:'.$s['bg_color'].';' : '';
+                    $shade = ['bottom' => 'bg-gradient-to-t from-black/75 via-black/20 to-transparent', 'top' => 'bg-gradient-to-b from-black/75 via-black/20 to-transparent', 'center' => 'bg-black/40'][$b['spot']];
+                @endphp
+                @if (! $frames)
+                    @if ($preview)<div class="mx-4 rounded-2xl border border-dashed border-current/30 p-10 text-center text-sm sm:mx-0">{{ __('ارفع فيديو أو صورًا متتابعة ليظهر المشهد.') }}</div>@endif
+                @else
+                    <div class="relative" style="height:calc(var(--scene-h,100svh) * {{ $B::SCENE_SCREENS[$b['length']] }})" data-scene="{{ json_encode(['frames' => $frames, 'mobile' => $mobileFrames, 'fit' => $b['fit']]) }}">
+                        <div @class(['sticky flex overflow-hidden sm:rounded-3xl', 'bg-black text-white' => ! $stageBg, 'text-white' => $stageBg && ! $s['color']]) style="top:var(--scene-top,0px);height:var(--scene-h,100svh);{{ $stageBg }}{{ $s['color'] ? 'color:'.$s['color'].';' : '' }}" data-scene-stage>
+                            <img src="{{ $frames[0] }}" alt="" class="absolute inset-0 h-full w-full {{ $b['fit'] === 'contain' ? 'object-contain' : 'object-cover' }}" data-scene-poster>
+                            <canvas class="absolute inset-0 h-full w-full" aria-hidden="true" data-scene-canvas></canvas>
+                            @if ($b['dim'] && ($steps || $btn))<div class="pointer-events-none absolute inset-0 {{ $shade }}"></div>@endif
+                            <div @class(['relative flex w-full flex-col px-6 py-14 sm:px-12 sm:py-16', 'justify-end' => $b['spot'] === 'bottom', 'justify-center' => $b['spot'] === 'center', 'justify-start' => $b['spot'] === 'top', 'items-center' => $s['align'] === 'center', 'items-end' => $s['align'] === 'end'])>
+                                <div class="grid w-full max-w-2xl" data-scene-steps>
+                                    @foreach ($steps as $i => $st)
+                                        <div class="scene-step" @if ($i === 0) data-on @endif data-scene-step>
+                                            @if ($st['title'])
+                                                @if ($st['main'])<{{ $h }} class="text-3xl font-extrabold leading-tight drop-shadow sm:text-5xl">{{ $st['title'] }}</{{ $h }}>
+                                                @else<h3 class="text-2xl font-bold leading-snug drop-shadow sm:text-4xl">{{ $st['title'] }}</h3>@endif
+                                            @endif
+                                            @if ($st['text'])<p class="mt-3 text-base leading-8 opacity-90 drop-shadow sm:text-lg">{{ $st['text'] }}</p>@endif
+                                        </div>
+                                    @endforeach
+                                </div>
+                                @if ($btn && $b['link'])<a href="{{ $href($b['link']) }}" @if ($external($b['link'])) target="_blank" rel="noopener" @endif class="scene-cta mt-6 inline-flex h-12 items-center rounded-full bg-white px-7 text-sm font-bold text-slate-900 shadow-lg hover:bg-slate-100" data-scene-cta>{{ $btn }}</a>@endif
+                            </div>
+                            <div class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center transition-opacity duration-500" data-scene-hint aria-hidden="true">
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur"><svg class="h-4 w-4 animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>{{ __('مرّر لمشاهدة المشهد') }}</span>
+                            </div>
+                            <span class="pointer-events-none absolute end-4 top-4 hidden rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white tabular-nums backdrop-blur" data-scene-load></span>
+                            @if ($b['bar'])<div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15"><div class="h-full origin-left bg-white/90 rtl:origin-right" style="transform:scaleX(0)" data-scene-bar></div></div>@endif
+                        </div>
                     </div>
                 @endif
                 @break

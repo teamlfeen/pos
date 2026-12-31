@@ -144,7 +144,7 @@ class StoreThemeController extends Controller
             ],
             'urls' => [
                 'save' => route('online-stores.themes.save', [$store, $theme]), 'draft' => route('online-stores.themes.draft', [$store, $theme]),
-                'publish' => route('online-stores.themes.publish', [$store, $theme]), 'upload' => route('online-stores.pages.image', $store),
+                'publish' => route('online-stores.themes.publish', [$store, $theme]), 'upload' => route('online-stores.pages.image', $store), 'frames' => route('online-stores.pages.frames', $store),
                 'restore' => route('online-stores.themes.restore', [$store, $theme, 0]), 'rename' => route('online-stores.themes.update', [$store, $theme]),
             ],
         ]);

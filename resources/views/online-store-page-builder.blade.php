@@ -131,7 +131,7 @@
     <script>
     (() => {
         const O = @json($options), L = @json($L), csrf = document.querySelector('meta[name="csrf-token"]').content;
-        const uploadUrl = @json(route('online-stores.pages.image', $store));
+        const uploadUrl = @json(route('online-stores.pages.image', $store)), framesUrl = @json(route('online-stores.pages.frames', $store));
         let blocks = @json($blocks), lang = 'ar', device = localStorage.pgDevice || 'mobile', open = blocks.length ? blocks[0].id : null, dirty = false, timer;
         const list = document.getElementById('pgList'), form = document.getElementById('pageForm'), pf = document.getElementById('pgPreviewForm'), frame = document.getElementById('pgPreview');
         const imgUrl = (p) => p ? O.base + '/pg/' + p.split('/').pop() : null;
@@ -205,6 +205,7 @@
             const el = e.target;
             if (el.dataset.colorToggle !== undefined) { const s = blocks[+el.dataset.colorToggle].style; s.color = el.checked ? (s.color || '#111827') : null; render(); changed(); return; }
             if (el.dataset.upload === undefined || ! el.files[0]) return;
+            if (el.dataset.scene !== undefined) return window.sceneUpload(el, target(el.dataset.path), { url: framesUrl, csrf, L, max: O.scene.max, done: () => { render(); changed(true); } });
             const fd = new FormData(); fd.append('image', el.files[0]);
             el.closest('label').firstChild.textContent = L.uploading;
             const r = await fetch(uploadUrl, { method: 'POST', body: fd, headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' } });
