@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'is_active', 'password', 'custody_limit', 'pos_pin', 'cash_register_ids'])]
+#[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'all_branches', 'is_active', 'password', 'custody_limit', 'pos_pin', 'cash_register_ids'])]
 #[Hidden(['password', 'remember_token', 'pos_pin', 'two_factor_secret', 'two_factor_recovery'])]
 class User extends Authenticatable
 {
@@ -52,6 +52,7 @@ class User extends Authenticatable
             'phone_verified_at' => 'datetime',
             'password' => 'hashed',
             'ui_prefs' => 'array',
+            'all_branches' => 'boolean',
             'pos_pin' => 'hashed',
             'is_active' => 'boolean',
             'custody_limit' => 'decimal:2',
@@ -183,10 +184,16 @@ class User extends Authenticatable
         return $key === null || $this->canAction($key);
     }
 
-    /** الفروع اللي يشتغل عليها: المالك كل فروع المنشأة، والباقي حسب الربط */
+    /** على كل فروع المنشأة: المالك، ومن اختير له «كل الفروع» (TAS-4274) */
+    public function onAllBranches(): bool
+    {
+        return $this->isOwner() || (bool) $this->all_branches;
+    }
+
+    /** الفروع اللي يشتغل عليها: المالك ومن له «كل الفروع» كل فروع المنشأة، والباقي حسب الربط */
     public function branchIds(): Collection
     {
-        $load = fn () => $this->isOwner()
+        $load = fn () => $this->onAllBranches()
             ? Branch::where('establishment_id', $this->establishment_id)->pluck('id')
             : $this->branches()->pluck('branches.id');
 

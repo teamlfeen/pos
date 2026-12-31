@@ -25435,5 +25435,10 @@
     "منتجات أخرى معه (تظهر بطاقات مائلة، حتى 3)": "Other products with it (shown as tilted cards, up to 3)",
     "اسحب ما تحب إلى العلبة، أو اضغط عليه.": "Drag your favourites into the box, or tap them.",
     "اسحب ما تحب إلى الطبق، أو اضغط عليه.": "Drag your favourites onto the plate, or tap them.",
-    "اسحب ما تحب إلى الكيس، أو اضغط عليه.": "Drag your favourites into the bag, or tap them."
+    "اسحب ما تحب إلى الكيس، أو اضغط عليه.": "Drag your favourites into the bag, or tap them.",
+    "تمت إضافة المستخدم «:name»، ويدخل برقم جواله :phone برمز يصله.": "User \":name\" was added and signs in with their mobile number :phone using a code sent to it.",
+    "المستخدم بلا بريد، ويدخل برقم جواله.": "This user has no email and signs in with their mobile number.",
+    "اكتب البريد أو الجوال.": "Enter an email or a mobile number.",
+    "رقم الجوال مسجل لمستخدم آخر — أضف له بريدًا ليدخل به.": "This mobile number belongs to another user. Add an email so this user can sign in with it.",
+    "يكفي البريد أو الجوال. لا يُكتب للمستخدم كلمة مرور: من له بريد تصله دعوة ليعيّنها بنفسه، ومن له جوال فقط يدخل برقمه برمز يصله.": "An email or a mobile number is enough. No password is typed for the user: with an email they get an invitation to set their own, and with only a mobile number they sign in with a code sent to it."
 }
