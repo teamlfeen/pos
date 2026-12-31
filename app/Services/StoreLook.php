@@ -160,6 +160,30 @@ class StoreLook
 
     public const CARD_FITS = ['contain' => 'الصورة كاملة بهامش', 'cover' => 'تملأ الإطار'];
 
+    // ─── محرر الثيم (TAS-4277): خيارات عامة تُحقن CSS، و«auto» يترك تصميم المنصة كما هو ───
+
+    public const HEAD_WEIGHTS = ['auto' => 'تلقائي', '500' => 'متوسط', '700' => 'عريض', '900' => 'عريض جدًا'];
+
+    public const UI_RADIUS = ['auto' => 'كما في المنصة', 'none' => 'حادة', 'sm' => 'خفيفة', 'md' => 'متوسطة', 'lg' => 'كبيرة', 'pill' => 'دائرية'];
+
+    /** استدارة الأزرار، والحقول (لا تصير الحقول كبسولة فيضيق نصها) */
+    private const UI_RADIUS_PX = ['none' => ['0', '0'], 'sm' => ['.375rem', '.375rem'], 'md' => ['.625rem', '.625rem'], 'lg' => ['1rem', '.875rem'], 'pill' => ['9999px', '1.25rem']];
+
+    public const UI_SHADOWS = ['auto' => 'كما في المنصة', 'none' => 'بلا ظل', 'soft' => 'ناعم', 'deep' => 'بارز'];
+
+    private const UI_SHADOW_CSS = ['none' => 'none', 'soft' => '0 4px 14px -6px rgb(0 0 0 / .25)', 'deep' => '0 14px 30px -12px rgb(0 0 0 / .45)'];
+
+    public const SPACES = ['compact' => 'متقاربة', 'normal' => 'متوسطة', 'airy' => 'واسعة'];
+
+    private const SPACE_REM = ['compact' => 1.5, 'airy' => 4];
+
+    public const GRADIENTS = ['off' => 'بلا تدرج', 'buttons' => 'على الأزرار الأساسية', 'page' => 'في أعلى الصفحة', 'both' => 'الأزرار وأعلى الصفحة'];
+
+    public const MOTION_LEVELS = ['soft' => 'هادئة', 'normal' => 'متوسطة', 'strong' => 'قوية'];
+
+    /** مسافة الصعود، والتكبير، ومدة الظهور لكل شدة (المتوسطة = القيم الافتراضية في store.motion) */
+    private const MOTION_VARS = ['soft' => ['1rem', '.98', '.6s'], 'strong' => ['5rem', '.86', '1.25s']];
+
     public const BANNER_COLS = [1, 2, 3];
 
     public static function color($v): ?string
@@ -384,6 +408,14 @@ class StoreLook
             'reveal' => self::pick($s, 'reveal', StoreMotion::REVEALS, 'off'),
             'cursor' => self::pick($s, 'cursor', StoreMotion::CURSORS, 'off'),
             'counter' => self::pick($s, 'counter', StoreMotion::COUNTERS, 'off'),
+            // محرر الثيم (TAS-4277): خط العناوين ووزنها، والاستدارة والظل والمسافات والتدرج وشدة الحركة
+            'font_head' => isset(CustomTheme::FONTS[$s['font_head'] ?? '']) || (($s['font_head'] ?? null) === 'custom' && self::fontFile($s['font_file'] ?? null)) ? $s['font_head'] : null,
+            'weight' => self::pick($s, 'weight', self::HEAD_WEIGHTS, 'auto'),
+            'radius' => self::pick($s, 'radius', self::UI_RADIUS, 'auto'),
+            'shadow' => self::pick($s, 'shadow', self::UI_SHADOWS, 'auto'),
+            'space' => self::pick($s, 'space', self::SPACES, 'normal'),
+            'gradient' => self::pick($s, 'gradient', self::GRADIENTS, 'off'),
+            'motion' => self::pick($s, 'motion', self::MOTION_LEVELS, 'normal'),
             'font_file' => self::fontFile($s['font_file'] ?? null),
             'font_name' => self::text($s, 'font_name', 40),
         ];
@@ -485,6 +517,45 @@ class StoreLook
      * لون الشعار في الرأس (طلب حسن #19): الصريح يُفرض في الوضعين. والتلقائي يعكس الشعار حسب حبره (كلاس logo-ink-dark/light
      * من Establishment::logoInk، وlogo-mono للأحادي) ولون خلفية الرأس لكل وضع: الداكن أبيض فوق الرأس الداكن، والفاتح أسود فوق الفاتح.
      */
+    /** خيارات محرر الثيم العامة (TAS-4277): كلها من قوائم ثابتة، فلا يصل نص حر إلى الأنماط */
+    public static function themeCss(array $s): string
+    {
+        $out = [];
+        $b = 'body[data-store-body] ';
+        $heads = $b.':is(.store-h,main h1,main h2,[data-store-title])';
+        if ($f = $s['font_head'] ?? null) {
+            // الحروف التي لا يغطيها خط العناوين (اللاتينية في خط النسخ) تأخذ خط النص لا خطًا مذيّلًا
+            $named = $f === 'custom' ? "'StoreFont'" : implode(', ', array_filter(array_map('trim', explode(',', CustomTheme::FONTS[$f][1])), fn ($n) => ! in_array($n, ["'Times New Roman'", 'serif', 'sans-serif', 'system-ui'], true)));
+            $out[] = $heads.'{font-family:'.$named.', var(--font-sans)}';
+        }
+        if (($s['weight'] ?? 'auto') !== 'auto') {
+            $out[] = $heads.'{font-weight:'.$s['weight'].'!important}';
+        }
+        if ($r = self::UI_RADIUS_PX[$s['radius'] ?? ''] ?? null) {
+            $out[] = $b.'.btn{border-radius:'.$r[0].'!important}'.$b.'.input{border-radius:'.$r[1].'!important}'.$b.'textarea.input{border-radius:'.($s['radius'] === 'pill' ? '.875rem' : $r[1]).'!important}';
+        }
+        if ($sh = self::UI_SHADOW_CSS[$s['shadow'] ?? ''] ?? null) {
+            $out[] = $b.'.btn-primary{box-shadow:'.$sh.'!important}';
+            $out[] = $b.'[data-store-header]{box-shadow:'.($s['shadow'] === 'none' ? 'none' : self::UI_SHADOW_CSS['soft']).'}';
+        }
+        if ($sp = self::SPACE_REM[$s['space'] ?? ''] ?? null) {
+            $out[] = '.store-stack>:not(:last-child){margin-block-end:'.$sp.'rem!important}';
+        }
+        $g = $s['gradient'] ?? 'off';
+        if (in_array($g, ['buttons', 'both'], true)) {
+            $out[] = $b.'.btn-primary:not(:disabled){background-image:linear-gradient(135deg,var(--color-brand-600),color-mix(in srgb,var(--color-brand-600) 45%,var(--color-accent-600)));border-color:transparent}';
+        }
+        if (in_array($g, ['page', 'both'], true)) {
+            $out[] = 'html:not(.dark) body[data-store-body]{background-image:linear-gradient(180deg,color-mix(in srgb,var(--color-brand-600) 12%,transparent),transparent 36rem)}';
+            $out[] = '.dark body[data-store-body]{background-image:linear-gradient(180deg,color-mix(in srgb,var(--color-brand-600) 18%,transparent),transparent 36rem)}';
+        }
+        if ($m = self::MOTION_VARS[$s['motion'] ?? ''] ?? null) {
+            $out[] = ':root{--mo-y:'.$m[0].';--mo-s:'.$m[1].';--mo-t:'.$m[2].'}';
+        }
+
+        return implode("\n", $out);
+    }
+
     public static function logoToneCss(array $h): string
     {
         $img = '[data-store-header] .logo-img';
@@ -518,18 +589,20 @@ class StoreLook
         if ($s['scale'] !== 'md') {
             $out[] = 'html{font-size:'.self::TEXT_PX[$s['scale']].'px}';
         }
-        if ($s['font'] === 'custom') {
-            // الخط الخاص (TAS-3771) أولًا، وخط Cairo بعده لأي حرف لا يغطيه الملف
-            if ($store) {
-                $ext = pathinfo($s['font_file'], PATHINFO_EXTENSION);
-                $out[] = "@font-face{font-family:'StoreFont';src:url('".$store->fontUrl($s['font_file'])."') format('".self::FONT_TYPES[$ext][1]."');font-display:swap}";
-            }
-            $out[] = ":root{--font-sans:'SaudiRiyal', 'StoreFont', ".CustomTheme::FONTS['cairo'][1].'}';
-        } elseif ($s['font']) {
-            $out[] = ":root{--font-sans:'SaudiRiyal', ".CustomTheme::FONTS[$s['font']][1].'}';
+        // الخط الخاص (TAS-3771) أولًا، وخط Cairo بعده لأي حرف لا يغطيه الملف
+        $stack = fn (string $f) => $f === 'custom' ? "'StoreFont', ".CustomTheme::FONTS['cairo'][1] : CustomTheme::FONTS[$f][1];
+        if ($store && in_array('custom', [$s['font'], $s['font_head'] ?? null], true)) {
+            $ext = pathinfo($s['font_file'], PATHINFO_EXTENSION);
+            $out[] = "@font-face{font-family:'StoreFont';src:url('".$store->fontUrl($s['font_file'])."') format('".self::FONT_TYPES[$ext][1]."');font-display:swap}";
+        }
+        if ($s['font']) {
+            $out[] = ":root{--font-sans:'SaudiRiyal', ".$stack($s['font']).'}';
         }
         if ($s['heading'] !== 'md') {
             $out[] = '.store-h{font-size:'.self::HEADING_REM[$s['heading']].'rem!important;line-height:1.3!important}';
+        }
+        if ($theme = self::themeCss($s)) {
+            $out[] = $theme;
         }
         if ($s['bg']) {
             $out[] = 'html:not(.dark) body[data-store-body]{background-color:'.$s['bg'].'!important}';
@@ -542,6 +615,8 @@ class StoreLook
             if ($bg || $fg) {
                 $fg ??= CustomTheme::onColor($bg);
                 $out[] = $pre.'[data-store-header]{'.($bg ? 'background-color:'.$bg.'!important;border-color:color-mix(in srgb,'.$fg.' 14%,transparent)!important;' : '').'color:'.$fg.'!important;--tw-backdrop-blur: }';
+                // روابط الأقسام في الرأس تتبع لون نصه، فلا يبقى الرمادي الثابت باهتًا فوق رأس داكن (TAS-4277)
+                $out[] = $pre.'[data-store-header] :is(.store-cats-top,.store-bar-item){color:inherit!important}'.$pre.'[data-store-header] :is(.store-cats-top,.store-bar-item):is(:hover,.bg-slate-100){background-color:color-mix(in srgb,'.$fg.' 14%,transparent)!important}';
             }
         }
         $out[] = self::logoToneCss($h);

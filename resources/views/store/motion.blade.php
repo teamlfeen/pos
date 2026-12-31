@@ -28,9 +28,9 @@
         @keyframes anim-caret { 50% { opacity: 0 } }
         @if ($reveal !== 'off')
             html.mo-on:not(.mo-all) :is({!! $targets !!}):not(.mo-in):not([data-block=scene]) { opacity: 0 }
-            html.mo-rise:not(.mo-all) :is({!! $targets !!}):not(.mo-in):not([data-block=scene]) { transform: translateY(2.5rem) }
-            html.mo-zoom:not(.mo-all) :is({!! $targets !!}):not(.mo-in):not([data-block=scene]) { transform: scale(.94) }
-            html.mo-on :is({!! $targets !!}) { transition: opacity .9s cubic-bezier(.2, .7, .2, 1), transform 1s cubic-bezier(.2, .7, .2, 1) }
+            html.mo-rise:not(.mo-all) :is({!! $targets !!}):not(.mo-in):not([data-block=scene]) { transform: translateY(var(--mo-y, 2.5rem)) }
+            html.mo-zoom:not(.mo-all) :is({!! $targets !!}):not(.mo-in):not([data-block=scene]) { transform: scale(var(--mo-s, .94)) }
+            html.mo-on :is({!! $targets !!}) { transition: opacity var(--mo-t, .9s) cubic-bezier(.2, .7, .2, 1), transform calc(var(--mo-t, .9s) * 1.1) cubic-bezier(.2, .7, .2, 1) }
             {{-- القسم الذي فيه مشهد بالتمرير لا يتحرك (يثبت المشهد بالتمرير داخله) --}}
             html.mo-on main [data-section]:has([data-scene]) { opacity: 1 !important; transform: none !important }
         @endif

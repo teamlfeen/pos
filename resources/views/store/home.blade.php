@@ -48,7 +48,7 @@
 @endsection
 
 @section('content')
-    <div class="space-y-10">
+    <div class="store-stack space-y-10">
     @foreach ($sections as $s)
         @if ($tsEdit)<div data-ts="{{ $s['key'] }}" style="display:contents">@endif
         @switch($s['key'])

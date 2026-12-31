@@ -17,10 +17,13 @@
         'removedCss' => __('حُذف من CSS للأمان: :list'), 'restored' => __('استُعيدت النسخة.'), 'noVersions' => __('لا نسخ منشورة بعد.'),
         'items' => __('العناصر: :n'), 'arabic' => 'العربية', 'english' => 'English', 'auto' => __('تلقائي'),
         'previewFail' => __('تعذّر تحديث المعاينة.'), 'loading' => __('جارٍ التحديث…'), 'settings' => __('الإعدادات'), 'preview' => __('المعاينة'),
+        'presetApply' => __('تطبيق «:n» على هذا الثيم؟ تتغير الألوان والخطوط والشكل والحركة، وتبقى أقسام الصفحة ومحتواها كما هي. ويمكنك التراجع بعدم الحفظ.'),
+        'presetDone' => __('طُبّق «:n». عدّل ما تريد ثم احفظ.'), 'suggested' => __('مقترح لنشاطك'),
         'pageSettings' => ['product' => route('online-stores.design', [$store, 'device' => 'desktop', 'tab' => 'product']), 'category' => route('online-stores.design', [$store, 'device' => 'desktop', 'tab' => 'listing']), 'cart' => route('online-stores.design', [$store, 'device' => 'general', 'tab' => 'cart'])],
     ];
     $rail = [
         'sections' => [__('عناصر الصفحة'), 'M4 5h16M4 12h16M4 19h10'],
+        'presets' => [__('ثيمات جاهزة'), 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13l3.5 3.5-3.5 3.5-3.5-3.5z'],
         'identity' => [__('هوية المتجر'), 'M12 3a9 9 0 000 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.4 1.5-1.4H16a5 5 0 005-5c0-4.4-4-8-9-8zM7.5 12h.01M9.5 8h.01M14.5 8h.01'],
         'options' => [__('خيارات التصميم'), 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 00-2-1.2L14 3h-4l-.5 2.6a7 7 0 00-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 000 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 002 1.2L10 21h4l.5-2.6a7 7 0 002-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z'],
         'footer' => [__('قوائم التذييل'), 'M4 6h16M4 10h10M4 14h16M4 18h7'],
@@ -131,6 +134,15 @@
                     </div>
                 </section>
 
+                {{-- ثيمات جاهزة حسب النشاط (TAS-4277) --}}
+                <section data-panel="presets" class="space-y-4 p-4" hidden>
+                    <div>
+                        <h2 class="text-base font-bold">{{ __('ثيمات جاهزة') }}</h2>
+                        <p class="mt-1 text-xs leading-6 text-slate-500">{{ __('ابدأ من ثيم مصمم لنشاطك، ثم عدّل ألوانه وخطوطه وشكله كما تريد واحفظه. ولتجربة أكثر من ثيم، أنشئ نسخة من «الإصدارات والثيمات».') }}</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3" data-presets></div>
+                </section>
+
                 {{-- هوية المتجر --}}
                 <section data-panel="identity" class="space-y-5 p-4" hidden>
                     <div>
@@ -145,6 +157,7 @@
                     <div class="space-y-3" data-identity-colors></div>
                     <div class="space-y-3" id="edHeader" data-identity-header></div>
                     <div class="space-y-3" data-identity-font></div>
+                    <div class="space-y-3" data-identity-shape></div>
                     <div class="space-y-3" data-identity-motion></div>
                 </section>
 
@@ -155,7 +168,10 @@
                         <p class="mt-1 text-xs leading-6 text-slate-500">{{ __('سلوك عناصر المتجر الأساسية في كل صفحاته.') }}</p>
                     </div>
                     <div class="divide-y divide-slate-100 dark:divide-slate-800" data-options-list></div>
-                    <div><label class="label" for="edFit">{{ __('عرض صورة المنتج') }}</label><select id="edFit" class="input" data-fit></select></div>
+                    <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800" data-look-card></div>
+                    <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800" data-look-header></div>
+                    <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800" data-look-nav></div>
+                    <div class="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800" data-look-pdp></div>
                 </section>
 
                 {{-- قوائم التذييل: مجموعات الروابط نفسها في صفحة التصميم --}}
@@ -491,12 +507,18 @@
             + colorField('header', 'bg', {{ \Illuminate\Support\Js::from(__('خلفية الرأس')) }}) + colorField('header', 'fg', {{ \Illuminate\Support\Js::from(__('نص الرأس')) }}) + colorField('header', 'bg_dark', {{ \Illuminate\Support\Js::from(__('خلفية الرأس في الوضع الداكن')) }}) + colorField('header', 'fg_dark', {{ \Illuminate\Support\Js::from(__('نص الرأس في الوضع الداكن')) }});
         const fonts = { '': {{ \Illuminate\Support\Js::from(__('خط «الألوان والخط»')) }}, ...O.fonts, ...(S.own_font ? { custom: {{ \Illuminate\Support\Js::from(__('الخط الذي رفعته')) }} } : {}) };
         $('[data-identity-font]').innerHTML = `<h3 class="text-sm font-bold">{{ __('خط المتجر') }}</h3>`
-            + selectField('style.font', {{ \Illuminate\Support\Js::from(__('الخط')) }}, fonts, S.style.font ?? '') + selectField('style.scale', {{ \Illuminate\Support\Js::from(__('حجم النص')) }}, O.scales, S.style.scale)
+            + selectField('style.font', {{ \Illuminate\Support\Js::from(__('خط النص')) }}, fonts, S.style.font ?? '')
+            + selectField('style.font_head', {{ \Illuminate\Support\Js::from(__('خط العناوين')) }}, { ...fonts, '': {{ \Illuminate\Support\Js::from(__('مثل خط النص')) }} }, S.style.font_head ?? '')
+            + selectField('style.weight', {{ \Illuminate\Support\Js::from(__('وزن العناوين')) }}, O.weights, S.style.weight) + selectField('style.scale', {{ \Illuminate\Support\Js::from(__('حجم النص')) }}, O.scales, S.style.scale)
             + selectField('style.heading', {{ \Illuminate\Support\Js::from(__('حجم عناوين الأقسام')) }}, O.headings, S.style.heading) + selectField('style.head_align', {{ \Illuminate\Support\Js::from(__('محاذاة عناوين الأقسام')) }}, O.headAligns, S.style.head_align)
             + selectField('style.mode', {{ \Illuminate\Support\Js::from(__('وضع العرض')) }}, O.modes, S.style.mode);
+        // الشكل العام (TAS-4277): الاستدارة والظل والمسافات والتدرج
+        $('[data-identity-shape]').innerHTML = `<h3 class="text-sm font-bold">{{ __('الشكل') }}</h3>`
+            + selectField('style.radius', {{ \Illuminate\Support\Js::from(__('استدارة الأزرار والحقول')) }}, O.radii, S.style.radius) + selectField('style.shadow', {{ \Illuminate\Support\Js::from(__('ظل الأزرار والرأس')) }}, O.shadows, S.style.shadow)
+            + selectField('style.space', {{ \Illuminate\Support\Js::from(__('المسافة بين الأقسام')) }}, O.spaces, S.style.space) + selectField('style.gradient', {{ \Illuminate\Support\Js::from(__('التدرج اللوني')) }}, O.gradients, S.style.gradient);
         // حركة الواجهة (TAS-4256)
         $('[data-identity-motion]').innerHTML = `<h3 class="text-sm font-bold">{{ __('الحركة') }}</h3>`
-            + selectField('style.reveal', {{ \Illuminate\Support\Js::from(__('ظهور الأقسام مع التمرير')) }}, O.reveals, S.style.reveal) + selectField('style.cursor', {{ \Illuminate\Support\Js::from(__('المؤشر على سطح المكتب')) }}, O.cursors, S.style.cursor)
+            + selectField('style.reveal', {{ \Illuminate\Support\Js::from(__('ظهور الأقسام مع التمرير')) }}, O.reveals, S.style.reveal) + selectField('style.motion', {{ \Illuminate\Support\Js::from(__('شدة الحركة')) }}, O.motions, S.style.motion) + selectField('style.cursor', {{ \Illuminate\Support\Js::from(__('المؤشر على سطح المكتب')) }}, O.cursors, S.style.cursor)
             + selectField('style.counter', {{ \Illuminate\Support\Js::from(__('عدّاد الأقسام')) }}, O.counters, S.style.counter);
     }
     const identity = $('[data-panel="identity"]');
@@ -513,12 +535,47 @@
     // ─── خيارات التصميم ───
     function renderOptions() {
         $('[data-options-list]').innerHTML = Object.entries(O.options).map(([k, [t, h]]) => `<div class="py-3">${toggleRow(`data-opt="${k}"`, t, S.options[k])}<p class="mt-1 text-xs leading-5 text-slate-500">${esc(h)}</p></div>`).join('');
-        $('[data-fit]').innerHTML = Object.entries(O.fits).map(([k, t]) => `<option value="${k}" ${S.fit === k ? 'selected' : ''}>${esc(t)}</option>`).join('');
+        // شكل البطاقة والرأس والشريط وصفحة المنتج (TAS-4277): تعيد رسم المعاينة لأنها تغيّر بنية الصفحة
+        const CARD_L = {{ \Illuminate\Support\Js::from(['ratio' => __('نسبة الصورة'), 'fit' => __('عرض صورة المنتج'), 'radius' => __('زوايا البطاقة'), 'frame' => __('إطار البطاقة'), 'shadow' => __('ظل البطاقة'), 'cart' => __('موضع زر السلة'), 'align' => __('محاذاة الاسم والسعر'), 'actions' => __('أزرار المفضلة والمقارنة'), 'btn' => __('نمط زر السلة'), 'btn_shape' => __('شكل زر السلة')]) }};
+        const HEAD_L = {{ \Illuminate\Support\Js::from(['logo' => __('حجم الشعار'), 'logo_at' => __('موضع الشعار'), 'name_size' => __('حجم اسم المتجر'), 'account' => __('زر الحساب')]) }};
+        $('[data-look-card]').innerHTML = `<h3 class="text-sm font-bold">{{ __('بطاقة المنتج') }}</h3>` + Object.keys(CARD_L).map(k => selectField('card.' + k, CARD_L[k], O.card[k], S.card[k])).join('');
+        $('[data-look-header]').innerHTML = `<h3 class="text-sm font-bold">{{ __('شكل رأس الصفحة') }}</h3>` + Object.keys(HEAD_L).map(k => selectField('header.' + k, HEAD_L[k], O.header[k], S.header[k])).join('');
+        $('[data-look-nav]').innerHTML = `<h3 class="text-sm font-bold">{{ __('شريط التنقل في الجوال') }}</h3>` + selectField('nav.style', {{ \Illuminate\Support\Js::from(__('شكل الشريط')) }}, O.navStyles, S.nav.style)
+            + toggleRow('data-look-bool="nav.labels"', {{ \Illuminate\Support\Js::from(__('أسماء الأزرار تحت الأيقونات')) }}, S.nav.labels);
+        $('[data-look-pdp]').innerHTML = `<h3 class="text-sm font-bold">{{ __('صفحة المنتج') }}</h3>` + selectField('pdp.open', {{ \Illuminate\Support\Js::from(__('يفتح المنتج في')) }}, O.pdpOpen, S.pdp.open)
+            + toggleRow('data-look-bool="pdp.zoom"', {{ \Illuminate\Support\Js::from(__('تكبير الصورة عند مرور المؤشر')) }}, S.pdp.zoom) + toggleRow('data-look-bool="pdp.lightbox"', {{ \Illuminate\Support\Js::from(__('فتح الصور بملء الشاشة')) }}, S.pdp.lightbox);
     }
     $('[data-panel="options"]').addEventListener('change', (ev) => {
         const el = ev.target;
         if (el.dataset.opt) { S.options[el.dataset.opt] = el.checked; changed(false); }
-        else if (el.matches('[data-fit]')) { S.fit = el.value; changed(false); }
+        else if (el.dataset.sel) { const [g, k] = el.dataset.sel.split('.'); S[g][k] = el.value; if (g === 'card' && k === 'fit') S.fit = el.value; changed(!(g === 'card' && k === 'fit')); }
+        else if (el.dataset.lookBool) { const [g, k] = el.dataset.lookBool.split('.'); S[g][k] = el.checked; changed(true); }
+    });
+
+    // ─── الثيمات الجاهزة (TAS-4277) ───
+    const PRESETS = {{ \Illuminate\Support\Js::from($presets) }};
+    function renderPresets() {
+        const sw = (c) => c ? `<span class="size-5 rounded-full border border-black/10" style="background:${esc(c)}"></span>` : '';
+        $('[data-presets]').innerHTML = PRESETS.map(p => {
+            const rad = { none: '0', sm: '.25rem', md: '.4rem', lg: '.6rem', pill: '9999px' }[p.style.radius] || '9999px';
+            return `<button type="button" class="flex flex-col gap-2 rounded-xl border border-slate-200 p-2.5 text-start hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-preset="${esc(p.key)}">
+                <span class="flex h-16 w-full flex-col justify-between overflow-hidden rounded-lg border border-black/10 p-2" style="background:${esc(p.style.bg || '#ffffff')}">
+                    <span class="h-2 w-10 rounded-full" style="background:${esc(p.header.fg || p.brand.primary)}"></span>
+                    <span class="flex items-end justify-between gap-1"><span class="h-5 w-12" style="border-radius:${rad};background:${esc(p.brand.primary)}"></span><span class="flex gap-0.5">${sw(p.brand.secondary)}${sw(p.brand.primary_dark)}</span></span>
+                </span>
+                <span class="text-sm font-semibold">${esc(p.name)}</span>
+                ${p.suggested ? `<span class="badge badge-good self-start">${esc(T.suggested)}</span>` : ''}
+            </button>`;
+        }).join('');
+    }
+    $('[data-presets]').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-preset]'); if (!b) return;
+        const p = PRESETS.find(x => x.key === b.dataset.preset);
+        if (!p || !confirm(T.presetApply.replace(':n', p.name))) return;
+        S.brand = { ...S.brand, ...p.brand }; S.style = { ...S.style, ...p.style }; S.header = { ...S.header, ...p.header };
+        S.card = { ...S.card, ...p.card }; S.fit = p.card.fit; S.nav = { ...S.nav, ...p.nav };
+        renderIdentity(); renderOptions(); changed(true);
+        window.toast(T.presetDone.replace(':n', p.name), 'success');
     });
 
     // ─── الكود ───
@@ -685,7 +742,7 @@
     $('[data-ed-open]').addEventListener('click', async () => { if (dirty) { clearTimeout(draftTimer); await call(URLS.draft, 'POST', payload(true)); } });
 
     function refreshAll(keepOpen) {
-        renderIdentity(); renderOptions(); renderCode(); renderVersions(); renderList();
+        renderIdentity(); renderOptions(); renderPresets(); renderCode(); renderVersions(); renderList();
         if (keepOpen && openKey && find(openKey)) renderDetail(find(openKey)); else if (!keepOpen) closeItem();
     }
     setDevice(device); refreshAll(); showPanel('sections'); setDirty(false);

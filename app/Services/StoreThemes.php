@@ -61,6 +61,13 @@ class StoreThemes
 
     public const BRAND_KEYS = ['primary', 'secondary', 'primary_dark', 'secondary_dark'];
 
+    /** شكل بطاقة المنتج في المحرر (TAS-4277): المفتاح وقائمة قيمه */
+    public const CARD_KEYS = ['ratio' => OnlineStore::CARD_RATIOS, 'radius' => OnlineStore::CARD_RADIUS, 'frame' => OnlineStore::CARD_FRAMES, 'shadow' => OnlineStore::CARD_SHADOW,
+        'cart' => OnlineStore::CARD_CART, 'align' => OnlineStore::CARD_ALIGN, 'actions' => OnlineStore::CARD_ACTIONS, 'btn' => StoreLook::CARD_BTN_STYLES, 'btn_shape' => StoreLook::CARD_BTN_SHAPES, 'fit' => StoreLook::CARD_FITS];
+
+    /** شكل رأس الصفحة في المحرر */
+    public const HEADER_SHAPE = ['logo' => StoreLook::LOGO_SIZES, 'logo_at' => StoreLook::LOGO_PLACES, 'name_size' => StoreLook::NAME_SIZES, 'account' => StoreLook::ACCOUNT_STYLES];
+
     /** صفحات المتجر التي يعمل فيها كود JavaScript الخاص: لا إتمام طلب ولا دفع ولا حساب العميل */
     public const JS_ROUTES = ['store.show', 'store.products', 'store.category', 'store.product', 'store.cart', 'store.page', 'store.search',
         'store.occasion', 'store.digital', 'store.branches', 'store.favorites', 'store.compare', 'store.recent', 'store.policies'];
@@ -485,9 +492,14 @@ class StoreThemes
             'layouts' => self::layouts($s),
             'options' => self::options($s),
             'brand' => self::brand($s),
-            'style' => Arr::only(StoreLook::style((array) ($s['style'] ?? [])), ['font', 'scale', 'heading', 'mode', 'bg', 'bg_dark', 'head_align', 'more_at']),
-            'header' => Arr::only(StoreLook::header((array) ($s['header'] ?? [])), ['bg', 'fg', 'bg_dark', 'fg_dark']),
+            'style' => Arr::only(StoreLook::style((array) ($s['style'] ?? [])), ['font', 'scale', 'heading', 'mode', 'bg', 'bg_dark', 'head_align', 'more_at',
+                'reveal', 'cursor', 'counter', 'font_head', 'weight', 'radius', 'shadow', 'space', 'gradient', 'motion']),
+            'header' => Arr::only(StoreLook::header((array) ($s['header'] ?? [])), ['bg', 'fg', 'bg_dark', 'fg_dark', ...array_keys(self::HEADER_SHAPE)]),
             'fit' => StoreLook::card((array) ($s['listing']['card'] ?? []))['fit'],
+            // شكل البطاقة وشريط التنقل وصفحة المنتج (TAS-4277)
+            'card' => Arr::only(OnlineStore::cardDesign((array) ($s['listing']['card'] ?? [])), array_keys(self::CARD_KEYS)),
+            'nav' => ['style' => $st->designed(null)['bottomnav']['style'], 'labels' => $st->designed(null)['bottomnav']['labels']],
+            'pdp' => Arr::only(OnlineStore::pdpDesign((array) ($s['pdp'] ?? [])), ['open', 'zoom', 'lightbox']),
             'footer_groups' => array_values((array) $groups),
             'code' => self::code($s),
             'own_font' => StoreLook::fontFile($s['style']['font_file'] ?? null) !== null,
@@ -540,8 +552,10 @@ class StoreThemes
             $style = (array) ($old['style'] ?? []);
             $hasFile = StoreLook::fontFile($style['font_file'] ?? null) !== null;
             $style['font'] = isset(CustomTheme::FONTS[$in['font'] ?? '']) || (($in['font'] ?? null) === 'custom' && $hasFile) ? $in['font'] : null;
+            $style['font_head'] = isset(CustomTheme::FONTS[$in['font_head'] ?? '']) || (($in['font_head'] ?? null) === 'custom' && $hasFile) ? $in['font_head'] : null;
             foreach (['scale' => StoreLook::TEXT_SCALES, 'heading' => StoreLook::HEADING_SIZES, 'mode' => StoreLook::THEME_MODES, 'head_align' => StoreLook::HEAD_ALIGN, 'more_at' => StoreLook::MORE_PLACES,
-                'reveal' => StoreMotion::REVEALS, 'cursor' => StoreMotion::CURSORS, 'counter' => StoreMotion::COUNTERS] as $k => $list) {
+                'reveal' => StoreMotion::REVEALS, 'cursor' => StoreMotion::CURSORS, 'counter' => StoreMotion::COUNTERS,
+                'weight' => StoreLook::HEAD_WEIGHTS, 'radius' => StoreLook::UI_RADIUS, 'shadow' => StoreLook::UI_SHADOWS, 'space' => StoreLook::SPACES, 'gradient' => StoreLook::GRADIENTS, 'motion' => StoreLook::MOTION_LEVELS] as $k => $list) {
                 if (isset($list[$in[$k] ?? ''])) {
                     $style[$k] = $in[$k];
                 }
@@ -553,12 +567,47 @@ class StoreThemes
         }
         if (isset($state['header'])) {
             $colors = collect(['bg', 'fg', 'bg_dark', 'fg_dark'])->mapWithKeys(fn ($k) => [$k => StoreLook::color($state['header'][$k] ?? null)])->all();
+            // شكل الرأس (TAS-4277): الشعار وموضعه وحجم الاسم وزر الحساب، من قوائمها فقط
+            foreach (self::HEADER_SHAPE as $k => $list) {
+                if (isset($list[$state['header'][$k] ?? ''])) {
+                    $colors[$k] = $state['header'][$k];
+                }
+            }
             $s['header'] = $colors + (array) ($old['header'] ?? []);
             foreach (array_keys((array) ($s['devices'] ?? [])) as $d) {
                 if (isset($s['devices'][$d]['header'])) {
                     $s['devices'][$d]['header'] = $colors + (array) $s['devices'][$d]['header'];
                 }
             }
+        }
+        if (isset($state['card'])) {
+            $card = [];
+            foreach (self::CARD_KEYS as $k => $list) {
+                if (isset($list[$state['card'][$k] ?? ''])) {
+                    $card[$k] = $state['card'][$k];
+                }
+            }
+            // fit القديم يبقى هو المعتمد لمن يرسله (المحرر يرسل الاثنين بالقيمة نفسها)
+            if (isset(StoreLook::CARD_FITS[$state['fit'] ?? ''])) {
+                unset($card['fit']);
+            }
+            $s = self::applyEverywhere($s, ['listing', 'card'], $card);
+        }
+        if (isset($state['nav'])) {
+            $nav = isset(OnlineStore::NAV_STYLES[$state['nav']['style'] ?? '']) ? ['style' => $state['nav']['style']] : [];
+            if (array_key_exists('labels', (array) $state['nav'])) {
+                $nav['labels'] = (bool) $state['nav']['labels'];
+            }
+            $s = self::applyEverywhere($s, ['bottomnav'], $nav);
+        }
+        if (isset($state['pdp'])) {
+            $pdp = isset(OnlineStore::PDP_OPEN[$state['pdp']['open'] ?? '']) ? ['open' => $state['pdp']['open']] : [];
+            foreach (['zoom', 'lightbox'] as $k) {
+                if (array_key_exists($k, (array) $state['pdp'])) {
+                    $pdp[$k] = (bool) $state['pdp'][$k];
+                }
+            }
+            $s = self::applyEverywhere($s, ['pdp'], $pdp);
         }
         if (isset(StoreLook::CARD_FITS[$state['fit'] ?? ''])) {
             $s['listing']['card']['fit'] = $state['fit'];
@@ -575,6 +624,28 @@ class StoreThemes
             $c = (array) $state['code'];
             [$css] = self::sanitizeCss((string) ($c['css'] ?? ''));
             $s['code'] = ['css' => $css, 'js' => trim((string) ($c['js'] ?? '')), 'js_on' => (bool) ($c['js_on'] ?? false)];
+        }
+
+        return $s;
+    }
+
+    /** يكتب القيم في التصميم الأساسي وفي نسخ الأجهزة التي لها المفتاح نفسه، فتظهر على كل جهاز كما اختارها التاجر */
+    private static function applyEverywhere(array $s, array $path, array $values): array
+    {
+        if (! $values) {
+            return $s;
+        }
+        $set = function (array $d) use ($path, $values) {
+            $cur = (array) Arr::get($d, implode('.', $path), []);
+            Arr::set($d, implode('.', $path), $values + $cur);
+
+            return $d;
+        };
+        $s = $set($s);
+        foreach (array_keys((array) ($s['devices'] ?? [])) as $d) {
+            if (Arr::has($s['devices'][$d], $path[0]) && is_array($s['devices'][$d][$path[0]])) {
+                $s['devices'][$d] = $set($s['devices'][$d]);
+            }
         }
 
         return $s;

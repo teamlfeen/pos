@@ -15,6 +15,7 @@ use App\Support\CustomTheme;
 use App\Support\HelpCenterSeed;
 use App\Support\StoreDomain;
 use App\Support\StoreMotion;
+use App\Support\StorePresets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -142,7 +143,13 @@ class StoreThemeController extends Controller
                     ->map(fn ($tab, $k) => $k === 'promos' ? route('online-stores.banners', $store) : ($k === 'payments' ? route('online-stores.payments', $store) : route('online-stores.design', [$store, 'device' => in_array($tab, ['featured'], true) ? 'general' : 'desktop', 'tab' => $tab])))->all(),
                 'featured' => $catalog->whereIn('id', $store->designed(null)['featured'])->pluck('public_id')->all(),
                 'devices' => collect(OnlineStore::DESIGN_DEVICES)->map(fn ($l) => __($l))->all(),
+                // محرر الثيم (TAS-4277)
+                'weights' => $tr(StoreLook::HEAD_WEIGHTS), 'radii' => $tr(StoreLook::UI_RADIUS), 'shadows' => $tr(StoreLook::UI_SHADOWS), 'spaces' => $tr(StoreLook::SPACES),
+                'gradients' => $tr(StoreLook::GRADIENTS), 'motions' => $tr(StoreLook::MOTION_LEVELS),
+                'card' => collect(StoreThemes::CARD_KEYS)->map(fn ($l) => $tr($l))->all(), 'header' => collect(StoreThemes::HEADER_SHAPE)->map(fn ($l) => $tr($l))->all(),
+                'navStyles' => $tr(OnlineStore::NAV_STYLES), 'pdpOpen' => $tr(OnlineStore::PDP_OPEN),
             ],
+            'presets' => StorePresets::forEditor($store->establishment),
             'urls' => [
                 'save' => route('online-stores.themes.save', [$store, $theme]), 'draft' => route('online-stores.themes.draft', [$store, $theme]),
                 'publish' => route('online-stores.themes.publish', [$store, $theme]), 'upload' => route('online-stores.pages.image', $store), 'frames' => route('online-stores.pages.frames', $store),
@@ -187,7 +194,7 @@ class StoreThemeController extends Controller
             'state' => ['required', 'array'],
             'state.sections' => ['nullable', 'array'], 'state.layouts' => ['nullable', 'array'], 'state.options' => ['nullable', 'array'],
             'state.brand' => ['nullable', 'array'], 'state.style' => ['nullable', 'array'], 'state.header' => ['nullable', 'array'],
-            'state.fit' => ['nullable', 'string'],
+            'state.fit' => ['nullable', 'string'], 'state.card' => ['nullable', 'array'], 'state.nav' => ['nullable', 'array'], 'state.pdp' => ['nullable', 'array'],
             'state.code' => ['nullable', 'array'],
             'state.code.css' => ['nullable', 'string', 'max:'.StoreThemes::CSS_MAX],
             'state.code.js' => ['nullable', 'string', 'max:'.StoreThemes::JS_MAX],
