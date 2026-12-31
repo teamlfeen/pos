@@ -60,7 +60,7 @@
     $cartIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/></svg>';
     $bellIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
 @endphp
-<article @class(['store-card group relative flex flex-col transition', $frameCls, $radius => $frame !== 'none', $shadow => $frame === 'line']) data-frame="{{ $frame }}" data-tile="{{ $t['key'] }}" data-ti="{{ json_encode(['id' => $t['pid'] ?? null, 'n' => $t['add'] ?? null, 'name' => $t['name'], 'price' => round((float) $price, 2)]) }}" data-cart="{{ $c['cart'] }}"
+<article @class(['store-card group relative flex flex-col transition', $frameCls, $radius => $frame !== 'none', $shadow => $frame === 'line']) data-frame="{{ $frame }}" data-tile="{{ $t['key'] }}" data-ti="{{ json_encode(['id' => $t['pid'] ?? null, 'n' => $t['add'] ?? null, 'name' => $t['name'], 'price' => round((float) $price, 2)]) }}" data-cart="{{ $c['cart'] }}" @if ($actsAt) data-acts="{{ $actsAt }}" @endif
     @if ($swatches->isNotEmpty()) data-card-variants="{{ json_encode($variants->map(fn ($v) => ['id' => $v['id'], 'img' => $v['img'], 'price' => $money($v['offer'] ?? $v['price']), 'was' => ($v['offer'] ?? null) !== null ? ($v['price'] > $v['offer'] ? $money($v['price']) : null) : (($v['was'] ?? null) ? $money($v['was']) : null), 'stock' => $v['stock'], 'url' => $v['url'], 'add' => $oneOption ? $v['add'] : null])->keyBy('id'), JSON_UNESCAPED_UNICODE) }}" @endif>
     <div @class(['store-card-media relative bg-white dark:bg-slate-800', $ratio, 'overflow-hidden '.$radius => $frame === 'none'])>
         <a href="{{ $t['url'] }}" class="absolute inset-0 block overflow-hidden" tabindex="-1" aria-hidden="true" data-product-link>
@@ -106,7 +106,11 @@
             </div>
         @endif
     </div>
-    <div @class(['store-card-body flex flex-1 flex-col p-3', 'items-center text-center' => $center])>
+    <div @class(['store-card-body relative flex flex-1 flex-col p-3', 'items-center text-center' => $center])>
+        @if ($actsAt === 'image')
+            {{-- في عرض الصفوف ينتقل الزران إلى زاوية البطاقة الفارغة فلا يغطيان الاسم (BUG-5310) --}}
+            <div class="store-card-acts store-card-acts-row absolute end-2 top-2 hidden gap-1">@include('store.card-actions', ['t' => $t, 'fav' => $favBtn, 'quick' => $quickBtn, 'inline' => true])</div>
+        @endif
         @if ($t['brand'])<div class="max-w-full truncate text-[11px] uppercase tracking-wide text-slate-500">{{ $t['brand_label'] ?? $t['brand'] }}</div>@endif
         @if ($actsAt === 'name')
             <div class="flex w-full items-start gap-2">

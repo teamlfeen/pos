@@ -1287,7 +1287,7 @@ class StorefrontController extends Controller
         if (! $preview) {
             $blocks = array_values(array_filter($blocks, fn ($b) => $b['type'] !== 'countdown' || $b['after'] !== 'hide' || ! ($end = StorePageBlocks::endsAt($b)) || $end > time()));
         }
-        $products = array_intersect(['products', 'sticky_buy', 'hotspots'], $types) ? $this->catalog($store) : null;
+        $products = array_intersect(['products', 'sticky_buy', 'hotspots'], $types) || self::sceneProducts($blocks) ? $this->catalog($store) : null;
         $blocks = $this->hydrate($store, $blocks, $products);
         // أقسام الهبوط الناقصة (بلا منتج أو آراء أو موعد) لا تظهر للزوار، وتبقى في المعاينة بتنبيه
         if (! $preview) {
@@ -1329,6 +1329,10 @@ class StorefrontController extends Controller
                 $b['items'] = array_values(array_filter(array_map(fn ($it) => ['tile' => $it['product'] ? $tiles->first(fn ($t) => $t['pid'] === $it['product']) : null] + $it, $b['items']),
                     fn ($it) => $it['tile'] || filled($it['title'])));
             }
+            if ($b['type'] === 'scene') {
+                // منتج كل مرحلة من الكتالوج المعروض (المخفي أو المحذوف يسقط وتبقى المرحلة)
+                $b['items'] = array_map(fn ($it) => ['tile' => ($it['product'] ?? null) ? $tiles->first(fn ($t) => $t['pid'] === $it['product']) : null] + $it, $b['items']);
+            }
             if ($b['type'] === 'testimonials' && $b['source'] === 'reviews') {
                 $b['items'] = ProductReview::where('online_store_id', $store->id)->where('status', 'published')->where('rating', '>=', 4)->whereNotNull('body')
                     ->latest()->limit($b['limit'])->get()
@@ -1338,6 +1342,12 @@ class StorefrontController extends Controller
         unset($b);
 
         return $blocks;
+    }
+
+    /** مشهد بالتمرير فيه منتج لمرحلة واحدة على الأقل (يحتاج الكتالوج) */
+    private static function sceneProducts(array $blocks): bool
+    {
+        return collect($blocks)->contains(fn ($b) => $b['type'] === 'scene' && array_filter(array_column($b['items'], 'product')));
     }
 
     /** الصورة التفاعلية (TAS-4256) تظهر للزوار بصورتها ونقطة واحدة على الأقل */
@@ -1366,7 +1376,7 @@ class StorefrontController extends Controller
             return $page === 'home' ? [] : ['before' => [], 'after' => [], 'loyalty' => null];
         }
         $list = array_values(StorePageVars::fill(array_column($blocks, 'block'), $store));
-        $needs = collect($list)->contains(fn ($b) => in_array($b['type'], ['products', 'hotspots'], true));
+        $needs = collect($list)->contains(fn ($b) => in_array($b['type'], ['products', 'hotspots'], true)) || self::sceneProducts($list);
         $list = $this->hydrate($store, $list, $needs ? ($products ?: $this->catalog($store)) : null);
         $editing = (bool) StoreThemes::editing();
         $keyed = [];

@@ -28,7 +28,7 @@
             divider: [['rule', 'select', O.lines], ['height', 'select', O.pads]],
             // المشهد بالتمرير (TAS-4253): المراحل عناصره، والزر يظهر في آخره
             scene: [['hint', 'hint', L.sceneHint], ['frames', 'scene'], ['frames_mobile', 'scene'], ['title', 'text'], ['text', 'textarea'], ['length', 'select', O.scene.lengths], ['fit', 'select', O.scene.fits],
-                ['spot', 'select', O.scene.spots], ['dim', 'check'], ['bar', 'check'], ['button', 'text'], ['link', 'link'], ['items', 'items', [['title', 'text'], ['text', 'textarea']]]],
+                ['spot', 'select', O.scene.spots], ['dim', 'check'], ['bar', 'check'], ['ticker', 'text'], ['button', 'text'], ['link', 'link'], ['items', 'items', [['title', 'text'], ['text', 'textarea'], ['product', 'product']]]],
             // الصورة التفاعلية (TAS-4256): النقاط تُوضع بالنقر على الصورة، وكل نقطة منتج أو عنوان ونص ورابط
             hotspots: [['title', 'text'], ['text', 'textarea'], ['image', 'image'], ['spots', 'spots'], ['list', 'select', O.spotLists],
                 ['items', 'items', [['x', 'spotpos'], ['product', 'product'], ['title', 'text'], ['text', 'textarea'], ['link', 'link']]]],

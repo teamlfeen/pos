@@ -188,4 +188,53 @@ class StoreHotspotsMotionTest extends TestCase
         // الخيارات في تبويب «الأسلوب» من تصميم المتجر
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'style']))->assertOk()->assertSee('name="style[reveal]"', false)->assertSee('name="style[counter]"', false);
     }
+
+    private function frames(int $n): array
+    {
+        $files = array_map(fn ($i) => UploadedFile::fake()->image("f{$i}.jpg", 640, 360), range(1, $n));
+
+        return $this->actingAs($this->owner)->post(route('online-stores.pages.frames', $this->store), ['frames' => $files])->assertOk()->json('paths');
+    }
+
+    public function test_scene_stages_carry_a_product_card_with_add_to_cart(): void
+    {
+        // طلب حسن: المنتجات فوق المشهد، فلكل مرحلة منتج تظهر بطاقته بسعره وعلامته وزر الإضافة إلى السلة مع مرحلتها
+        $p = $this->product();
+        $page = $this->page([[
+            'type' => 'scene', 'title' => 'من الرف إلى فنجانك', 'text' => 'كل فنجان يبدأ بحبة.', 'ticker' => 'قهوة مختصة', 'ticker_en' => 'Specialty coffee', 'frames' => $this->frames(3),
+            'items' => [['title' => 'خذ كيسك', 'product' => $p->public_id], ['title' => 'طحن في لحظته', 'product' => 'bad id!'], ['product' => 'ZZZZZZZZZZZZ'], ['text' => 'نص بلا عنوان']],
+        ]]);
+
+        $items = $page->blocks[0]['items'];
+        $this->assertSame([$p->public_id, null, 'ZZZZZZZZZZZZ', null], array_column($items, 'product')); // المعرّف غير الصالح يسقط، والمرحلة تبقى بعنوانها أو نصها
+        $this->assertSame('قهوة مختصة', $page->blocks[0]['ticker']);
+
+        $html = $this->get($page->url($this->store))->assertOk()
+            ->assertSee('scene-bleed', false)->assertSee('data-scene-media', false)->assertSee('data-scene-ticker', false)->assertSee('قهوة مختصة')
+            ->assertSee('data-scene-prod="1"', false)->assertSee($p->name)->assertSee('data-add="'.$p->id.'"', false)->getContent();
+        // منتج غير موجود في الكتالوج لا يظهر له شيء، ومرحلته باقية
+        $this->assertSame(1, substr_count($html, 'data-scene-prod="'));
+        $this->assertSame(5, substr_count($html, 'data-scene-step>'));
+        // كلمات العنوان تصعد بالتتابع، والعدّاد بعدد المراحل
+        $this->assertStringContainsString('<span class="sw"><span style="--i:1">الرف</span></span>', $html);
+        $this->assertSame(5, substr_count($html, 'data-scene-dot>'));
+        $this->assertStringContainsString('>05</span>', $html);
+        $this->followingRedirects()->get($page->url($this->store).'?lang=en')->assertOk()->assertSee('Specialty coffee');
+    }
+
+    public function test_scene_without_stage_products_does_not_load_the_catalog_or_cards(): void
+    {
+        $page = $this->page([['type' => 'scene', 'title' => 'مشهد', 'frames' => $this->frames(2), 'items' => [['title' => 'مرحلة']]]]);
+        $html = $this->get($page->url($this->store))->assertOk()->assertSee('data-scene', false)->getContent();
+        $this->assertStringNotContainsString('data-scene-prods', $html);
+        // بلا شريط نصي يُكتب العنوان نفسه في الشريط
+        $this->assertMatchesRegularExpression('~data-scene-ticker><span>مشهد</span>~u', $html);
+    }
+
+    public function test_hotspots_image_follows_the_scroll(): void
+    {
+        $p = $this->product();
+        $page = $this->page([['type' => 'hotspots', 'image' => $this->image(), 'items' => [['x' => 20, 'y' => 20, 'product' => $p->public_id]]]]);
+        $this->get($page->url($this->store))->assertOk()->assertSee('data-hs-par', false)->assertSee('window.storeHsPar', false);
+    }
 }

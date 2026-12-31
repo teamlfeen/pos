@@ -131,4 +131,20 @@ class StoreProductOpenModeTest extends TestCase
 
         $save('corner')->assertSessionHasErrors('ls.card.actions');
     }
+
+    public function test_card_buttons_on_the_image_move_to_the_card_corner_in_rows_view(): void
+    {
+        // BUG-5310: في عرض الصفوف كانا على الصورة الصغيرة فيغطيان اسم المنتج، فلهما نسخة في زاوية البطاقة تظهر في هذا العرض فقط
+        $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['device' => 'desktop', 'tab' => 'listing', 'ls_form' => 1,
+            'ls' => ['quick' => 1, 'card' => ['fav' => 1, 'actions' => 'image']]])->assertSessionHasNoErrors();
+        $html = $this->get('/s/haa/products?c='.$this->cat->public_id, ['User-Agent' => self::MAC])->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-acts="image"', $html);
+        $this->assertStringContainsString('store-card-acts absolute end-2 top-2 z-[1] flex flex-col', $html);
+        $this->assertMatchesRegularExpression('~store-card-acts store-card-acts-row absolute end-2 top-2 hidden gap-1">\s*<button type="button" data-fav="[^"]+"[^>]*>~u', $html);
+        $this->assertSame(substr_count($html, 'store-card-acts-row'), substr_count($html, 'data-acts="image"'));
+        $css = file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('.store-grid[data-view="list"] .store-card-media .store-card-acts { display: none; }', $css);
+        $this->assertStringContainsString('.store-grid[data-view="list"] .store-card-acts-row { display: flex; }', $css);
+    }
 }

@@ -115,7 +115,7 @@ class StoreSceneBlockTest extends TestCase
             ->assertSee(basename($paths[3]))->getContent();
         $this->assertSame(3, substr_count($html, 'data-scene-step>')); // المقدمة ومرحلتان
         // عنوان المشهد هو عنوان الصفحة (h1)، فلا يتكرر عنوانها فوقه
-        $this->assertStringContainsString('<h1 class="text-3xl font-extrabold', $html);
+        $this->assertStringContainsString('<h1 class="text-4xl font-extrabold', $html);
         $this->assertStringNotContainsString('>قصتنا</h1>', $html);
         $this->assertStringContainsString('* 4)', $html); // الطول المتوسط = 4 شاشات
 

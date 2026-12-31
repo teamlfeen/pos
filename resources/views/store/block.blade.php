@@ -35,6 +35,27 @@
     [data-scene].is-static [data-scene-steps] { gap: 1.5rem }
     [data-scene].is-static .scene-step, [data-scene].is-static .scene-cta { grid-area: auto; opacity: 1; transform: none; pointer-events: auto }
     [data-scene].is-static [data-scene-hint] { display: none }
+    /* المشهد بعرض الشاشة كاملًا (TAS-4256): --vw عرض الصفحة بلا شريط التمرير */
+    .scene-bleed { width: var(--vw, 100vw); max-width: none; margin-inline: calc(50% - var(--vw, 100vw) / 2) }
+    .sw { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .12em; margin-bottom: -.12em }
+    .sw > span { display: inline-block; transform: translateY(110%); transition: transform .8s cubic-bezier(.2, .75, .2, 1) calc(var(--i) * 70ms) }
+    .scene-step[data-on] .sw > span { transform: none }
+    .scene-sub { opacity: 0; transform: translateY(.75rem); transition: opacity .6s ease .3s, transform .6s ease .3s }
+    .scene-step[data-on] .scene-sub { opacity: .9; transform: none }
+    .scene-vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .45) 100%) }
+    .scene-ticker { font-size: clamp(5rem, 16vw, 15rem); color: rgba(255, 255, 255, .09); mix-blend-mode: screen }
+    .scene-ticker > span { padding-inline: .25em } .scene-star { color: rgba(255, 255, 255, .22); font-size: .4em; vertical-align: middle }
+    .scene-dot { width: 6px; height: 6px; border-radius: 9999px; background: rgba(255, 255, 255, .35); transition: height .35s ease, background .35s ease }
+    .scene-dot[data-on] { height: 26px; background: #fff }
+    .scene-prods { display: grid } .scene-prod { grid-area: 1 / 1; opacity: 0; transform: translateX(2.5rem) rotate(4deg) scale(.94); transition: opacity .55s ease, transform .7s cubic-bezier(.2, .75, .2, 1); pointer-events: none }
+    [dir=rtl] .scene-prod { transform: translateX(-2.5rem) rotate(-4deg) scale(.94) }
+    .scene-prod[data-on], [dir=rtl] .scene-prod[data-on] { opacity: 1; transform: none; pointer-events: auto }
+    .scene-prod[data-on] .scene-prod-in { animation: scene-bob 6s ease-in-out infinite }
+    @keyframes scene-bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+    [data-scene].is-static .scene-prods { position: relative; inset: auto; transform: none; width: auto; margin: 0 1.5rem 1.5rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem }
+    [data-scene].is-static .scene-prod { grid-area: auto; opacity: 1; transform: none; pointer-events: auto }
+    [data-scene].is-static .sw > span, [data-scene].is-static .scene-sub { transform: none; opacity: 1; transition: none }
+    [data-scene].is-static [data-scene-stage] { flex-direction: column }
     /* الصورة التفاعلية (TAS-4256): النقطة نبضة، والبطاقة تفتح بجانبها نحو داخل الصورة، وفي الجوال أسفل الصورة بعرضها */
     .hs-dot { position: absolute; z-index: 2; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin: -1.125rem 0 0 -1.125rem; border-radius: 9999px; background: #fff; color: #0f172a; box-shadow: 0 0 0 2px rgba(15, 23, 42, .55), 0 6px 18px rgba(0, 0, 0, .25); transition: transform .25s ease, background .25s ease, color .25s ease }
     .hs-dot::before { content: ''; position: absolute; inset: -6px; border-radius: inherit; border: 2px solid #fff; opacity: 0; animation: hs-pulse 2.2s ease-out infinite }
@@ -64,6 +85,8 @@
             const n = cfg.frames.length;
             const stage = $('[data-scene-stage]'), canvas = $('[data-scene-canvas]'), ctx = canvas.getContext('2d'), poster = $('[data-scene-poster]');
             const steps = [...el.querySelectorAll('[data-scene-step]')], cta = $('[data-scene-cta]'), bar = $('[data-scene-bar]'), hint = $('[data-scene-hint]'), load = $('[data-scene-load]');
+            const media = $('[data-scene-media]'), ticker = $('[data-scene-ticker]'), num = $('[data-scene-num]'), dots = [...el.querySelectorAll('[data-scene-dot]')], prods = [...el.querySelectorAll('[data-scene-prod]')];
+            const rtl = getComputedStyle(el).direction === 'rtl';
             const imgs = new Array(n);
             let loaded = 0, cur = 0, drawn = -1, raf = 0, active = -1;
             const S = { el, size, kick };
@@ -72,8 +95,17 @@
             const next = () => { const i = queue.shift(); if (i === undefined) return; const im = new Image(); im.decoding = 'async'; im.onload = () => { imgs[i] = im; loaded++; progress(); if (Math.abs(i - Math.round(cur)) < n / 8 || drawn < 0) { drawn = -1; kick(); } next(); }; im.onerror = () => { loaded++; progress(); next(); }; im.src = cfg.frames[i]; };
             const progress = () => { if (! load) return; load.classList.toggle('hidden', loaded >= n); load.textContent = Math.round(loaded / n * 100) + '%'; };
             const nearest = (i) => { for (let d = 0; d < n; d++) { if (imgs[i - d]) return imgs[i - d]; if (imgs[i + d]) return imgs[i + d]; } return null; };
+            const section = el.closest('section');
+            let glued = false;
             function size() {
                 const t = top();
+                // عرض الصفحة بلا شريط التمرير للمشهد الممتد، وإن كان أول ما في الصفحة يلتصق برأس المتجر بلا فراغ
+                document.documentElement.style.setProperty('--vw', document.documentElement.clientWidth + 'px');
+                let prev = section?.previousElementSibling; while (prev && ['STYLE', 'SCRIPT'].includes(prev.tagName)) prev = prev.previousElementSibling;
+                if (section && ! prev && ! glued && scrollY === 0) {
+                    glued = true; const gap = section.getBoundingClientRect().top - (document.querySelector('[data-store-header]')?.getBoundingClientRect().bottom ?? 0);
+                    if (gap > 0 && gap < 80) section.style.marginTop = -gap + 'px';
+                }
                 el.style.setProperty('--scene-top', t + 'px'); el.style.setProperty('--scene-h', (innerHeight - t - bottom()) + 'px');
                 const dpr = Math.min(devicePixelRatio || 1, 2);
                 canvas.width = Math.round(stage.clientWidth * dpr); canvas.height = Math.round(stage.clientHeight * dpr);
@@ -89,10 +121,18 @@
             }
             const ratio = () => { const r = el.getBoundingClientRect(), total = el.offsetHeight - stage.offsetHeight; return total > 0 ? Math.min(1, Math.max(0, (stage.getBoundingClientRect().top - r.top) / total)) : 0; };
             function text(q) {
-                // المراحل تتقاسم المشهد بالتساوي (وآخره للزر إن وُجد)، والأخيرة تبقى حتى النهاية
-                const span = cta ? 0.85 : 1, i = steps.length ? Math.min(steps.length - 1, Math.floor(Math.min(q / span, 0.9999) * steps.length)) : -1;
-                if (i !== active) { steps.forEach((s, j) => s.toggleAttribute('data-on', j === i)); active = i; }
-                cta?.toggleAttribute('data-on', q > 0.82);
+                // المراحل تتقاسم المشهد بالتساوي فتوافق مراحل الفيديو، والأخيرة تبقى حتى النهاية ومعها الزر
+                const i = steps.length ? Math.min(steps.length - 1, Math.floor(Math.min(q, 0.9999) * steps.length)) : -1;
+                if (i !== active) {
+                    steps.forEach((s, j) => s.toggleAttribute('data-on', j === i)); dots.forEach((d, j) => d.toggleAttribute('data-on', j === i));
+                    prods.forEach(p => p.toggleAttribute('data-on', +p.dataset.sceneProd === i));
+                    if (num) num.textContent = String(i + 1).padStart(2, '0');
+                    active = i;
+                }
+                // تكبير بطيء للإطار، والشريط النصي ينزلق مع التمرير
+                if (media) media.style.transform = `scale(${(1.02 + q * 0.12).toFixed(4)}) translateY(${((0.5 - q) * 2).toFixed(2)}%)`;
+                if (ticker) ticker.style.transform = `translate3d(${((rtl ? 1 : -1) * (5 + q * 45)).toFixed(2)}%,0,0)`;
+                cta?.toggleAttribute('data-on', q > Math.max(0.82, (steps.length - 1) / Math.max(1, steps.length) + 0.02));
                 if (bar) bar.style.transform = `scaleX(${q})`;
                 if (hint) hint.style.opacity = q < 0.02 ? 1 : 0;
             }
@@ -165,6 +205,20 @@
         document.addEventListener('pointerout', (e) => { const box = e.target.closest('[data-hotspots]'); if (box && ! box.contains(e.relatedTarget)) { box.querySelectorAll('[data-hs-dot][data-lit]').forEach(d => d.removeAttribute('data-lit')); clearTimeout(timer); timer = setTimeout(() => box.querySelectorAll('[data-hs-card][data-open]:not([data-pin])').forEach(c => close(box, c.dataset.hsCard)), 280); } });
         return { show, close };
     })();
+    // الصورة التفاعلية تتحرك مع التمرير (TAS-4256): تكبر حين تقترب من وسط الشاشة وتنزاح قليلًا بعكس التمرير، ونقاطها تتحرك معها
+    window.storeHsPar ??= (() => {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+        let raf = 0;
+        const run = () => { raf = 0; const vh = innerHeight; document.querySelectorAll('[data-hs-par]').forEach(f => {
+            const r = f.getBoundingClientRect(); if (r.bottom < -100 || r.top > vh + 100) return;
+            const p = Math.max(-1, Math.min(1, (r.top + r.height / 2 - vh / 2) / (vh / 2 + r.height / 2)));
+            f.style.transform = `translate3d(0,${(p * 28).toFixed(1)}px,0) scale(${(1 - Math.abs(p) * 0.06).toFixed(4)})`;
+        }); };
+        const kick = () => { if (! raf) raf = requestAnimationFrame(run); };
+        addEventListener('scroll', kick, { passive: true, capture: true }); addEventListener('resize', kick);
+        document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', kick) : kick();
+        return { kick };
+    })();
 </script>
 @endonce
     @php
@@ -185,7 +239,7 @@
         $T = \App\Support\StoreMotion::title($title, $s['anim'] ?? 'none', $t($b, 'words'));
     @endphp
     {{-- المشهد بالتمرير يثبت داخل القسم بـ sticky، وoverflow-hidden في القسم يعطّله --}}
-    <section @class(['relative', 'overflow-hidden' => ! $scene, '-mx-4 sm:mx-0' => $scene, 'rounded-3xl' => $styled, $pads[$s['pad']] => $styled, $bgs[$s['bg']], $aligns[$s['align']]]) @if ($inline) style="{{ $inline }}" @endif data-block="{{ $b['type'] }}" id="b-{{ $b['id'] }}">
+    <section @class(['relative', 'overflow-hidden' => ! $scene, 'scene-bleed' => $scene, 'rounded-3xl' => $styled, $pads[$s['pad']] => $styled, $bgs[$s['bg']], $aligns[$s['align']]]) @if ($inline) style="{{ $inline }}" @endif data-block="{{ $b['type'] }}" id="b-{{ $b['id'] }}">
         @switch($b['type'])
             @case('hero')
                 @php $img = $B::imageUrl($store, $b['image']); @endphp
@@ -397,8 +451,12 @@
                     $frames = array_map(fn ($f) => $B::imageUrl($store, $f), $b['frames'] ?: $b['frames_mobile']);
                     $mobileFrames = $b['frames'] && $b['frames_mobile'] ? array_map(fn ($f) => $B::imageUrl($store, $f), $b['frames_mobile']) : null;
                     $steps = [];
-                    if ($title || $t($b, 'text')) { $steps[] = ['title' => $title, 'text' => $t($b, 'text'), 'main' => true]; }
-                    foreach ($b['items'] as $it) { $steps[] = ['title' => $t($it, 'title'), 'text' => $t($it, 'text'), 'main' => false]; }
+                    if ($title || $t($b, 'text')) { $steps[] = ['title' => $title, 'text' => $t($b, 'text'), 'main' => true, 'tile' => null]; }
+                    foreach ($b['items'] as $it) { $steps[] = ['title' => $t($it, 'title'), 'text' => $t($it, 'text'), 'main' => false, 'tile' => $it['tile'] ?? null]; }
+                    // كلمات العنوان تصعد بالتتابع من خلف حدها (TAS-4256)
+                    $rise = fn (string $x) => new \Illuminate\Support\HtmlString(collect(preg_split('/\s+/u', trim($x)))->map(fn ($w, $k) => '<span class="sw"><span style="--i:'.$k.'">'.e($w).'</span></span>')->join(' '));
+                    $ticker = $t($b, 'ticker') ?: $title;
+                    $hasProds = collect($steps)->contains(fn ($st) => $st['tile']);
                     $btn = $t($b, 'button');
                     $stageBg = $s['bg'] === 'custom' && $s['bg_color'] ? 'background-color:'.$s['bg_color'].';' : '';
                     $shade = ['bottom' => 'bg-gradient-to-t from-black/75 via-black/20 to-transparent', 'top' => 'bg-gradient-to-b from-black/75 via-black/20 to-transparent', 'center' => 'bg-black/40'][$b['spot']];
@@ -407,24 +465,69 @@
                     @if ($preview)<div class="mx-4 rounded-2xl border border-dashed border-current/30 p-10 text-center text-sm sm:mx-0">{{ __('ارفع فيديو أو صورًا متتابعة ليظهر المشهد.') }}</div>@endif
                 @else
                     <div class="relative" style="height:calc(var(--scene-h,100svh) * {{ $B::SCENE_SCREENS[$b['length']] }})" data-scene="{{ json_encode(['frames' => $frames, 'mobile' => $mobileFrames, 'fit' => $b['fit']]) }}">
-                        <div @class(['sticky flex overflow-hidden sm:rounded-3xl', 'bg-black text-white' => ! $stageBg, 'text-white' => $stageBg && ! $s['color']]) style="top:var(--scene-top,0px);height:var(--scene-h,100svh);{{ $stageBg }}{{ $s['color'] ? 'color:'.$s['color'].';' : '' }}" data-scene-stage>
-                            <img src="{{ $frames[0] }}" alt="" class="absolute inset-0 h-full w-full {{ $b['fit'] === 'contain' ? 'object-contain' : 'object-cover' }}" data-scene-poster>
-                            <canvas class="absolute inset-0 h-full w-full" aria-hidden="true" data-scene-canvas></canvas>
+                        <div @class(['sticky flex overflow-hidden', 'bg-black text-white' => ! $stageBg, 'text-white' => $stageBg && ! $s['color']]) style="top:var(--scene-top,0px);height:var(--scene-h,100svh);{{ $stageBg }}{{ $s['color'] ? 'color:'.$s['color'].';' : '' }}" data-scene-stage>
+                            {{-- الإطار يكبر ببطء مع التمرير (Ken Burns) --}}
+                            <div class="absolute inset-0 will-change-transform" data-scene-media>
+                                <img src="{{ $frames[0] }}" alt="" class="absolute inset-0 h-full w-full {{ $b['fit'] === 'contain' ? 'object-contain' : 'object-cover' }}" data-scene-poster>
+                                <canvas class="absolute inset-0 h-full w-full" aria-hidden="true" data-scene-canvas></canvas>
+                            </div>
                             @if ($b['dim'] && ($steps || $btn))<div class="pointer-events-none absolute inset-0 {{ $shade }}"></div>@endif
-                            <div @class(['relative flex w-full flex-col px-6 py-14 sm:px-12 sm:py-16', 'justify-end' => $b['spot'] === 'bottom', 'justify-center' => $b['spot'] === 'center', 'justify-start' => $b['spot'] === 'top', 'items-center' => $s['align'] === 'center', 'items-end' => $s['align'] === 'end'])>
-                                <div class="grid w-full max-w-2xl" data-scene-steps>
+                            <div class="scene-vignette pointer-events-none absolute inset-0" aria-hidden="true"></div>
+                            {{-- شريط نص ضخم مفرّغ يتحرك أفقيًا مع التمرير --}}
+                            @if ($ticker)
+                                <div class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden" aria-hidden="true">
+                                    <div class="scene-ticker whitespace-nowrap font-black leading-none will-change-transform" data-scene-ticker>@for ($k = 0; $k < 4; $k++)<span>{{ $ticker }}</span><span class="scene-star">✦</span>@endfor</div>
+                                </div>
+                            @endif
+                            @if (count($steps) > 1)
+                                {{-- رقم المرحلة ونقاطها --}}
+                                <div class="pointer-events-none absolute start-4 top-1/2 z-[1] hidden -translate-y-1/2 flex-col items-center gap-3 sm:flex sm:start-8" aria-hidden="true">
+                                    <span class="text-xs font-bold tabular-nums tracking-widest opacity-80" data-scene-num>01</span>
+                                    @foreach ($steps as $i => $st)<span class="scene-dot" @if ($i === 0) data-on @endif data-scene-dot></span>@endforeach
+                                    <span class="text-xs font-bold tabular-nums tracking-widest opacity-50">{{ str_pad((string) count($steps), 2, '0', STR_PAD_LEFT) }}</span>
+                                </div>
+                            @endif
+                            <div @class(['relative flex w-full flex-col px-6 py-14 sm:px-20 sm:py-16', 'justify-end' => $b['spot'] === 'bottom', 'justify-center' => $b['spot'] === 'center', 'justify-start' => $b['spot'] === 'top', 'items-center' => $s['align'] === 'center', 'items-end' => $s['align'] === 'end', 'sm:items-start sm:text-start' => $hasProds])>
+                                <div @class(['grid w-full max-w-2xl', 'sm:max-w-xl lg:max-w-2xl' => $hasProds]) data-scene-steps>
                                     @foreach ($steps as $i => $st)
                                         <div class="scene-step" @if ($i === 0) data-on @endif data-scene-step>
                                             @if ($st['title'])
-                                                @if ($st['main'])<{{ $h }} class="text-3xl font-extrabold leading-tight drop-shadow sm:text-5xl">{{ $st['title'] }}</{{ $h }}>
-                                                @else<h3 class="text-2xl font-bold leading-snug drop-shadow sm:text-4xl">{{ $st['title'] }}</h3>@endif
+                                                @if ($st['main'])<{{ $h }} class="text-4xl font-extrabold leading-tight drop-shadow sm:text-6xl lg:text-7xl">{{ $rise($st['title']) }}</{{ $h }}>
+                                                @else<h3 class="text-3xl font-extrabold leading-tight drop-shadow sm:text-5xl">{{ $rise($st['title']) }}</h3>@endif
                                             @endif
-                                            @if ($st['text'])<p class="mt-3 text-base leading-8 opacity-90 drop-shadow sm:text-lg">{{ $st['text'] }}</p>@endif
+                                            @if ($st['text'])<p class="scene-sub mt-3 text-base leading-8 opacity-90 drop-shadow sm:text-xl">{{ $st['text'] }}</p>@endif
                                         </div>
                                     @endforeach
                                 </div>
                                 @if ($btn && $b['link'])<a href="{{ $href($b['link']) }}" @if ($external($b['link'])) target="_blank" rel="noopener" @endif class="scene-cta mt-6 inline-flex h-12 items-center rounded-full bg-white px-7 text-sm font-bold text-slate-900 shadow-lg hover:bg-slate-100" data-scene-cta>{{ $btn }}</a>@endif
                             </div>
+                            {{-- منتج كل مرحلة: بطاقة زجاجية تدخل مع مرحلتها، فيها العلامة والسعر وزر الإضافة إلى السلة --}}
+                            @if ($hasProds)
+                                <div class="scene-prods pointer-events-none absolute inset-x-4 top-4 z-[2] sm:inset-x-auto sm:end-10 sm:top-1/2 sm:w-72 sm:-translate-y-1/2 lg:end-16 lg:w-80" data-scene-prods>
+                                    @foreach ($steps as $i => $st)
+                                        @if ($tile = $st['tile'])
+                                            @php
+                                                $price = $tile['offer'] ?? $tile['price'];
+                                                $was = $tile['offer'] !== null ? ($tile['price'] > $tile['offer'] ? $tile['price'] : null) : ($tile['was'] ?? null);
+                                                $out = $tile['stock'] !== null && $tile['stock'] <= 0;
+                                            @endphp
+                                            <div class="scene-prod" @if ($i === 0) data-on @endif data-scene-prod="{{ $i }}">
+                                                <div class="scene-prod-in flex items-center gap-3 rounded-3xl border border-white/25 bg-white/10 p-3 text-white shadow-2xl backdrop-blur-xl sm:flex-col sm:items-stretch sm:p-4">
+                                                    @if ($tile['img'])<a href="{{ $tile['url'] }}" class="block shrink-0 overflow-hidden rounded-2xl bg-white/10"><img src="{{ $tile['img'] }}" alt="" class="h-16 w-16 object-cover sm:aspect-square sm:h-auto sm:w-full" loading="lazy"></a>@endif
+                                                    <a href="{{ $tile['url'] }}" class="min-w-0 flex-1 text-start">
+                                                        @if ($tile['brand_label'])<span class="block truncate text-[11px] font-bold uppercase tracking-widest text-white/70">{{ $tile['brand_label'] }}</span>@endif
+                                                        <span class="line-clamp-2 text-sm font-bold leading-5 sm:text-base sm:leading-6">{{ $tile['name'] }}</span>
+                                                        <span class="mt-0.5 block text-sm font-extrabold tabular-nums sm:text-lg">{{ $money($price) }} <span class="text-xs font-normal text-white/70">{{ $cur }}</span>@if ($was) <s class="text-xs font-normal text-white/50">{{ $money($was) }}</s>@endif</span>
+                                                    </a>
+                                                    @if ($out)<span class="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-white/15 px-4 text-xs font-semibold sm:w-full">{{ __('نفدت الكمية') }}</span>
+                                                    @elseif ($tile['add'])<button type="button" class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-slate-900 hover:bg-slate-100 sm:w-full" data-add="{{ $tile['add'] }}" data-stock="{{ $tile['stock'] }}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{ __('أضف للسلة') }}</button>
+                                                    @else<a href="{{ $tile['url'] }}" class="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-white px-4 text-sm font-bold text-slate-900 hover:bg-slate-100 sm:w-full">{{ __('اختر الخيارات') }}</a>@endif
+                                                </div>
+                                            </div>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            @endif
                             <div class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center transition-opacity duration-500" data-scene-hint aria-hidden="true">
                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur"><svg class="h-4 w-4 animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>{{ __('مرّر لمشاهدة المشهد') }}</span>
                             </div>
@@ -448,7 +551,7 @@
                     @if ($preview || \App\Services\StoreThemes::editing())<div class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('ارفع صورة القسم، ثم انقر عليها لتضع النقاط.') }}</div>@endif
                 @else
                     <div @class(['grid gap-4 text-start sm:gap-6', 'lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-center' => $hsList && $b['list'] === 'side']) data-hotspots>
-                        <figure class="relative m-0">
+                        <figure class="relative m-0 will-change-transform" data-hs-par>
                             <img src="{{ $img }}" alt="{{ $title }}" class="block h-auto w-full rounded-2xl" loading="lazy">
                             @foreach ($spots as $j => $it)
                                 @php

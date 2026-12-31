@@ -68,7 +68,7 @@ class StorePageBlocks
         'subscribe' => ['title' => 200, 'text' => 600, 'button' => 40, 'done' => 200],
         'gallery' => ['title' => 200],
         'divider' => [],
-        'scene' => ['title' => 200, 'text' => 600, 'button' => 40],
+        'scene' => ['title' => 200, 'text' => 600, 'button' => 40, 'ticker' => 200],
         'hotspots' => ['title' => 200, 'text' => 600],
     ];
 
@@ -190,6 +190,10 @@ class StorePageBlocks
                 if ($type === 'gallery') {
                     $row['image'] = self::image($it['image'] ?? null);
                 }
+                if ($type === 'scene') {
+                    // منتج المرحلة (TAS-4256): تظهر بطاقته بسعره وزر الإضافة داخل المشهد مع مرحلتها
+                    $row['product'] = preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($it['product'] ?? '')) ? $it['product'] : null;
+                }
                 if ($type === 'hotspots') {
                     // موضع النقطة بالنسبة المئوية من يسار الصورة وأعلاها (موضع فعلي لا يتبع اتجاه اللغة)
                     $pos = fn ($v) => is_numeric($v) ? round(min(98, max(2, (float) $v)), 1) : 50.0;
@@ -197,7 +201,7 @@ class StorePageBlocks
                         'product' => preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($it['product'] ?? '')) ? $it['product'] : null, 'link' => self::link($it['link'] ?? null)] + $row;
                 }
                 // عنصر بلا أي نص عربي يسقط (والرأي بلا نصه يسقط وإن كان له اسم، والصورة بلا ملفها)
-                if (match ($type) { 'testimonials' => $row['text'], 'gallery' => $row['image'], 'hotspots' => $row['product'] || $row['title'], default => array_filter(array_intersect_key($row, self::ITEM_TEXTS[$type])) }) {
+                if (match ($type) { 'testimonials' => $row['text'], 'gallery' => $row['image'], 'hotspots', 'scene' => $row['product'] || $row['title'] || ($row['text'] ?? null), default => array_filter(array_intersect_key($row, self::ITEM_TEXTS[$type])) }) {
                     $items[] = $row;
                 }
             }
@@ -406,7 +410,7 @@ class StorePageBlocks
             'loyaltyOff' => __('برنامج الولاء غير مفعّل، فلن يظهر هذا القسم لزوار المتجر.'), 'enHint' => __('تحرر الآن النصوص الإنجليزية، والفارغ منها يظهر بالعربية.'),
             'confirmRemove' => __('حذف هذا القسم؟'), 'uploadFail' => __('تعذّر رفع الصورة.'), 'unsaved' => __('لديك تعديلات لم تُحفظ.'), 'untitled' => __('بلا عنوان'),
             'chosen' => __(':n مختارة'),
-            'ends_at' => __('ينتهي في (بتوقيت السعودية)'), 'after' => __('بعد الانتهاء'), 'ended' => __('رسالة الانتهاء'), 'product' => __('المنتج'), 'name' => __('الاسم'),
+            'ends_at' => __('ينتهي في (بتوقيت السعودية)'), 'after' => __('بعد الانتهاء'), 'ended' => __('رسالة الانتهاء'), 'product' => __('المنتج'), 'name' => __('الاسم'), 'ticker' => __('شريط نص متحرك'),
             'rating' => __('التقييم'), 'done' => __('رسالة بعد الاشتراك'), 'reviewsHint' => __('تظهر أحدث تقييمات المتجر المنشورة بأربع نجوم فأكثر.'),
             'stickyHint' => __('يبقى الشريط أسفل الشاشة طوال التمرير، وزره يضيف المنتج إلى السلة (أو يفتح صفحته إن كان له خيارات).'),
             'subscribeHint' => __('المشتركون يظهرون في «المشتركون» باسم هذه الصفحة.'), 'copied' => __('تم النسخ'),
