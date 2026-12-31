@@ -68,7 +68,8 @@ class StoreProductOpenModeTest extends TestCase
         $this->assertSame('image', $this->store->designed('mobile')['listing']['card']['actions']);
 
         $list = $this->get('/s/haa/products?c='.$this->cat->public_id, ['User-Agent' => self::MAC])->assertOk();
-        $list->assertDontSee('id="productPanel"', false)->assertSee('data-product-link', false);
+        // الصفحة الكاملة: لا لوحة منتج، و«اختر الخيارات» يفتح العرض السريع من أسفل الشاشة (TAS-4280)
+        $list->assertDontSee('id="productPanel"', false)->assertSee('data-product-link', false)->assertSee('id="quickDlg"', false);
         // الزران داخل صندوق الصورة (لا على حافة البطاقة في عرض القائمة)
         $this->assertMatchesRegularExpression('~store-card-media[^>]*>.*?store-card-acts absolute end-2 top-2~s', $list->getContent());
 
@@ -126,7 +127,7 @@ class StoreProductOpenModeTest extends TestCase
 
         $save('off')->assertSessionHasNoErrors();
         $html = $list();
-        $this->assertStringNotContainsString('data-quick=', $html);
+        $this->assertStringNotContainsString('<button type="button" data-quick=', $html); // زر «!» (و«اختر الخيارات» رابط يفتح العرض السريع، TAS-4280)
         $this->assertStringNotContainsString('fav-btn', $html);
 
         $save('corner')->assertSessionHasErrors('ls.card.actions');

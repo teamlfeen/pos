@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
+use App\Models\ModifierGroup;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\StorePage;
@@ -82,6 +83,37 @@ class StoreShelfBlockTest extends TestCase
         // المنحنى في السكربت هو منحنى الرف نفسه: y = 80٪ - 40٪ × (x / 60٪)²
         $this->assertStringContainsString('h * (.8 - .4 * Math.min(1.6, (x / half) ** 2))', $html);
         $this->assertStringContainsString("matchMedia('(prefers-reduced-motion: reduce)')", $html);
+    }
+
+    /** بعد الإضافة يصير زر الرف والبطاقات عدادًا (−/+) كبطاقات المشهد، و«اختر الخيارات» يفتح العرض السريع من أسفل الشاشة (طلبا حسن IMG_6880 وIMG_6881، TAS-4280) */
+    public function test_shelf_add_turns_into_a_stepper_and_options_open_the_sheet(): void
+    {
+        $ps = $this->products(3);
+        // منتج له خيارات إجبارية: «اختر الخيارات» بدل الإضافة المباشرة
+        $opt = $ps->pop();
+        $group = ModifierGroup::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'الحجم', 'min_select' => 1, 'max_select' => 1, 'is_active' => true, 'sort' => 1]);
+        $group->options()->createMany([['name' => 'صغير', 'price' => 0, 'is_default' => true, 'sort' => 1], ['name' => 'كبير', 'price' => 4, 'sort' => 2]]);
+        $opt->modifierGroups()->attach($group->id);
+
+        $html = $this->get($this->page([['type' => 'shelf', 'title' => 'التشكيلة', 'source' => 'picked', 'products' => $ps->pluck('public_id')->all()]])->url($this->store))->assertOk()->getContent();
+        foreach ($ps as $p) {
+            $this->assertMatchesRegularExpression('~data-stepper="'.$p->id.'">\s*<button[^>]*data-add="'.$p->id.'"[^>]*data-step-add~', $html);
+            $this->assertStringContainsString('data-step-dec="'.$p->id.'"', $html);
+            $this->assertMatchesRegularExpression('~data-add="'.$p->id.'"[^>]*data-step-inc~', $html);
+        }
+        $this->assertStringContainsString('id="quickDlg"', $html);
+        // الاسم المنحني كلمةً كلمة (سفاري يفكك العربية على textPath)، ولا تباعد حروف يفصلها
+        $this->assertStringContainsString('<g class="sh-name" data-sh-words></g>', $html);
+        $this->assertStringNotContainsString('letter-spacing: .01em', $html);
+
+        // بطاقات المنتجات: عداد للبسيط، و«اختر الخيارات» يفتح العرض السريع للمنتج نفسه حتى لو أخفى التاجر زر «!»
+        $this->store->update(['design' => ['listing' => ['quick' => false]]]);
+        $list = $this->get('/s/shelf-shop/products')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('~data-stepper="'.$ps[0]->id.'">\s*<button[^>]*data-step-add data-card-cart~', $list);
+        $this->assertMatchesRegularExpression('~data-card-cart data-product-link data-quick="'.$opt->public_id.'">~', $list);
+        $this->assertStringContainsString('id="quickDlg"', $list);
+        // داخل الصفحة المضمّنة لا عرض سريع ولا لوحة
+        $this->get(route('store.product', [$this->store->slug, $opt->public_id], false).'?embed=1')->assertOk()->assertDontSee('id="quickDlg"', false)->assertDontSee('id="productPanel"', false);
     }
 
     public function test_shelf_without_products_is_hidden_from_visitors_and_hinted_in_the_editor(): void

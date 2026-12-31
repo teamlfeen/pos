@@ -98,10 +98,13 @@
             <div class="store-card-overlay absolute inset-x-2 bottom-2">
                 @if ($out && ! $carReq)
                     <button type="button" class="btn btn-ghost w-full !bg-white/95 !py-2 text-sm backdrop-blur dark:!bg-slate-900/95" data-notify="{{ $t['pid'] }}" data-notify-short aria-pressed="false">{{ $cartLabel }}</button>
+                @elseif ($t['add'] && ! $carReq)
+                    @include('store.stepper', ['id' => $t['add'], 'stock' => $t['stock'], 'label' => $cartLabel, 'attrs' => 'data-card-cart', 'addClass' => 'btn btn-primary w-full !py-2 text-sm',
+                        'ctlClass' => 'btn btn-primary w-full justify-between !px-1 !py-1 text-sm', 'stepClass' => 'grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-current/15'])
                 @elseif ($t['add'])
                     <button type="button" class="btn btn-primary w-full !py-2 text-sm" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}" data-card-cart><span data-card-cart-label>{{ $cartLabel }}</span></button>
                 @else
-                    <a href="{{ $t['url'] }}" class="btn btn-primary w-full !py-2 text-sm" data-card-cart data-product-link><span data-card-cart-label>{{ $cartLabel }}</span></a>
+                    <a href="{{ $t['url'] }}" class="btn btn-primary w-full !py-2 text-sm" data-card-cart data-product-link data-quick="{{ $t['pid'] }}"><span data-card-cart-label>{{ $cartLabel }}</span></a>
                 @endif
             </div>
         @endif
@@ -146,10 +149,14 @@
             @if ($c['cart'] === 'icon')
                 @if ($out && ! $carReq)
                     <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-300 text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300" data-notify="{{ $t['pid'] }}" data-notify-short aria-pressed="false" aria-label="{{ $cartLabel }}" title="{{ $cartLabel }}">{!! $bellIcon !!}</button>
+                @elseif ($t['add'] && ! $carReq)
+                    @include('store.stepper', ['id' => $t['add'], 'stock' => $t['stock'], 'label' => null, 'icon' => $cartIcon, 'aria' => $cartLabel, 'attrs' => 'data-card-cart',
+                        'addClass' => 'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white hover:opacity-90 dark:bg-white dark:text-slate-900',
+                        'ctlClass' => 'inline-flex h-9 shrink-0 items-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900', 'stepClass' => 'grid h-9 w-7 shrink-0 place-items-center rounded-full hover:bg-current/15'])
                 @elseif ($t['add'])
                     <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white hover:opacity-90 dark:bg-white dark:text-slate-900" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}" aria-label="{{ $cartLabel }}" title="{{ $cartLabel }}" data-card-cart>{!! $cartIcon !!}</button>
                 @else
-                    <a href="{{ $t['url'] }}" class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white hover:opacity-90 dark:bg-white dark:text-slate-900" aria-label="{{ $cartLabel }}" title="{{ $cartLabel }}" data-card-cart data-product-link>{!! $cartIcon !!}</a>
+                    <a href="{{ $t['url'] }}" class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white hover:opacity-90 dark:bg-white dark:text-slate-900" aria-label="{{ $cartLabel }}" title="{{ $cartLabel }}" data-card-cart data-product-link data-quick="{{ $t['pid'] }}">{!! $cartIcon !!}</a>
                 @endif
             @endif
         </div>
@@ -169,10 +176,13 @@
             <div @class(['store-card-actions mt-auto w-full pt-3', 'hidden' => $c['cart'] === 'image'])>
                 @if ($out && ! $carReq)
                     <button type="button" class="btn btn-ghost w-full !py-2 text-sm" data-notify="{{ $t['pid'] }}" data-notify-short aria-pressed="false">{{ $cartLabel }}</button>
+                @elseif ($t['add'] && ! $carReq)
+                    @include('store.stepper', ['id' => $t['add'], 'stock' => $t['stock'], 'label' => $cartLabel, 'attrs' => 'data-card-cart', 'addClass' => 'btn btn-primary w-full !py-2 text-sm',
+                        'ctlClass' => 'btn btn-primary w-full justify-between !px-1 !py-1 text-sm', 'stepClass' => 'grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-current/15'])
                 @elseif ($t['add'])
                     <button type="button" class="btn btn-primary w-full !py-2 text-sm" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}" data-card-cart><span data-card-cart-label>{{ $cartLabel }}</span></button>
                 @else
-                    <a href="{{ $t['url'] }}" class="btn {{ $carReq ? 'btn-primary' : 'btn-ghost' }} w-full !py-2 text-sm" data-card-cart data-product-link><span data-card-cart-label>{{ $cartLabel }}</span></a>
+                    <a href="{{ $t['url'] }}" class="btn {{ $carReq ? 'btn-primary' : 'btn-ghost' }} w-full !py-2 text-sm" data-card-cart data-product-link data-quick="{{ $t['pid'] }}"><span data-card-cart-label>{{ $cartLabel }}</span></a>
                 @endif
             </div>
         @endif

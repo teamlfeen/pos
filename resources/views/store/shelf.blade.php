@@ -24,7 +24,7 @@
     .sh-item img, .sh-item .sh-init { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 1.25rem; background: #fff; box-shadow: 0 26px 30px -18px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .06); -webkit-user-drag: none; pointer-events: none }
     .sh-item .sh-init { display: grid; place-items: center; border-radius: 1.25rem; font-size: 2.5rem; font-weight: 800; background: var(--color-brand-600); color: var(--color-on-brand, #fff) }
     .sh-item:focus-visible { outline: 2px solid currentColor; outline-offset: 6px; border-radius: 1rem }
-    .sh-name { font-weight: 800; letter-spacing: .01em; fill: currentColor; transition: opacity .35s ease }
+    .sh-name { font-weight: 800; fill: currentColor; transition: opacity .35s ease }
     .sh-name.is-out { opacity: 0 }
     .sh-deco { position: absolute; z-index: 0; width: calc(1.6rem * var(--k)); pointer-events: none; opacity: .9; animation: sh-float var(--d) ease-in-out var(--w) infinite alternate }
     .sh-deco svg { display: block; width: 100%; height: auto }
@@ -43,9 +43,29 @@
             const stage = root.querySelector('[data-sh-stage]'), items = [...root.querySelectorAll('[data-sh-item]')], infos = [...root.querySelectorAll('[data-sh-info]')];
             const dots = [...root.querySelectorAll('[data-sh-dot]')], name = root.querySelector('[data-sh-name]'), n = items.length, rtl = getComputedStyle(root).direction === 'rtl';
             let at = 0, timer = 0, idle = 0, seen = true;
-            // الاسم الطويل يصغر خطه حتى يتسع له المسار المنحني (90٪ من طوله)
-            const arc = root.querySelector('[data-sh-arc]'), text = name?.parentNode;
-            const fit = () => { if (!text || !arc) return; text.setAttribute('font-size', '34'); const room = arc.getTotalLength() * .9, len = text.getComputedTextLength(); if (len > room) text.setAttribute('font-size', (34 * room / len).toFixed(1)); };
+            // الاسم على المسار المنحني كلمةً كلمة (TAS-4280): WebKit (سفاري) يرسم حروف textPath منفصلة فتتفكك العربية وتنعكس،
+            // والحروف العربية لا تتصل إلا داخل الكلمة، فكل كلمة نص عادي يُشكَّل كاملًا ثم يوضع ويُدار على المنحنى (يعمل في كل المتصفحات).
+            // ترتيب الكلمات من اليمين حين يكون الاسم عربيًا، والاسم الطويل يصغر خطه حتى يتسع له المسار (90٪ من طوله)
+            const arc = root.querySelector('[data-sh-arc]'), text = name?.parentNode, words = root.querySelector('[data-sh-words]'), NS = 'http://www.w3.org/2000/svg';
+            const fit = () => {
+                if (!text || !arc || !words || !arc.getPointAtLength) return;
+                const parts = name.textContent.trim().split(/\s+/).filter(Boolean), ar = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+                let fs = 34;
+                const els = parts.map(w => { const t = document.createElementNS(NS, 'text'); t.textContent = w; t.setAttribute('text-anchor', 'middle'); t.setAttribute('font-size', fs); t.setAttribute('direction', ar.test(w) ? 'rtl' : 'ltr'); t.style.unicodeBidi = 'embed'; return t; });
+                words.replaceChildren(...els);
+                let widths = els.map(t => t.getComputedTextLength()), gapW = fs * .28;
+                const L = arc.getTotalLength(), total = () => widths.reduce((a, b) => a + b, 0) + gapW * (els.length - 1);
+                if (total() > L * .9) { const k = L * .9 / total(); fs *= k; gapW *= k; widths = widths.map(w => w * k); els.forEach(t => t.setAttribute('font-size', fs.toFixed(1))); }
+                const order = ar.test(name.textContent) ? els.map((_, i) => i).reverse() : els.map((_, i) => i);
+                let pos = (L - total()) / 2;
+                order.forEach(i => {
+                    const mid = pos + widths[i] / 2, pt = arc.getPointAtLength(mid), a = arc.getPointAtLength(Math.max(0, mid - 2)), b = arc.getPointAtLength(Math.min(L, mid + 2));
+                    els[i].setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)}) rotate(${(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI).toFixed(1)}) translate(0 -10)`);
+                    pos += widths[i] + gapW;
+                });
+                text.style.visibility = 'hidden';
+            };
+            fit(); document.fonts?.ready.then(fit);
             // الفرق الدائري بين المنتج والنشط في المجال [-n/2، n/2]، فيدور الرف بلا نهاية
             const gap = i => { let d = i - at; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; };
             function layout() {
@@ -69,7 +89,8 @@
                 layout();
                 infos.forEach((el, j) => el.hidden = j !== at);
                 dots.forEach((el, j) => el.setAttribute('aria-current', j === at ? 'true' : 'false'));
-                if (name) { name.classList.add('is-out'); setTimeout(() => { name.textContent = items[at].dataset.name; fit(); name.classList.remove('is-out'); }, reduce ? 0 : 180); }
+                const shown = words || name;
+                if (name) { shown.classList.add('is-out'); setTimeout(() => { name.textContent = items[at].dataset.name; fit(); shown.classList.remove('is-out'); }, reduce ? 0 : 180); }
                 if (user) { idle = Date.now(); }
             }
             const auto = +root.dataset.auto * 1000;
@@ -120,6 +141,7 @@
             <path id="{{ $arc }}" data-sh-arc d="M50 112 Q300 -6 550 112" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="1.5" stroke-dasharray="2 7" stroke-linecap="round"/>
             <circle cx="550" cy="112" r="4" fill="currentColor" opacity=".7"/>
             <text class="sh-name" font-size="34" dy="-10"><textPath href="#{{ $arc }}" startOffset="50%" text-anchor="middle" data-sh-name>{{ $tiles[0]['name'] }}</textPath></text>
+            <g class="sh-name" data-sh-words></g>
         </svg>
         <div class="sh-stage -mt-6 sm:-mt-10" data-sh-stage>
             {{-- الرف: قطع مكافئ أدناه في الوسط، وسطحه بتدرج خفيف تحته --}}
@@ -152,10 +174,13 @@
                         @if ($out)
                             <span class="inline-flex h-10 items-center rounded-full border border-current/25 px-5 text-sm font-semibold opacity-70">{{ __('نفدت الكمية') }}</span>
                         @elseif ($tile['add'])
-                            <button type="button" class="inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-bold {{ $btnClass }}" data-add="{{ $tile['add'] }}" data-stock="{{ $tile['stock'] }}">
-                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{ __('أضف للسلة') }}</button>
+                            {{-- بعد الإضافة يصير الزر عدادًا كما في بطاقات المشهد (طلب حسن IMG_6880، TAS-4280) --}}
+                            @include('store.stepper', ['id' => $tile['add'], 'stock' => $tile['stock'], 'label' => __('أضف للسلة'),
+                                'icon' => '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+                                'addClass' => 'inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-bold '.$btnClass,
+                                'ctlClass' => 'inline-flex h-10 min-w-36 items-center justify-between gap-1 rounded-full px-1 text-sm font-bold '.$btnClass, 'stepClass' => 'grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-current/15'])
                         @else
-                            <a href="{{ $tile['url'] }}" class="inline-flex h-10 items-center rounded-full px-5 text-sm font-bold {{ $btnClass }}">{{ __('اختر الخيارات') }}</a>
+                            <a href="{{ $tile['url'] }}" class="inline-flex h-10 items-center rounded-full px-5 text-sm font-bold {{ $btnClass }}" data-product-link data-quick="{{ $tile['pid'] }}">{{ __('اختر الخيارات') }}</a>
                         @endif
                     </div>
                 @endforeach

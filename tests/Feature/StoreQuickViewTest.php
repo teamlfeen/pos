@@ -98,7 +98,8 @@ class StoreQuickViewTest extends TestCase
         auth()->logout();
 
         $html = $this->get(route('store.products', [$this->store->slug]))->assertOk()->getContent();
-        $this->assertStringNotContainsString('data-quick=', $html);
-        $this->assertStringNotContainsString('id="quickDlg"', $html);
+        $this->assertStringNotContainsString('<button type="button" data-quick=', $html);
+        // النافذة نفسها باقية: «اختر الخيارات» يفتحها لوحةً من أسفل الشاشة (TAS-4280)
+        $this->assertStringContainsString('id="quickDlg"', $html);
     }
 }

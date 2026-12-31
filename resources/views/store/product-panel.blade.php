@@ -79,10 +79,10 @@
         if (e.data?.type === 'store:added') { shut(); window.Cart?.badge(); window.Cart?.toast(e.data.text); }
         if (e.data?.type === 'store:close') shut();
     });
-    // روابط المنتجات في البطاقات (الصورة والاسم و«اختر الخيارات»)؛ النقر مع Ctrl أو Cmd أو بالزر الأوسط يبقى صفحة في تبويب جديد
+    // روابط المنتجات في البطاقات (الصورة والاسم)، و«اختر الخيارات» يفتح العرض السريع (data-quick، TAS-4280)؛ النقر مع Ctrl أو Cmd أو بالزر الأوسط يبقى صفحة في تبويب جديد
     document.addEventListener('click', e => {
         const a = e.target.closest('a[data-product-link]');
-        if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (!a || a.hasAttribute('data-quick') || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault(); open(a.href, a.querySelector('img')?.alt || a.textContent.trim());
     });
 })();

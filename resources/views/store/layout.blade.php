@@ -780,11 +780,15 @@
         const out = v.stock !== null && v.stock <= 0, text = out ? __('نفدت الكمية') : v.add ? __('أضف للسلة') : __('اختر الخيارات');
         card.querySelectorAll('[data-card-cart]').forEach(b => {
             if (b.tagName === 'A') b.href = v.url;
+            // العداد (TAS-4280) يتبع المنتج المختار: زر الزيادة والإنقاص والعدد
+            const w = b.closest('[data-stepper]');
+            if (w && v.add) { w.dataset.stepper = v.add; w.querySelector('[data-step-dec]').dataset.stepDec = v.add; w.querySelector('[data-cart-qty]').dataset.cartQty = v.add; Object.assign(w.querySelector('[data-step-inc]').dataset, {add: v.add, stock: v.stock === null ? '' : v.stock}); } else if (w) w.dataset.stepper = '0';
             if (v.add && !out) { b.dataset.add = v.add; b.dataset.stock = v.stock === null ? '' : v.stock; b.classList.replace('btn-ghost', 'btn-primary'); } else delete b.dataset.add;
             b.classList.toggle('opacity-50', out); b.classList.toggle('pointer-events-none', out);
             const label = b.querySelector('[data-card-cart-label]');
             label ? label.textContent = text : b.setAttribute('aria-label', text);
         });
+        window.Cart?.badge();
     };
     document.addEventListener('click', e => { const sw = e.target.closest('[data-swatch]'); if (sw) pickSwatch(sw); });
     document.addEventListener('pointerover', e => {
@@ -981,7 +985,8 @@
     </script>
     @if (($quickView ?? false) || ($lightbox ?? false))@include('store.lightbox')@endif
     @if (($quickView ?? false) || ($picker ?? false))@include('store.variant-picker')@endif
-    @if ($quickView ?? false)@include('store.quick-view')@endif
+    {{-- العرض السريع: زر «!» في البطاقات حين يفعّله التاجر، و«اختر الخيارات» يفتحه دائمًا لوحةً من أسفل الشاشة فيختار العميل ويضيف دون مغادرة الصفحة (طلب حسن IMG_6881، TAS-4280) --}}
+    @unless ($embed)@include('store.quick-view')@endunless
     @if ($embed)
         {{-- داخل اللوحة أو النافذة (TAS-2925): الصورة أقصر لتظهر البيانات، والروابط تفتح في الصفحة الأصلية، وEsc يغلق اللوحة --}}
         <style>.store-embed #mainImg, .store-embed #noImg { max-height: 44vh; } .store-embed [data-product] { row-gap: 1.25rem; } .store-embed #thumbs:empty { display: none; }</style>

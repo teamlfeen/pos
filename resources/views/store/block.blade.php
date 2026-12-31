@@ -595,7 +595,7 @@
                                                 $act = function (array $tile, string $cls, bool $small = false) {
                                                     $out = $tile['stock'] !== null && $tile['stock'] <= 0;
                                                     if ($out) return '<span class="'.$cls.' bg-white/15 font-semibold">'.e(__('نفدت الكمية')).'</span>';
-                                                    if (! $tile['add']) return '<a href="'.e($tile['url']).'" class="'.$cls.' bg-white font-bold text-slate-900 hover:bg-slate-100">'.e(__('اختر الخيارات')).'</a>';
+                                                    if (! $tile['add']) return '<a href="'.e($tile['url']).'" class="'.$cls.' bg-white font-bold text-slate-900 hover:bg-slate-100" data-product-link data-quick="'.e($tile['pid']).'">'.e(__('اختر الخيارات')).'</a>';
                                                     // بعد الإضافة يصير الزر حذفًا (أو إنقاصًا) والعدد وزيادة (طلب حسن، chat:59834)
                                                     $id = e($tile['add']); $stock = e($tile['stock']);
                                                     $svg = fn (string $d, string $attr = '') => '<svg class="h-4 w-4" '.$attr.' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'.$d.'"/></svg>';
