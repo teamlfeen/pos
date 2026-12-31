@@ -361,8 +361,9 @@ trait FinanceTools
     {
         [$from, $to] = $this->period($a);
         $tz = config('app.display_timezone');
-        $start = Carbon::parse($from, $tz)->startOfDay()->utc();
-        $end = Carbon::parse($to, $tz)->endOfDay()->utc();
+        // issued_at محفوظ بتوقيت التطبيق، فتُحوَّل حدود اليوم إليه لا إلى UTC
+        $start = Carbon::parse($from, $tz)->startOfDay()->setTimezone(config('app.timezone'));
+        $end = Carbon::parse($to, $tz)->endOfDay()->setTimezone(config('app.timezone'));
         $branch = $this->branchByRef($a['branch'] ?? null);
         $party = filled($a['party'] ?? null) ? $this->party($a['party']) : null;
         $q = Invoice::with(['party', 'branch:id,name'])->where('establishment_id', $this->grant->establishment_id)->whereIn('status', ['issued', 'cancelled'])

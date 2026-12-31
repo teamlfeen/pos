@@ -181,6 +181,20 @@ class StoreMarketingTest extends TestCase
         $this->get(route('online-stores.marketing', [$this->store, 'tab' => 'catalog']))->assertOk()->assertSee('data-mk-link="ramadan" data-clicks="1"', false);
     }
 
+    /** طلب في آخر ساعات اليوم بتوقيت العرض يدخل تقرير اليوم نفسه (كانت الحدود تُحوَّل إلى UTC فيسقط ما بعد 21:00) */
+    public function test_late_evening_orders_count_in_the_same_day_report(): void
+    {
+        $this->travelTo(now(config('app.display_timezone'))->setTime(23, 30));
+        $this->carry($this->get($this->url('show').'?utm_source=facebook&utm_medium=paid_social&utm_campaign=late')->assertOk());
+        $this->order()->assertCreated();
+        $order = OnlineOrder::where('online_store_id', $this->store->id)->latest('id')->firstOrFail();
+        $today = now(config('app.display_timezone'))->toDateString();
+
+        $report = \App\Marketing\MarketingReport::for($this->store, $today, $today, null);
+        $this->assertSame(1, $report['totals']['orders']);
+        $this->assertTrue($report['recent']->contains('id', $order->id));
+    }
+
     public function test_order_source_journey_and_roas_report(): void
     {
         // زيارة من إعلان Google ثم من منشور إنستغرام: الطلب لآخر لمسة، والرحلة كاملة

@@ -25,8 +25,9 @@ class MarketingReport
             [$fromD, $toD] = [$toD, $fromD];
         }
         $platform = array_key_exists((string) $platform, self::PLATFORMS) ? $platform : null;
-        $start = Carbon::parse($fromD, $tz)->startOfDay()->utc();
-        $end = Carbon::parse($toD, $tz)->endOfDay()->utc();
+        // حدود اليوم بتوقيت العرض، محوّلة إلى توقيت التطبيق الذي تُحفظ به created_at (لا إلى UTC، وإلا سقطت آخر ساعات اليوم)
+        $start = Carbon::parse($fromD, $tz)->startOfDay()->setTimezone(config('app.timezone'));
+        $end = Carbon::parse($toD, $tz)->endOfDay()->setTimezone(config('app.timezone'));
 
         $orders = OnlineOrder::query()->where('online_store_id', $store->id)->whereBetween('created_at', [$start, $end])
             ->whereNotIn('status', [...OnlineOrder::UNPAID, 'cancelled'])
