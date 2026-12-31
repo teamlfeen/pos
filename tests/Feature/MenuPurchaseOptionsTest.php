@@ -161,7 +161,7 @@ class MenuPurchaseOptionsTest extends TestCase
     public function test_old_saved_design_gets_new_blocks_on_top_and_hidden_contacts_and_header_search(): void
     {
         $d = MenuDesign::clean(['order' => ['popular', 'menu', 'features', 'cats', 'note']]);
-        $this->assertSame(['ways', 'search', 'contact', 'popular', 'menu', 'slides', 'features', 'offers', 'cats', 'note'], $d['order']);
+        $this->assertSame(['ways', 'search', 'contact', 'popular', 'menu', 'slides', 'features', 'offers', 'builder', 'cats', 'note'], $d['order']);
         $this->assertSame(['scroll', 'header', 'page', 'brand'], [$d['cats_mode'], $d['search'], $d['contact']['pos'], $d['logo']['src']]);
         // التواصل والشعار والتنقل لا تتغير بتبديل القالب
         $kept = MenuDesign::applyTemplate(['cats_mode' => 'single', 'contact' => ['pos' => 'footer', 'instagram' => 'abc']], 'luxe');
