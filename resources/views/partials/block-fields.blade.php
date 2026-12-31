@@ -28,7 +28,7 @@
             divider: [['rule', 'select', O.lines], ['height', 'select', O.pads]],
             // المشهد بالتمرير (TAS-4253): المراحل عناصره، والزر يظهر في آخره
             scene: [['hint', 'hint', L.sceneHint], ['frames', 'scene'], ['frames_mobile', 'scene'], ['title', 'text'], ['text', 'textarea'], ['length', 'select', O.scene.lengths], ['fit', 'select', O.scene.fits],
-                ['spot', 'select', O.scene.spots], ['dim', 'check'], ['bar', 'check'], ['ticker', 'text'], ['button', 'text'], ['link', 'link'], ['items', 'items', [['title', 'text'], ['text', 'textarea'], ['product', 'product']]]],
+                ['spot', 'select', O.scene.spots], ['dim', 'check'], ['bar', 'check'], ['ticker', 'text'], ['button', 'text'], ['link', 'link'], ['items', 'items', [['title', 'text'], ['text', 'textarea'], ['product', 'product'], ['more', 'multi', null, it => !! it.product]]]],
             // الصورة التفاعلية (TAS-4256): النقاط تُوضع بالنقر على الصورة، وكل نقطة منتج أو عنوان ونص ورابط
             hotspots: [['title', 'text'], ['text', 'textarea'], ['image', 'image'], ['spots', 'spots'], ['list', 'select', O.spotLists],
                 ['items', 'items', [['x', 'spotpos'], ['product', 'product'], ['title', 'text'], ['text', 'textarea'], ['link', 'link']]]],
@@ -88,6 +88,11 @@
                     const dots = (obj.items || []).map((it, j) => `<span class="pointer-events-none absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-xs font-bold shadow-lg ring-2 ${armed === j ? 'bg-amber-400 text-slate-900 ring-white' : 'bg-white text-slate-900 ring-slate-900/70'}" style="left:${+it.x || 50}%;top:${+it.y || 50}%">${j + 1}</span>`).join('');
                     return `<div class="sm:col-span-2">${label}<button type="button" class="relative block w-full cursor-crosshair overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700" data-spots-pad aria-label="${esc(L.spotsHint)}"><img src="${u}" alt="" class="pointer-events-none block h-auto w-full select-none" draggable="false">${dots}</button>`
                         + `<p class="mt-1 text-xs ${armed !== null ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500'}">${esc(armed !== null ? L.spotsMove.replace(':n', armed + 1) : L.spotsHint)}</p></div>`;
+                }
+                case 'multi': {
+                    // اختيار عدة منتجات بلا شرط المصدر (منتجات المرحلة الأخرى في المشهد)
+                    const sel = obj[k] || [];
+                    return `<div class="sm:col-span-2">${label}<input type="search" class="input mb-1 h-9 text-sm" placeholder="${esc(L.search)}" data-filter-for="${id}"><select id="${id}" multiple size="5" class="input h-auto" ${data} data-multi>${O.products.filter(p => p.id !== obj.product).map(p => `<option value="${p.id}" ${sel.includes(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select><p class="mt-1 text-xs text-slate-500">${esc(L.chosen.replace(':n', sel.length))} · Ctrl/⌘</p></div>`;
                 }
                 case 'spotpos': {
                     const j = +path.split('.').pop();
@@ -193,29 +198,20 @@
             } finally { URL.revokeObjectURL(src); }
         }
 
-        // صور المراحل (طلب حسن: صور حقيقية بحركة): الأولى للعنوان ثم صورة لكل مرحلة. كل صورة تملأ الإطار بنسبة الجهاز (16:9 أو 9:16)، وتقترب ببطء وتنزاح قليلًا،
-        // ثم تذوب في التالية خلال آخر ربع من جزئها. فتقع كل مرحلة على صورتها لأن المراحل موزعة على المشهد بالتساوي.
+        // صور المراحل (طلب حسن #14): الأولى للعنوان ثم صورة لكل مرحلة، تُرفع بدقتها (أطول ضلع حتى 2560 بكسل) بلا قص ولا تقريب،
+        // والمتجر يرسم منها حيًّا التقريب الهادئ والذوبان بينها مع التمرير، فتبقى واضحة على أي شاشة وأخف من مئات الإطارات.
         async function photoFrames(list, cap, onp) {
-            const imgs = [];
-            for (const f of list) {
+            const out = [];
+            for (const [i, f] of list.entries()) {
                 const src = URL.createObjectURL(f);
-                try { imgs.push(await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; })); } catch (e) { throw new Error('image'); }
-            }
-            const c = document.createElement('canvas'), W = aspect >= 1 ? 1280 : Math.round(1280 * aspect), H = aspect >= 1 ? Math.round(1280 / aspect) : 1280;
-            c.width = W; c.height = H;
-            const ctx = c.getContext('2d'), type = c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
-            const P = imgs.length, n = Math.max(24, Math.min(cap, P * 20)), out = [];
-            const draw = (img, k, u, alpha) => {
-                const s = Math.max(W / img.naturalWidth, H / img.naturalHeight) * (1.04 + 0.1 * u), w = img.naturalWidth * s, h = img.naturalHeight * s;
-                const dx = (k % 2 ? 1 : -1) * (w - W) * 0.25 * (u - 0.5); // انزياح هادئ يتبدل اتجاهه بين الصور
-                ctx.globalAlpha = alpha; ctx.drawImage(img, (W - w) / 2 + dx, (H - h) / 2, w, h); ctx.globalAlpha = 1;
-            };
-            for (let i = 0; i < n; i++) {
-                const x = i / (n - 1) * P, k = Math.min(P - 1, Math.floor(x)), u = Math.min(1, x - k);
-                draw(imgs[k], k, u, 1);
-                if (k < P - 1 && u > 0.75) draw(imgs[k + 1], k + 1, 0, (u - 0.75) / 0.25);
-                out.push(await new Promise(ok => c.toBlob(ok, type, 0.82)));
-                onp((i + 1) / n);
+                let img;
+                try { img = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }); } catch (e) { throw new Error('image'); }
+                const k = Math.min(1, 2560 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+                c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(src);
+                const type = c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
+                out.push(await new Promise(ok => c.toBlob(ok, type, 0.88)));
+                onp((i + 1) / list.length);
             }
             return out;
         }

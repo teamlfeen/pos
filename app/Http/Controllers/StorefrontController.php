@@ -1338,7 +1338,12 @@ class StorefrontController extends Controller
             }
             if ($b['type'] === 'scene') {
                 // منتج كل مرحلة من الكتالوج المعروض (المخفي أو المحذوف يسقط وتبقى المرحلة)
-                $b['items'] = array_map(fn ($it) => ['tile' => ($it['product'] ?? null) ? $tiles->first(fn ($t) => $t['pid'] === $it['product']) : null] + $it, $b['items']);
+                $b['items'] = array_map(function ($it) use ($tiles) {
+                    $ids = array_values(array_filter([$it['product'] ?? null, ...($it['more'] ?? [])]));
+                    $list = array_values(array_filter(array_map(fn ($id) => $tiles->first(fn ($t) => $t['pid'] === $id), $ids)));
+
+                    return ['tile' => $list[0] ?? null, 'tiles' => $list] + $it;
+                }, $b['items']);
             }
             if ($b['type'] === 'testimonials' && $b['source'] === 'reviews') {
                 $b['items'] = ProductReview::where('online_store_id', $store->id)->where('status', 'published')->where('rating', '>=', 4)->whereNotNull('body')
@@ -1354,7 +1359,7 @@ class StorefrontController extends Controller
     /** مشهد بالتمرير فيه منتج لمرحلة واحدة على الأقل (يحتاج الكتالوج) */
     private static function sceneProducts(array $blocks): bool
     {
-        return collect($blocks)->contains(fn ($b) => $b['type'] === 'scene' && array_filter(array_column($b['items'], 'product')));
+        return collect($blocks)->contains(fn ($b) => $b['type'] === 'scene' && collect($b['items'])->contains(fn ($it) => ($it['product'] ?? null) || ($it['more'] ?? [])));
     }
 
     /** الصورة التفاعلية (TAS-4256) تظهر للزوار بصورتها ونقطة واحدة على الأقل */

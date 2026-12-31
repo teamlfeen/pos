@@ -224,6 +224,43 @@ class StoreHotspotsMotionTest extends TestCase
         $this->followingRedirects()->get($page->url($this->store).'?lang=en')->assertOk()->assertSee('Specialty coffee');
     }
 
+    public function test_a_stage_with_several_products_shows_tilted_cards_with_their_cart_count(): void
+    {
+        // طلب حسن #13 و#15: أنواع البن بطاقات مائلة، وعدد المنتج في السلة على زره، والمنتج أسفل المشهد في الجوال
+        [$a, $b, $c] = OnlineOrderService::catalogQuery($this->store)->whereNull('parent_id')->where('price', '>', 0)->whereDoesntHave('variants')->orderBy('id')->limit(3)->get()->all();
+        $page = $this->page([[
+            'type' => 'scene', 'title' => 'من الرف', 'frames' => $this->frames(3),
+            'items' => [['title' => 'اختر بنّك', 'product' => $a->public_id, 'more' => [$b->public_id, $c->public_id, $a->public_id, 'bad id!', 'ZZZZZZZZZZZZ', 'YYYYYYYYYYYY']], ['title' => 'منتج واحد', 'product' => $b->public_id]],
+        ]]);
+        $items = $page->blocks[0]['items'];
+        $this->assertSame([$b->public_id, $c->public_id, 'ZZZZZZZZZZZZ'], $items[0]['more']); // بلا تكرار المنتج الأساسي ولا معرّف غير صالح، وحتى 3
+        $this->assertSame([], $items[1]['more']);
+
+        $html = $this->get($page->url($this->store))->assertOk()->getContent();
+        $this->assertSame(3, substr_count($html, 'class="scene-fan-card')); // المنتج غير الموجود في الكتالوج يسقط
+        $this->assertStringContainsString('--r:-7deg;--y:12px;--d:0ms', $html);
+        $this->assertStringContainsString('--r:7deg;--y:12px;--d:180ms', $html);
+        foreach ([$a, $b, $c] as $p) {
+            $this->assertStringContainsString('data-cart-qty="'.$p->id.'"', $html);
+        }
+        $this->assertStringContainsString("document.querySelectorAll('[data-cart-qty]')", $html);
+        $this->assertStringContainsString('scene-prods pointer-events-none absolute inset-x-3 bottom-4', $html); // الجوال: أسفل المشهد
+        $this->assertStringContainsString('max-sm:pb-64', $html); // والنصوص فوق البطاقات
+    }
+
+    public function test_stage_photos_are_drawn_live_from_full_resolution_without_zoom_at_start(): void
+    {
+        // طلب حسن #14: من 2 إلى 12 صورة تُرسم حيّة بدقتها، والإطار يبدأ بحجمه الطبيعي
+        $html = $this->get($this->page([['type' => 'scene', 'title' => 'مشهد', 'frames' => $this->frames(3)]])->url($this->store))->assertOk()->getContent();
+        $this->assertStringContainsString('const photos = n >= 2 && n <= 12;', $html);
+        $this->assertStringContainsString('scale(${(1 + q * (photos ? 0.04 : 0.1)).toFixed(4)})', $html);
+        $this->assertStringNotContainsString('1.02 + q * 0.12', $html);
+
+        $png = UploadedFile::fake()->image('wide.png', 3000, 1500);
+        $path = $this->actingAs($this->owner)->post(route('online-stores.pages.frames', $this->store), ['frames' => [$png]])->assertOk()->json('paths.0');
+        $this->assertSame([2560, 1280], array_slice(getimagesizefromstring(Storage::disk('local')->get($path)), 0, 2)); // لا تُصغَّر إلى 1600
+    }
+
     public function test_scene_without_stage_products_does_not_load_the_catalog_or_cards(): void
     {
         $page = $this->page([['type' => 'scene', 'title' => 'مشهد', 'frames' => $this->frames(2), 'items' => [['title' => 'مرحلة']]]]);

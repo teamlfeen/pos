@@ -25434,5 +25434,6 @@
     "كيس يمتلئ": "Filling bag",
     "يسحب العميل المنتجات إلى علبة أو طبق أو كيس ويرى المجموع، ثم يضيفها إلى السلة معًا": "Customers drag products into a box, plate or bag, watch the total, then add them to the cart together",
     "يضع العميل المنتجات في الوعاء بالسحب أو بالضغط، ويرى المجموع يتغير، ثم يضيفها إلى السلة معًا. تظهر هنا المنتجات التي تُضاف مباشرة (بلا خيارات إجبارية).": "Customers drag or tap products into it, watch the total change, then add them all to the cart. Only products that can be added directly (no required options) appear here.",
-    "يُضاف إلى السلة": "Goes to the cart"
+    "يُضاف إلى السلة": "Goes to the cart",
+    "منتجات أخرى معه (تظهر بطاقات مائلة، حتى 3)": "Other products with it (shown as tilted cards, up to 3)"
 }

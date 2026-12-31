@@ -719,6 +719,9 @@
         function badge() {
             const n = count();
             document.querySelectorAll('[data-cart-count]').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); });
+            // عدد المنتج نفسه في السلة على زر إضافته (بطاقات المشهد بالتمرير، طلب حسن #13)
+            const qs = document.querySelectorAll('[data-cart-qty]');
+            if (qs.length) { const c = read(); qs.forEach(b => { const q = ofProduct(c, b.dataset.cartQty); b.textContent = q; b.hidden = !q; }); }
         }
         // extra = {mods: [أرقام الخيارات], note, label: نص الخيارات, plus: زيادة السعر للوحدة}
         function add(id, qty = 1, stock = null, extra = null) {

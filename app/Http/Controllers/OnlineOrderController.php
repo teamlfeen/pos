@@ -1884,7 +1884,8 @@ class OnlineOrderController extends Controller
             'frames' => ['required', 'array', 'min:1', 'max:'.self::FRAMES_PER_BATCH],
             'frames.*' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ]);
-        $paths = array_map(fn ($f) => ProductImage::storePageImage($store->establishment_id, $f), $request->file('frames'));
+        // صور مراحل المشهد تبقى بدقتها حتى 2560 بكسل كي تُرسم واضحة على الشاشات الكبيرة (طلب حسن #14)، وإطارات الفيديو أصغر من ذلك أصلًا
+        $paths = array_map(fn ($f) => ProductImage::storePageImage($store->establishment_id, $f, 2560), $request->file('frames'));
 
         return response()->json(['paths' => $paths]);
     }

@@ -131,10 +131,10 @@ class ProductImage
     }
 
     /** صورة قسم في صفحات المتجر بالأقسام (TAS-2837): حتى 1600 بكسل */
-    public static function storePageImage(int $establishmentId, UploadedFile $file): string
+    public static function storePageImage(int $establishmentId, UploadedFile $file, int $max = 1600): string
     {
         $path = 'store-pages/'.$establishmentId.'/'.Str::lower(Str::random(16)).'.webp';
-        Storage::disk('local')->put($path, self::encode($file, 1600, self::isTransparent($file)));
+        Storage::disk('local')->put($path, self::encode($file, $max, self::isTransparent($file)));
 
         return $path;
     }
