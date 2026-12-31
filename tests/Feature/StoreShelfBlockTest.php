@@ -43,7 +43,11 @@ class StoreShelfBlockTest extends TestCase
     /** @return Collection<int, Product> منتجات بسيطة بسعر تُضاف مباشرة */
     private function products(int $n = 4): Collection
     {
-        return OnlineOrderService::catalogQuery($this->store)->whereNull('parent_id')->where('price', '>', 0)->whereDoesntHave('variants')->whereDoesntHave('modifierGroups')->orderBy('id')->limit($n)->get();
+        $ps = OnlineOrderService::catalogQuery($this->store)->whereNull('parent_id')->where('price', '>', 0)->whereDoesntHave('variants')->whereDoesntHave('modifierGroups')->orderBy('id')->limit($n)->get();
+        // مبيعات بيانات العينة عشوائية فقد تُنفد صنفًا فيظهر «نفدت الكمية» بدل زر الإضافة: رصيد ثابت يجعل الاختبار حتميًا
+        \Illuminate\Support\Facades\DB::table('stock_levels')->whereIn('product_id', $ps->pluck('id'))->update(['quantity' => 50]);
+
+        return $ps;
     }
 
     private function page(array $blocks): StorePage
