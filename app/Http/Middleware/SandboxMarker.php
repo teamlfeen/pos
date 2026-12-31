@@ -24,7 +24,9 @@ class SandboxMarker
         if (str_starts_with($type, 'text/html') && is_string($html) && ($at = strripos($html, '</body>')) !== false) {
             $badge = '<div data-sandbox-badge style="position:fixed;bottom:8px;inset-inline-start:8px;z-index:2147483647;pointer-events:none;'
                 .'background:#000;color:#fff;font:600 11px/1.6 system-ui,sans-serif;padding:2px 8px;border-radius:6px;opacity:.85">'
-                .e(__('بيئة التجربة')).'</div><style>@media print{[data-sandbox-badge]{display:none}}</style>';
+                .e(__('بيئة التجربة')).'</div><style>@media print{[data-sandbox-badge]{display:none}}'
+                // فوق شريط التنقل السفلي للمتجر في الجوال، فلا يغطي أول عنصر فيه (طلب حسن، chat:59859)
+                .'@media (max-width:1023.98px){body:has(>[data-bnav]) [data-sandbox-badge]{bottom:calc(var(--bnav-h) + 8px)!important}}</style>';
             $response->setContent(substr_replace($html, $badge, $at, 0));
         }
 

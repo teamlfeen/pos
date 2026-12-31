@@ -85,7 +85,12 @@
         const order = (n) => { const out = [0, n - 1], seen = new Set(out); for (let step = 2 ** Math.ceil(Math.log2(n)); step >= 1; step /= 2) for (let i = 0; i < n; i += step) if (! seen.has(i)) { seen.add(i); out.push(i); } return out; };
         // أعلى المشهد تحت رأس المتجر الملتصق، وأسفله فوق شريط التنقل السفلي في الجوال، فيبقى المشهد كله ظاهرًا
         const top = () => { const h = document.querySelector('[data-store-header]'); if (! h || getComputedStyle(h).position !== 'sticky' || ! h.offsetHeight) return 0; return Math.max(0, Math.round(h.getBoundingClientRect().bottom)); };
-        const bottom = () => { const n = document.querySelector('[data-bnav]'); if (! n || ! n.offsetHeight || ! ['fixed', 'sticky'].includes(getComputedStyle(n).position)) return 0; return Math.max(0, Math.min(n.offsetHeight, Math.round(innerHeight - n.getBoundingClientRect().top))); };
+        // شريط التنقل السفلي: الملاصق بالحافة يقتطع من المشهد، والعائم (عائم وزجاجي وكبسولة) يطفو فوقه فيظهر المشهد خلفه وحوله،
+        // وما في أسفل المشهد (البطاقات والتقدم والتلميح) يرتفع فوقه بـ --scene-under (طلب حسن، chat:59859)
+        const navOver = () => { const n = document.querySelector('[data-bnav]'); if (! n || ! n.offsetHeight || ! ['fixed', 'sticky'].includes(getComputedStyle(n).position)) return 0; return Math.max(0, Math.min(n.offsetHeight, Math.round(innerHeight - n.getBoundingClientRect().top))); };
+        const navFloats = () => ['floating', 'glass', 'island'].includes(document.querySelector('[data-bnav]')?.dataset.bnavStyle);
+        const bottom = () => navFloats() ? 0 : navOver();
+        const under = () => navFloats() ? navOver() : 0;
         function init(el) {
             // الفيديو العمودي للجوال إن رفعه التاجر، والشاشة عمودية
             const cfg = JSON.parse(el.dataset.scene), $ = (s) => el.querySelector(s);
@@ -99,7 +104,7 @@
             // فتبقى واضحة على أي شاشة، والأولى تظهر كاملة بلا تقريب حتى يبدأ التمرير. وأكثر منها = إطارات متتابعة (فيديو)
             const photos = n >= 2 && n <= 12;
             const imgs = new Array(n);
-            let loaded = 0, cur = 0, drawn = -1, raf = 0, active = -1;
+            let loaded = 0, cur = 0, drawn = -1, raf = 0, active = -1, ctaOn = false;
             const S = { el, size, kick };
             // التحميل: 6 طلبات معًا بالترتيب التدريجي
             const queue = order(n);
@@ -117,10 +122,10 @@
                     glued = true; const gap = section.getBoundingClientRect().top - (document.querySelector('[data-store-header]')?.getBoundingClientRect().bottom ?? 0);
                     if (gap > 0 && gap < 80) section.style.marginTop = -gap + 'px';
                 }
-                el.style.setProperty('--scene-top', t + 'px'); el.style.setProperty('--scene-h', (innerHeight - t - bottom()) + 'px');
+                el.style.setProperty('--scene-top', t + 'px'); el.style.setProperty('--scene-h', (innerHeight - t - bottom()) + 'px'); el.style.setProperty('--scene-under', under() + 'px');
                 const dpr = Math.min(devicePixelRatio || 1, 2);
                 canvas.width = Math.round(stage.clientWidth * dpr); canvas.height = Math.round(stage.clientHeight * dpr);
-                drawn = -1; kick();
+                drawn = -1; kick(); lift(active);
             }
             // الصورة الطولية على شاشة عريضة تظهر كاملة وواضحة فوق خلفية منها مموهة،
             // والقريبة منها تملأ الشاشة. التمويه بتصغير الصورة ثم تكبيرها (يعمل على كل المتصفحات)
@@ -155,6 +160,15 @@
                 if (poster) poster.style.visibility = 'hidden';
                 drawn = i;
             }
+            // في الجوال تنزل النصوص فوق بطاقات مرحلتها مباشرة بمسافة 20 بكسل (طلب حسن، chat:59859)، ومكان الزر لا يُحجز إلا حين يظهر في آخر المشهد
+            const prodsBox = $('.scene-prods');
+            function lift(i) {
+                if (! prodsBox) return;
+                const p = prods.find(x => +x.dataset.sceneProd === i);
+                if (! p || innerWidth >= 640) { stage.style.removeProperty('--scene-pb'); return; }
+                const cardTop = prodsBox.offsetTop + prodsBox.offsetHeight - p.offsetHeight, btn = cta && ! cta.hasAttribute('data-on') ? cta.offsetHeight + 24 : 0;
+                stage.style.setProperty('--scene-pb', Math.max(0, stage.clientHeight - cardTop + 20 - btn) + 'px');
+            }
             const ratio = () => { const r = el.getBoundingClientRect(), total = el.offsetHeight - stage.offsetHeight; return total > 0 ? Math.min(1, Math.max(0, (stage.getBoundingClientRect().top - r.top) / total)) : 0; };
             function text(q) {
                 // المراحل تتقاسم المشهد بالتساوي فتوافق مراحل الفيديو، والأخيرة تبقى حتى النهاية ومعها الزر
@@ -162,6 +176,7 @@
                 if (i !== active) {
                     steps.forEach((s, j) => s.toggleAttribute('data-on', j === i)); dots.forEach((d, j) => d.toggleAttribute('data-on', j === i));
                     prods.forEach(p => p.toggleAttribute('data-on', +p.dataset.sceneProd === i));
+                    lift(i);
                     if (num) num.textContent = String(i + 1).padStart(2, '0');
                     active = i;
                 }
@@ -169,7 +184,7 @@
                 // يبدأ من حجمه الطبيعي (بلا تقريب قبل التمرير، طلب حسن #14)
                 if (media) media.style.transform = `scale(${(1 + q * (photos ? 0.04 : 0.1)).toFixed(4)}) translateY(${(-q * 1.5).toFixed(2)}%)`;
                 if (ticker) ticker.style.transform = `translate3d(${((rtl ? 1 : -1) * (5 + q * 45)).toFixed(2)}%,0,0)`;
-                cta?.toggleAttribute('data-on', q > Math.max(0.82, (steps.length - 1) / Math.max(1, steps.length) + 0.02));
+                if (cta && cta.toggleAttribute('data-on', q > Math.max(0.82, (steps.length - 1) / Math.max(1, steps.length) + 0.02)) !== ctaOn) { ctaOn = ! ctaOn; lift(active); }
                 if (bar) bar.style.transform = `scaleX(${q})`;
                 if (hint) hint.style.opacity = q < 0.02 ? 1 : 0;
             }
@@ -513,7 +528,7 @@
                             <div class="scene-vignette pointer-events-none absolute inset-0" aria-hidden="true"></div>
                             {{-- شريط نص ضخم مفرّغ يتحرك أفقيًا مع التمرير --}}
                             @if ($ticker)
-                                <div class="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden" aria-hidden="true">
+                                <div @class(['pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden', 'max-sm:top-[24%]' => $hasProds]) aria-hidden="true">
                                     <div class="scene-ticker whitespace-nowrap font-black leading-none will-change-transform" data-scene-ticker>@for ($k = 0; $k < 4; $k++)<span>{{ $ticker }}</span><span class="scene-star">✦</span>@endfor</div>
                                 </div>
                             @endif
@@ -525,7 +540,8 @@
                                     <span class="text-xs font-bold tabular-nums tracking-widest opacity-50">{{ str_pad((string) count($steps), 2, '0', STR_PAD_LEFT) }}</span>
                                 </div>
                             @endif
-                            <div @class(['relative flex w-full flex-col px-6 py-14 sm:px-20 sm:py-16', 'max-sm:pb-40' => $hasProds && ! $hasFan, 'max-sm:pb-64' => $hasFan, 'justify-end' => $b['spot'] === 'bottom', 'justify-center' => $b['spot'] === 'center', 'justify-start' => $b['spot'] === 'top', 'items-center' => $s['align'] === 'center', 'items-end' => $s['align'] === 'end', 'sm:items-start sm:text-start' => $hasProds])>
+                            {{-- في الجوال مع المنتجات: النصوص أسفل المشهد فوق البطاقات مباشرة، والشريط المفرّغ فوقها (طلب حسن، chat:59859) --}}
+                            <div @class(['relative flex w-full flex-col px-6 pt-14 pb-[calc(3.5rem+var(--scene-under,0px))] sm:px-20 sm:pt-16 sm:pb-[calc(4rem+var(--scene-under,0px))]', 'max-sm:pb-[var(--scene-pb,10rem)] max-sm:transition-[padding] max-sm:duration-500' => $hasProds && ! $hasFan, 'max-sm:pb-[var(--scene-pb,17rem)] max-sm:transition-[padding] max-sm:duration-500' => $hasFan, 'max-sm:justify-end' => $hasProds, 'justify-end' => $b['spot'] === 'bottom', 'justify-center' => $b['spot'] === 'center', 'justify-start' => $b['spot'] === 'top', 'items-center' => $s['align'] === 'center', 'items-end' => $s['align'] === 'end', 'sm:items-start sm:text-start' => $hasProds])>
                                 <div @class(['grid w-full max-w-2xl', 'sm:max-w-xl lg:max-w-2xl' => $hasProds]) data-scene-steps>
                                     @foreach ($steps as $i => $st)
                                         <div class="scene-step" @if ($i === 0) data-on @endif data-scene-step>
@@ -542,7 +558,7 @@
                             {{-- منتج كل مرحلة: بطاقة زجاجية تدخل مع مرحلتها، فيها العلامة والسعر وزر الإضافة إلى السلة --}}
                             @if ($hasProds)
                                 {{-- في الجوال أسفل المشهد تحت النصوص (طلب حسن #15)، وعلى الشاشات الأوسع على جانبه --}}
-                                <div @class(['scene-prods pointer-events-none absolute inset-x-3 bottom-6 z-[2] sm:inset-x-auto sm:bottom-auto sm:end-10 sm:top-1/2 sm:-translate-y-1/2 lg:end-16', 'sm:w-72 lg:w-80' => ! $hasFan, 'sm:w-[25rem] lg:w-[28rem]' => $hasFan]) data-scene-prods>
+                                <div @class(['scene-prods pointer-events-none absolute inset-x-3 bottom-[calc(var(--scene-under,0px)+1.5rem)] z-[2] sm:inset-x-auto sm:bottom-auto sm:end-10 sm:top-1/2 sm:-translate-y-1/2 lg:end-16', 'sm:w-72 lg:w-80' => ! $hasFan, 'sm:w-[25rem] lg:w-[28rem]' => $hasFan]) data-scene-prods>
                                     @foreach ($steps as $i => $st)
                                         @if ($st['tiles'])
                                             @php
@@ -599,11 +615,11 @@
                                     @endforeach
                                 </div>
                             @endif
-                            <div @class(["pointer-events-none absolute inset-x-0 bottom-4 flex justify-center transition-opacity duration-500", "max-sm:top-4 max-sm:bottom-auto" => $hasProds]) data-scene-hint aria-hidden="true">
+                            <div @class(["pointer-events-none absolute inset-x-0 bottom-[calc(var(--scene-under,0px)+1rem)] flex justify-center transition-opacity duration-500", "max-sm:top-4 max-sm:bottom-auto" => $hasProds]) data-scene-hint aria-hidden="true">
                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur"><svg class="h-4 w-4 animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>{{ __('مرّر لمشاهدة المشهد') }}</span>
                             </div>
                             <span class="pointer-events-none absolute end-4 top-4 hidden rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white tabular-nums backdrop-blur" data-scene-load></span>
-                            @if ($b['bar'])<div class="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15"><div class="h-full origin-left bg-white/90 rtl:origin-right" style="transform:scaleX(0)" data-scene-bar></div></div>@endif
+                            @if ($b['bar'])<div class="pointer-events-none absolute inset-x-0 bottom-[var(--scene-under,0px)] h-1 bg-white/15"><div class="h-full origin-left bg-white/90 rtl:origin-right" style="transform:scaleX(0)" data-scene-bar></div></div>@endif
                         </div>
                     </div>
                 @endif

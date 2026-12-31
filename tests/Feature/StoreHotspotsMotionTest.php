@@ -248,9 +248,13 @@ class StoreHotspotsMotionTest extends TestCase
         }
         $this->assertStringContainsString("document.querySelectorAll('[data-stepper]')", $html);
         $this->assertStringContainsString("e.target.closest('[data-step-dec]')", $html);
-        $this->assertStringContainsString('scene-prods pointer-events-none absolute inset-x-3 bottom-6', $html); // الجوال: أسفل المشهد بمسافة فوق شريط التنقل
+        $this->assertStringContainsString('scene-prods pointer-events-none absolute inset-x-3 bottom-[calc(var(--scene-under,0px)+1.5rem)]', $html); // الجوال: أسفل المشهد بمسافة فوق شريط التنقل (والعائم فوقه)
         $this->assertStringContainsString('.scene-prods { display: grid; align-items: end }', $html);
-        $this->assertStringContainsString('max-sm:pb-64', $html); // والنصوص فوق البطاقات
+        // والنصوص أسفل المشهد فوق بطاقات مرحلتها مباشرة (chat:59859): المسافة يحسبها lift من ارتفاع البطاقات
+        $this->assertStringContainsString('max-sm:pb-[var(--scene-pb,17rem)]', $html);
+        $this->assertStringContainsString('max-sm:justify-end', $html);
+        $this->assertStringContainsString("stage.style.setProperty('--scene-pb'", $html);
+        $this->assertStringContainsString("const navFloats = () => ['floating', 'glass', 'island']", $html); // الشريط العائم يطفو فوق المشهد
     }
 
     public function test_stage_photos_are_drawn_live_from_full_resolution_without_zoom_at_start(): void

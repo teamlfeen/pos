@@ -33,6 +33,11 @@
         .store-bnav-notch.store-bnav-raised .store-bnav-logo > b { box-shadow: 0 8px 20px -6px rgb(15 23 42 / .35); }
         /* زجاجي «Liquid Glass» (TAS-3681): شفاف بتمويه وتشبّع قويين فوق المحتوى، ولمعة علوية وحافة داخلية فاتحة كالزجاج،
            وعلى المتصفحات بلا backdrop-filter تصير الخلفية شبه معتمة (92% على الأقل، أو معتمة بلا color-mix) فيبقى النص مقروءًا */
+        /* العناصر أغمق من الافتراضي لأن الزجاج يمرر ألوان ما خلفه، فتبقى مقروءة فوق الصور الداكنة والفاتحة (طلب حسن، chat:59859)؛ ولون التاجر يغلبه */
+        .store-bnav-glass { --bn-fg: var(--color-slate-800); }
+        .dark .store-bnav-glass { --bn-fg: var(--color-slate-100); }
+        .store-bnav-glass .store-bnav-item { text-shadow: 0 1px 1px rgb(255 255 255 / .35); }
+        .dark .store-bnav-glass .store-bnav-item { text-shadow: 0 1px 2px rgb(0 0 0 / .45); }
         .store-bnav-glass .store-bnav-bar { backdrop-filter: blur(24px) saturate(190%); -webkit-backdrop-filter: blur(24px) saturate(190%); border-color: color-mix(in srgb, var(--color-white) 55%, transparent);
             background-image: linear-gradient(180deg, rgb(255 255 255 / .38), rgb(255 255 255 / .06) 55%, rgb(255 255 255 / .14));
             box-shadow: var(--bn-sh), inset 0 1px 0 rgb(255 255 255 / .65), inset 0 -1px 0 rgb(255 255 255 / .18); }

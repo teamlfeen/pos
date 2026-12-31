@@ -50,6 +50,8 @@ class SandboxEnvironmentTest extends TestCase
 
         $r = $this->get('/login')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
         $this->assertStringContainsString('data-sandbox-badge', $r->getContent());
+        // وفوق شريط التنقل السفلي للمتجر في الجوال (chat:59859)
+        $this->assertStringContainsString('body:has(>[data-bnav]) [data-sandbox-badge]{bottom:calc(var(--bnav-h) + 8px)!important}', $r->getContent());
         $this->assertStringContainsString('بيئة التجربة', $r->getContent());
         $this->getJson('/api/v1/ping')->assertHeader('X-Robots-Tag', 'noindex, nofollow')->assertDontSee('data-sandbox-badge', false);
     }
