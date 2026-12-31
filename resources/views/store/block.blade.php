@@ -33,6 +33,19 @@
     [data-scene].is-static { height: auto !important }
     [data-scene].is-static [data-scene-stage] { position: relative; min-height: var(--scene-h, 100svh); height: auto !important }
     [data-scene].is-static [data-scene-steps] { gap: 1.5rem }
+    /* المشهد الأفقي (TAS-4279): المرحلة القادمة تدخل من جانب والسابقة تخرج من الآخر حسب اتجاه اللغة، ومعها بطاقاتها وكلماتها */
+    [data-dir=h] { --sd: 1 } [dir=rtl] [data-dir=h] { --sd: -1 }
+    [data-dir=h] .scene-step { transform: translateX(calc(var(--sd) * 45%)); transition: opacity .7s ease, transform .85s cubic-bezier(.2, .8, .2, 1) }
+    [data-dir=h] .scene-step[data-past] { transform: translateX(calc(var(--sd) * -45%)) }
+    [data-dir=h] .scene-step[data-on] { transform: none }
+    [data-dir=h] .sw > span { transform: translateX(calc(var(--sd) * 1.5em)); opacity: 0; transition: transform .8s cubic-bezier(.2, .75, .2, 1) calc(var(--i) * 60ms), opacity .6s ease calc(var(--i) * 60ms) }
+    [data-dir=h] .scene-step[data-on] .sw > span { transform: none; opacity: 1 }
+    [data-dir=h] .scene-sub { transform: translateX(calc(var(--sd) * 2rem)) }
+    [data-dir=h] .scene-step[data-on] .scene-sub { transform: none }
+    [data-dir=h] .scene-prod, [dir=rtl] [data-dir=h] .scene-prod { transform: translateX(calc(var(--sd) * 115%)) rotate(calc(var(--sd) * 4deg)); transition: opacity .6s ease, transform .85s cubic-bezier(.2, .8, .2, 1) }
+    [data-dir=h] .scene-prod[data-past], [dir=rtl] [data-dir=h] .scene-prod[data-past] { transform: translateX(calc(var(--sd) * -115%)) rotate(calc(var(--sd) * -4deg)) }
+    [data-dir=h] .scene-prod[data-on], [dir=rtl] [data-dir=h] .scene-prod[data-on] { transform: none }
+    [data-dir=h] .scene-dot { transition: width .35s ease, background .35s ease } [data-dir=h] .scene-dot[data-on] { height: 6px; width: 26px }
     [data-scene].is-static .scene-step, [data-scene].is-static .scene-cta { grid-area: auto; opacity: 1; transform: none; pointer-events: auto }
     [data-scene].is-static [data-scene-hint] { display: none }
     /* المشهد بعرض الشاشة كاملًا (TAS-4256): --vw عرض الصفحة بلا شريط التمرير */
@@ -99,7 +112,19 @@
             const stage = $('[data-scene-stage]'), canvas = $('[data-scene-canvas]'), ctx = canvas.getContext('2d'), poster = $('[data-scene-poster]');
             const steps = [...el.querySelectorAll('[data-scene-step]')], cta = $('[data-scene-cta]'), bar = $('[data-scene-bar]'), hint = $('[data-scene-hint]'), load = $('[data-scene-load]');
             const media = $('[data-scene-media]'), ticker = $('[data-scene-ticker]'), num = $('[data-scene-num]'), dots = [...el.querySelectorAll('[data-scene-dot]')], prods = [...el.querySelectorAll('[data-scene-prod]')];
-            const rtl = getComputedStyle(el).direction === 'rtl';
+            const rtl = getComputedStyle(el).direction === 'rtl', horiz = el.dataset.dir === 'h';
+            // الأفقي: السحب الجانبي باللمس أو بلوحة اللمس يتقدم بالمشهد كما يفعل التمرير (نحو المرحلة القادمة من جهة دخولها)
+            if (horiz && ! reduce) {
+                let tx = null, ty = 0;
+                stage.addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+                stage.addEventListener('touchmove', e => {
+                    if (tx === null) return;
+                    const x = e.touches[0].clientX, y = e.touches[0].clientY, dx = x - tx;
+                    if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(y - ty)) { scrollBy(0, (rtl ? dx : -dx) * 2.2); tx = x; ty = y; }
+                }, { passive: true });
+                stage.addEventListener('touchend', () => tx = null, { passive: true });
+                stage.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); scrollBy(0, rtl ? -e.deltaX : e.deltaX); } }, { passive: false });
+            }
             // من 2 إلى 12 صورة = صور المراحل بدقتها الأصلية (طلب حسن #14): تُرسم حيّة على canvas بتقريب هادئ وذوبان بينها،
             // فتبقى واضحة على أي شاشة، والأولى تظهر كاملة بلا تقريب حتى يبدأ التمرير. وأكثر منها = إطارات متتابعة (فيديو)
             const photos = n >= 2 && n <= 12;
@@ -177,15 +202,16 @@
                 // المراحل تتقاسم المشهد بالتساوي فتوافق مراحل الفيديو، والأخيرة تبقى حتى النهاية ومعها الزر
                 const i = steps.length ? Math.min(steps.length - 1, Math.floor(Math.min(q, 0.9999) * steps.length)) : -1;
                 if (i !== active) {
-                    steps.forEach((s, j) => s.toggleAttribute('data-on', j === i)); dots.forEach((d, j) => d.toggleAttribute('data-on', j === i));
-                    prods.forEach(p => p.toggleAttribute('data-on', +p.dataset.sceneProd === i));
+                    steps.forEach((s, j) => { s.toggleAttribute('data-on', j === i); s.toggleAttribute('data-past', j < i); }); dots.forEach((d, j) => d.toggleAttribute('data-on', j === i));
+                    prods.forEach(p => { p.toggleAttribute('data-on', +p.dataset.sceneProd === i); p.toggleAttribute('data-past', +p.dataset.sceneProd < i); });
                     lift(i);
                     if (num) num.textContent = String(i + 1).padStart(2, '0');
                     active = i;
                 }
                 // تكبير بطيء للإطار، والشريط النصي ينزلق مع التمرير
                 // يبدأ من حجمه الطبيعي (بلا تقريب قبل التمرير، طلب حسن #14)
-                if (media) media.style.transform = `scale(${(1 + q * (photos ? 0.04 : 0.1)).toFixed(4)}) translateY(${(-q * 1.5).toFixed(2)}%)`;
+                // والأفقي (TAS-4279) تنتقل فيه الصورة جانبيًا مع المراحل، مكبّرة قليلًا كي لا تظهر حوافها
+                if (media) media.style.transform = horiz ? `scale(1.14) translateX(${((rtl ? 1 : -1) * (q * 10 - 5)).toFixed(2)}%)` : `scale(${(1 + q * (photos ? 0.04 : 0.1)).toFixed(4)}) translateY(${(-q * 1.5).toFixed(2)}%)`;
                 if (ticker) ticker.style.transform = `translate3d(${((rtl ? 1 : -1) * (5 + q * 45)).toFixed(2)}%,0,0)`;
                 if (cta && cta.toggleAttribute('data-on', q > Math.max(0.82, (steps.length - 1) / Math.max(1, steps.length) + 0.02)) !== ctaOn) { ctaOn = ! ctaOn; lift(active); }
                 if (bar) bar.style.transform = `scaleX(${q})`;
@@ -520,7 +546,7 @@
                 @if (! $frames)
                     @if ($preview)<div class="mx-4 rounded-2xl border border-dashed border-current/30 p-10 text-center text-sm sm:mx-0">{{ __('ارفع فيديو أو صورًا متتابعة ليظهر المشهد.') }}</div>@endif
                 @else
-                    <div class="relative" style="height:calc(var(--scene-h,100svh) * {{ $B::SCENE_SCREENS[$b['length']] }})" data-scene="{{ json_encode(['frames' => $frames, 'mobile' => $mobileFrames, 'fit' => $b['fit']]) }}">
+                    <div class="relative" style="height:calc(var(--scene-h,100svh) * {{ $B::SCENE_SCREENS[$b['length']] }})" data-dir="{{ $b['dir'] ?? 'v' }}" data-scene="{{ json_encode(['frames' => $frames, 'mobile' => $mobileFrames, 'fit' => $b['fit']]) }}">
                         <div @class(['sticky flex overflow-hidden', 'bg-black text-white' => ! $stageBg, 'text-white' => $stageBg && ! $s['color']]) style="top:var(--scene-top,0px);height:var(--scene-h,100svh);{{ $stageBg }}{{ $s['color'] ? 'color:'.$s['color'].';' : '' }}" data-scene-stage>
                             {{-- الإطار يكبر ببطء مع التمرير (Ken Burns) --}}
                             <div class="absolute inset-0 will-change-transform" data-scene-media>
@@ -537,7 +563,8 @@
                             @endif
                             @if (count($steps) > 1)
                                 {{-- رقم المرحلة ونقاطها --}}
-                                <div class="pointer-events-none absolute start-4 top-1/2 z-[1] hidden -translate-y-1/2 flex-col items-center gap-3 sm:flex sm:start-8" aria-hidden="true">
+                                {{-- والأفقي صف في أعلى المشهد (TAS-4279) --}}
+                                <div @class(['pointer-events-none absolute z-[1] hidden items-center gap-3 sm:flex', 'start-4 top-1/2 -translate-y-1/2 flex-col sm:start-8' => ($b['dir'] ?? 'v') !== 'h', 'inset-x-0 top-6 flex-row justify-center' => ($b['dir'] ?? 'v') === 'h']) aria-hidden="true">
                                     <span class="text-xs font-bold tabular-nums tracking-widest opacity-80" data-scene-num>01</span>
                                     @foreach ($steps as $i => $st)<span class="scene-dot" @if ($i === 0) data-on @endif data-scene-dot></span>@endforeach
                                     <span class="text-xs font-bold tabular-nums tracking-widest opacity-50">{{ str_pad((string) count($steps), 2, '0', STR_PAD_LEFT) }}</span>
@@ -619,7 +646,7 @@
                                 </div>
                             @endif
                             <div @class(["pointer-events-none absolute inset-x-0 bottom-[calc(var(--scene-under,0px)+1rem)] flex justify-center transition-opacity duration-500", "max-sm:top-4 max-sm:bottom-auto" => $hasProds]) data-scene-hint aria-hidden="true">
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur"><svg class="h-4 w-4 animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>{{ __('مرّر لمشاهدة المشهد') }}</span>
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">@if (($b['dir'] ?? 'v') === 'h')<svg class="h-4 w-4 animate-pulse rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>{{ __('مرّر أو اسحب جانبًا لمشاهدة المشهد') }}@else<svg class="h-4 w-4 animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>{{ __('مرّر لمشاهدة المشهد') }}@endif</span>
                             </div>
                             <span class="pointer-events-none absolute end-4 top-4 hidden rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white tabular-nums backdrop-blur" data-scene-load></span>
                             @if ($b['bar'])<div class="pointer-events-none absolute inset-x-0 bottom-[var(--scene-under,0px)] h-1 bg-white/15"><div class="h-full origin-left bg-white/90 rtl:origin-right" style="transform:scaleX(0)" data-scene-bar></div></div>@endif

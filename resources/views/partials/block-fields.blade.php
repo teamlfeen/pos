@@ -27,7 +27,7 @@
             gallery: [['title', 'text'], ['cols', 'select', { 1: '1', 2: '2', 3: '3', 4: '4' }], ['shape', 'select', O.shapes], ['items', 'items', [['image', 'image'], ['caption', 'text'], ['link', 'link']]]],
             divider: [['rule', 'select', O.lines], ['height', 'select', O.pads]],
             // المشهد بالتمرير (TAS-4253): المراحل عناصره، والزر يظهر في آخره
-            scene: [['hint', 'hint', L.sceneHint], ['frames', 'scene'], ['frames_mobile', 'scene'], ['title', 'text'], ['text', 'textarea'], ['length', 'select', O.scene.lengths], ['fit', 'select', O.scene.fits],
+            scene: [['hint', 'hint', L.sceneHint], ['frames', 'scene'], ['frames_mobile', 'scene'], ['title', 'text'], ['text', 'textarea'], ['length', 'select', O.scene.lengths], ['dir', 'select', O.scene.dirs], ['fit', 'select', O.scene.fits],
                 ['spot', 'select', O.scene.spots], ['dim', 'check'], ['bar', 'check'], ['ticker', 'text'], ['button', 'text'], ['link', 'link'], ['items', 'items', [['title', 'text'], ['text', 'textarea'], ['product', 'product'], ['more', 'multi', null, it => !! it.product]]]],
             // الصورة التفاعلية (TAS-4256): النقاط تُوضع بالنقر على الصورة، وكل نقطة منتج أو عنوان ونص ورابط
             hotspots: [['title', 'text'], ['text', 'textarea'], ['image', 'image'], ['spots', 'spots'], ['list', 'select', O.spotLists],
@@ -56,7 +56,7 @@
             if (type === 'hotspots') Object.assign(b, { items: [], list: 'side' });
             if (type === 'builder') Object.assign(b, { source: 'best', products: [], shape: 'box', slots: 6, till: 'register', fill: 'full', style: { ...b.style, align: 'center' } });
             if (type === 'shelf') Object.assign(b, { source: 'best', products: [], deco: 'none', auto: 5, style: { ...b.style, bg: 'dark', align: 'center' } });
-            if (type === 'scene') Object.assign(b, { frames: [], frames_mobile: [], length: 'md', fit: 'cover', spot: 'bottom', dim: true, bar: true, style: { ...b.style, align: 'center' } });
+            if (type === 'scene') Object.assign(b, { frames: [], frames_mobile: [], length: 'md', dir: 'v', fit: 'cover', spot: 'bottom', dim: true, bar: true, style: { ...b.style, align: 'center' } });
             return b;
         };
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

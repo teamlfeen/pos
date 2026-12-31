@@ -25454,5 +25454,9 @@
     "بلا تدوير تلقائي": "No auto-rotate",
     "اختر منتجات لتظهر على الرف.": "Choose products to show on the shelf.",
     "المنتج السابق": "Previous product",
-    "المنتج التالي": "Next product"
+    "المنتج التالي": "Next product",
+    "أفقي (يمين ويسار)": "Horizontal (left and right)",
+    "اتجاه المشهد": "Scene direction",
+    "مرّر أو اسحب جانبًا لمشاهدة المشهد": "Scroll or swipe sideways to watch the scene",
+    "عمودي (إلى الأسفل)": "Vertical (downward)"
 }

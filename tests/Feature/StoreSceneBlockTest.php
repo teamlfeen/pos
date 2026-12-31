@@ -123,6 +123,25 @@ class StoreSceneBlockTest extends TestCase
         $this->assertSame('From bean to cup', StorePageBlocks::t($b, 'title'));
     }
 
+    /** اتجاه المشهد (TAS-4279، طلب حسن chat:59897): العمودي افتراضي، والأفقي تنزلق فيه المراحل يمينًا ويسارًا ويُسحب جانبيًا */
+    public function test_scene_direction_is_saved_and_the_horizontal_scene_slides_sideways(): void
+    {
+        $paths = $this->frames(3);
+        $items = [['title' => 'التحميص'], ['title' => 'الطحن']];
+        $this->assertSame('v', $this->page([['type' => 'scene', 'title' => 'رحلة', 'frames' => $paths, 'dir' => 'diagonal', 'items' => $items]])->blocks[0]['dir']);
+
+        $page = $this->page([['type' => 'scene', 'title' => 'رحلة', 'frames' => $paths, 'dir' => 'h', 'items' => $items]]);
+        $this->assertSame('h', $page->blocks[0]['dir']);
+        $html = $this->get($page->url($this->store))->assertOk()->assertSee('data-dir="h"', false)->assertSee(__('مرّر أو اسحب جانبًا لمشاهدة المشهد'))->assertDontSee(__('مرّر لمشاهدة المشهد'))->getContent();
+        $this->assertStringContainsString('inset-x-0 top-6 flex-row justify-center', $html); // نقاط المراحل صف في الأعلى
+        $this->assertStringContainsString("[data-dir=h] .scene-step[data-past] { transform: translateX(calc(var(--sd) * -45%)) }", $html);
+        $this->assertStringContainsString("s.toggleAttribute('data-past', j < i)", $html);
+        $this->assertStringContainsString("scrollBy(0, (rtl ? dx : -dx) * 2.2)", $html); // السحب الجانبي يتقدم بالمشهد
+
+        $v = $this->get($this->page([['type' => 'scene', 'title' => 'رحلة', 'frames' => $paths, 'items' => $items]])->url($this->store))->assertOk()->assertSee('data-dir="v"', false)->assertSee(__('مرّر لمشاهدة المشهد'))->getContent();
+        $this->assertStringContainsString('start-4 top-1/2 -translate-y-1/2 flex-col sm:start-8', $v);
+    }
+
     public function test_portrait_phones_get_the_optional_mobile_video(): void
     {
         [$wide, $tall] = [$this->frames(3), $this->frames(2)];

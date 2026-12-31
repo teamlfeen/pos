@@ -103,6 +103,9 @@ class StorePageBlocks
 
     public const SCENE_SPOTS = ['bottom' => 'أسفل المشهد', 'center' => 'وسط المشهد', 'top' => 'أعلى المشهد'];
 
+    /** اتجاه المشهد (TAS-4279): المراحل تتبدل في مكانها مع التمرير، أو تنزلق يمينًا ويسارًا كأنها صفحات أفقية */
+    public const SCENE_DIRS = ['v' => 'عمودي (إلى الأسفل)', 'h' => 'أفقي (يمين ويسار)'];
+
     /** الصورة التفاعلية (TAS-4256): قائمة المنتجات المرقمة بجانب الصورة أو تحتها، أو الصورة وحدها */
     public const SPOT_LISTS = ['side' => 'بجانب الصورة', 'below' => 'تحت الصورة', 'none' => 'الصورة وحدها'];
 
@@ -285,6 +288,7 @@ class StorePageBlocks
             $out['length'] = isset(self::SCENE_LENGTHS[$b['length'] ?? '']) ? $b['length'] : 'md';
             $out['fit'] = isset(self::SCENE_FITS[$b['fit'] ?? '']) ? $b['fit'] : 'cover';
             $out['spot'] = isset(self::SCENE_SPOTS[$b['spot'] ?? '']) ? $b['spot'] : 'bottom';
+            $out['dir'] = isset(self::SCENE_DIRS[$b['dir'] ?? '']) ? $b['dir'] : 'v';
             $out['dim'] = (bool) ($b['dim'] ?? true);
             $out['bar'] = (bool) ($b['bar'] ?? true);
         }
@@ -460,7 +464,7 @@ class StorePageBlocks
             // قسما «صور» و«فاصل» (TAS-3757)
             'caption' => __('نص تحت الصورة'), 'rule' => __('شكل الفاصل'),
             // المشهد بالتمرير (TAS-4253)
-            'frames' => __('الفيديو أو الصور المتتابعة'), 'frames_mobile' => __('فيديو أو صور للجوال (اختياري)'), 'length' => __('طول المشهد'), 'fit' => __('عرض الإطار'), 'spot' => __('موضع النصوص'),
+            'frames' => __('الفيديو أو الصور المتتابعة'), 'frames_mobile' => __('فيديو أو صور للجوال (اختياري)'), 'length' => __('طول المشهد'), 'fit' => __('عرض الإطار'), 'spot' => __('موضع النصوص'), 'dir' => __('اتجاه المشهد'),
             'dim' => __('تعتيم خفيف تحت النصوص'), 'bar' => __('شريط التقدم أسفل المشهد'),
             'sceneHint' => __('ارفع فيديو قصيرًا (من 4 إلى 12 ثانية) بحركة كاميرا هادئة، أو صورًا حقيقية بترتيب أسمائها (من 2 إلى 12): الأولى للعنوان ثم صورة لكل مرحلة، فنصنع منها حركة تقريب هادئة وانتقالًا متدرجًا بينها. نجهّز الإطارات في جهازك، فيتقدم المشهد مع تمرير الزائر ويرجع معه. وكل مرحلة تظهر في جزء من المشهد بالترتيب، ثم يظهر الزر في آخره.'),
             'pickVideo' => __('اختر فيديو أو صورًا'), 'replaceVideo' => __('استبدال'), 'frameCount' => __(':n إطار'), 'extracting' => __('جارٍ استخراج الإطارات… :p٪'),
@@ -498,7 +502,7 @@ class StorePageBlocks
             'lines' => $tr(self::DIVIDER_LINES), 'shapes' => $tr(self::GALLERY_SHAPES),
             'spotLists' => $tr(self::SPOT_LISTS), 'builder' => ['shapes' => $tr(self::BUILDER_SHAPES), 'tills' => $tr(self::BUILDER_TILLS), 'fills' => $tr(self::BUILDER_FILLS), 'slots' => array_combine(self::BUILDER_SLOTS, self::BUILDER_SLOTS)], 'anims' => $tr(StoreMotion::TITLE_ANIMS),
             'shelf' => ['decos' => $tr(self::SHELF_DECOS), 'autos' => collect(self::SHELF_AUTOS)->mapWithKeys(fn ($n) => [$n => $n ? __(':n ثوانٍ', ['n' => $n]) : __('بلا تدوير تلقائي')])->all()],
-            'scene' => ['lengths' => $tr(self::SCENE_LENGTHS), 'fits' => $tr(self::SCENE_FITS), 'spots' => $tr(self::SCENE_SPOTS), 'max' => self::MAX_FRAMES],
+            'scene' => ['lengths' => $tr(self::SCENE_LENGTHS), 'fits' => $tr(self::SCENE_FITS), 'spots' => $tr(self::SCENE_SPOTS), 'dirs' => $tr(self::SCENE_DIRS), 'max' => self::MAX_FRAMES],
             'types' => $tr(self::TYPES), 'bgs' => $tr(self::BGS), 'aligns' => $tr(self::ALIGNS), 'pads' => $tr(self::PADS), 'sources' => $tr(self::SOURCES), 'reviewSources' => $tr(self::REVIEW_SOURCES), 'afterEnd' => $tr(self::AFTER_END),
             // خيارات الخط الزمني في قسم «خطوات مرقمة» (TAS-3301)
             'tl' => ['layout' => $tr(StoreLook::STEP_LAYOUTS), 'marker' => $tr(StoreLook::STEP_MARKERS), 'shape' => $tr(StoreLook::STEP_SHAPES), 'size' => $tr(StoreLook::STEP_SIZES), 'line' => $tr(StoreLook::STEP_LINES), 'tone' => $tr(StoreLook::STEP_COLORS)],
