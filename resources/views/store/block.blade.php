@@ -47,7 +47,8 @@
     .scene-ticker > span { padding-inline: .25em } .scene-star { color: rgba(255, 255, 255, .22); font-size: .4em; vertical-align: middle }
     .scene-dot { width: 6px; height: 6px; border-radius: 9999px; background: rgba(255, 255, 255, .35); transition: height .35s ease, background .35s ease }
     .scene-dot[data-on] { height: 26px; background: #fff }
-    .scene-prods { display: grid } .scene-prod { grid-area: 1 / 1; opacity: 0; transform: translateX(2.5rem) rotate(4deg) scale(.94); transition: opacity .55s ease, transform .7s cubic-bezier(.2, .75, .2, 1); pointer-events: none }
+    /* بطاقات المراحل في خلية واحدة: في الجوال تستقر أسفلها فوق شريط التنقل (ولو كانت بطاقات مرحلة أخرى أطول)، وعلى الجانب في المنتصف */
+    .scene-prods { display: grid; align-items: end } @media (min-width: 640px) { .scene-prods { align-items: center } } .scene-prod { grid-area: 1 / 1; opacity: 0; transform: translateX(2.5rem) rotate(4deg) scale(.94); transition: opacity .55s ease, transform .7s cubic-bezier(.2, .75, .2, 1); pointer-events: none }
     [dir=rtl] .scene-prod { transform: translateX(-2.5rem) rotate(-4deg) scale(.94) }
     .scene-prod[data-on], [dir=rtl] .scene-prod[data-on] { opacity: 1; transform: none; pointer-events: auto }
     .scene-prod[data-on] .scene-prod-in { animation: scene-bob 6s ease-in-out infinite }
@@ -541,7 +542,7 @@
                             {{-- منتج كل مرحلة: بطاقة زجاجية تدخل مع مرحلتها، فيها العلامة والسعر وزر الإضافة إلى السلة --}}
                             @if ($hasProds)
                                 {{-- في الجوال أسفل المشهد تحت النصوص (طلب حسن #15)، وعلى الشاشات الأوسع على جانبه --}}
-                                <div @class(['scene-prods pointer-events-none absolute inset-x-3 bottom-4 z-[2] sm:inset-x-auto sm:bottom-auto sm:end-10 sm:top-1/2 sm:-translate-y-1/2 lg:end-16', 'sm:w-72 lg:w-80' => ! $hasFan, 'sm:w-[25rem] lg:w-[28rem]' => $hasFan]) data-scene-prods>
+                                <div @class(['scene-prods pointer-events-none absolute inset-x-3 bottom-6 z-[2] sm:inset-x-auto sm:bottom-auto sm:end-10 sm:top-1/2 sm:-translate-y-1/2 lg:end-16', 'sm:w-72 lg:w-80' => ! $hasFan, 'sm:w-[25rem] lg:w-[28rem]' => $hasFan]) data-scene-prods>
                                     @foreach ($steps as $i => $st)
                                         @if ($st['tiles'])
                                             @php
@@ -549,8 +550,17 @@
                                                     $out = $tile['stock'] !== null && $tile['stock'] <= 0;
                                                     if ($out) return '<span class="'.$cls.' bg-white/15 font-semibold">'.e(__('نفدت الكمية')).'</span>';
                                                     if (! $tile['add']) return '<a href="'.e($tile['url']).'" class="'.$cls.' bg-white font-bold text-slate-900 hover:bg-slate-100">'.e(__('اختر الخيارات')).'</a>';
-                                                    return '<button type="button" class="'.$cls.' relative bg-white font-bold text-slate-900 hover:bg-slate-100" data-add="'.e($tile['add']).'" data-stock="'.e($tile['stock']).'"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'.e($small ? __('أضف') : __('أضف للسلة'))
-                                                        .'<span class="absolute -top-2.5 end-1 grid h-6 min-w-6 place-items-center rounded-full bg-brand-600 px-1.5 text-xs font-extrabold text-on-brand tabular-nums shadow ring-2 ring-white" data-cart-qty="'.e($tile['add']).'" hidden></span></button>';
+                                                    // بعد الإضافة يصير الزر حذفًا (أو إنقاصًا) والعدد وزيادة (طلب حسن، chat:59834)
+                                                    $id = e($tile['add']); $stock = e($tile['stock']);
+                                                    $svg = fn (string $d, string $attr = '') => '<svg class="h-4 w-4" '.$attr.' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'.$d.'"/></svg>';
+                                                    $step = 'grid aspect-square h-full shrink-0 place-items-center rounded-full hover:bg-slate-100';
+                                                    return '<div class="contents" data-stepper="'.$id.'">'
+                                                        .'<button type="button" class="'.$cls.' bg-white font-bold text-slate-900 hover:bg-slate-100" data-add="'.$id.'" data-stock="'.$stock.'" data-step-add>'.$svg('M12 5v14M5 12h14').e($small ? __('أضف') : __('أضف للسلة')).'</button>'
+                                                        .'<div class="'.$cls.' justify-between bg-white px-1! font-bold text-slate-900" data-step-ctl hidden>'
+                                                        .'<button type="button" class="'.$step.'" data-step-dec="'.$id.'" aria-label="'.e(__('إنقاص الكمية')).'">'.$svg('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', 'data-step-trash').$svg('M5 12h14', 'data-step-minus hidden').'</button>'
+                                                        .'<span class="min-w-6 text-center tabular-nums" data-cart-qty="'.$id.'">0</span>'
+                                                        .'<button type="button" class="'.$step.'" data-add="'.$id.'" data-stock="'.$stock.'" aria-label="'.e(__('زيادة الكمية')).'">'.$svg('M12 5v14M5 12h14').'</button>'
+                                                        .'</div></div>';
                                                 };
                                                 $priceOf = fn (array $tile) => $tile['offer'] ?? $tile['price'];
                                                 $wasOf = fn (array $tile) => $tile['offer'] !== null ? ($tile['price'] > $tile['offer'] ? $tile['price'] : null) : ($tile['was'] ?? null);
@@ -570,7 +580,7 @@
                                                     </div>
                                                 @else
                                                     {{-- عدة منتجات: بطاقات مائلة كأوراق في اليد، والمرور أو اللمس يعدّل البطاقة ويرفعها --}}
-                                                    <div class="scene-fan flex items-end justify-center">
+                                                    <div class="scene-fan flex items-end justify-center max-sm:pb-4">
                                                         @foreach ($st['tiles'] as $k => $tile)
                                                             @php $off = $k - ($cnt - 1) / 2; $was = $wasOf($tile); @endphp
                                                             <div class="scene-fan-card flex w-[7.4rem] shrink-0 flex-col gap-1.5 rounded-2xl border border-white/25 bg-white/10 p-2 text-white shadow-2xl backdrop-blur-xl sm:w-36 sm:p-2.5 lg:w-40" style="--r:{{ $off * 7 }}deg;--y:{{ abs($off) * 12 }}px;--d:{{ $k * 90 }}ms">

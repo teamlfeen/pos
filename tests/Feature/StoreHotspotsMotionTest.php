@@ -241,10 +241,15 @@ class StoreHotspotsMotionTest extends TestCase
         $this->assertStringContainsString('--r:-7deg;--y:12px;--d:0ms', $html);
         $this->assertStringContainsString('--r:7deg;--y:12px;--d:180ms', $html);
         foreach ([$a, $b, $c] as $p) {
+            // بعد الإضافة: حذف أو إنقاص، والعدد، وزيادة
+            $this->assertStringContainsString('data-stepper="'.$p->id.'"', $html);
+            $this->assertStringContainsString('data-step-dec="'.$p->id.'"', $html);
             $this->assertStringContainsString('data-cart-qty="'.$p->id.'"', $html);
         }
-        $this->assertStringContainsString("document.querySelectorAll('[data-cart-qty]')", $html);
-        $this->assertStringContainsString('scene-prods pointer-events-none absolute inset-x-3 bottom-4', $html); // الجوال: أسفل المشهد
+        $this->assertStringContainsString("document.querySelectorAll('[data-stepper]')", $html);
+        $this->assertStringContainsString("e.target.closest('[data-step-dec]')", $html);
+        $this->assertStringContainsString('scene-prods pointer-events-none absolute inset-x-3 bottom-6', $html); // الجوال: أسفل المشهد بمسافة فوق شريط التنقل
+        $this->assertStringContainsString('.scene-prods { display: grid; align-items: end }', $html);
         $this->assertStringContainsString('max-sm:pb-64', $html); // والنصوص فوق البطاقات
     }
 

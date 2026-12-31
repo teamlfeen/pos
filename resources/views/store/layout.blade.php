@@ -719,9 +719,9 @@
         function badge() {
             const n = count();
             document.querySelectorAll('[data-cart-count]').forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); });
-            // عدد المنتج نفسه في السلة على زر إضافته (بطاقات المشهد بالتمرير، طلب حسن #13)
-            const qs = document.querySelectorAll('[data-cart-qty]');
-            if (qs.length) { const c = read(); qs.forEach(b => { const q = ofProduct(c, b.dataset.cartQty); b.textContent = q; b.hidden = !q; }); }
+            // بطاقات المشهد بالتمرير: «أضف للسلة» قبل الإضافة، وبعدها حذف (أو إنقاص فوق الواحد) والعدد وزيادة (طلب حسن، chat:59834)
+            const ws = document.querySelectorAll('[data-stepper]');
+            if (ws.length) { const c = read(); ws.forEach(w => { const q = ofProduct(c, w.dataset.stepper); w.querySelector('[data-step-add]').hidden = !!q; w.querySelector('[data-step-ctl]').hidden = !q; w.querySelector('[data-cart-qty]').textContent = q; w.querySelector('[data-step-trash]').toggleAttribute('hidden', q > 1); w.querySelector('[data-step-minus]').toggleAttribute('hidden', q <= 1); }); }
         }
         // extra = {mods: [أرقام الخيارات], note, label: نص الخيارات, plus: زيادة السعر للوحدة}
         function add(id, qty = 1, stock = null, extra = null) {
@@ -748,6 +748,9 @@
         document.addEventListener('click', e => {
             const b = e.target.closest('[data-add]');
             if (b) { e.preventDefault(); add(+b.dataset.add, 1, b.dataset.stock === '' || b.dataset.stock === undefined ? null : +b.dataset.stock); }
+            // إنقاص واحد من السطر البسيط للمنتج، وإلا من آخر سطر له
+            const d = e.target.closest('[data-step-dec]');
+            if (d) { e.preventDefault(); const c = read(), id = +d.dataset.stepDec, key = String(id) in c ? String(id) : Object.keys(c).filter(k => pid(k) === id).pop(); if (key) set(key, (+c[key] || 0) - 1); }
         });
         badge();
         // السلة تتغير من صفحة أخرى أو من اللوحة الجانبية (TAS-2925)
