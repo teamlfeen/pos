@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\ProductBranchPrice;
@@ -11,6 +12,7 @@ use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
 use App\Services\MenuPayments;
 use App\Services\MenuSlug;
+use App\Services\StorePageBlocks;
 use App\Support\Addons;
 use App\Support\CustomTheme;
 use App\Support\MenuArt;
@@ -214,6 +216,8 @@ class MenuSettingsController extends Controller
             // أصناف «العروض المختارة» (TAS-3166)
             'offerProducts' => Product::query()->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
                 ->orderBy('name')->limit(1500)->get(['id', 'name', 'name_en'])->map(fn ($p) => ['id' => $p->id, 'name' => $p->label()])->all(),
+            // أقسام «اصنع علبتك» (TAS-4283)
+            'builderCats' => Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->pluck('name', 'id')->all(),
         ]);
     }
 
@@ -331,13 +335,19 @@ class MenuSettingsController extends Controller
             'slides_add' => ['nullable', 'array', 'max:'.MenuDesign::SLIDES_MAX], 'slides_add.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB],
             'offers' => ['nullable', 'array'], 'offers.title' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX], 'offers.title_en' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX],
             'offers.ids' => ['nullable', 'array', 'max:'.MenuDesign::OFFERS_MAX], 'offers.ids.*' => ['integer', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
+            // «اصنع علبتك» (TAS-4283)
+            'builder' => ['nullable', 'array'], 'builder.category' => ['nullable', 'integer', Rule::exists('categories', 'id')->where('establishment_id', $est->id)],
+            'builder.title' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX], 'builder.title_en' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX],
+            'builder.text' => ['nullable', 'string', 'max:'.MenuDesign::BUILDER_TEXT_MAX], 'builder.text_en' => ['nullable', 'string', 'max:'.MenuDesign::BUILDER_TEXT_MAX],
+            'builder.shape' => ['nullable', Rule::in(array_keys(StorePageBlocks::BUILDER_SHAPES))], 'builder.stage' => ['nullable', Rule::in(array_keys(StorePageBlocks::BUILDER_STAGES))],
+            'builder.slots' => ['nullable', 'integer', Rule::in(StorePageBlocks::BUILDER_SLOTS)], 'builder.till' => ['nullable', Rule::in(array_keys(StorePageBlocks::BUILDER_TILLS))], 'builder.fill' => ['nullable', Rule::in(array_keys(StorePageBlocks::BUILDER_FILLS))],
             // «الأكثر طلبًا» (TAS-3636)
             'popular' => ['nullable', 'array'], 'popular.as' => ['nullable', Rule::in(array_keys(MenuDesign::POPULAR_AS))], 'popular.source' => ['nullable', Rule::in(array_keys(MenuDesign::POPULAR_SOURCES))], 'popular.limit' => ['nullable', 'integer', 'min:1', 'max:'.MenuDesign::POPULAR_MAX],
             'popular.title' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX], 'popular.title_en' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX],
             'popular.ids' => ['nullable', 'array', 'max:'.MenuDesign::POPULAR_MAX], 'popular.ids.*' => ['integer', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
             'block_style' => ['nullable', 'array'], ...collect(MenuDesign::STYLED_BLOCKS)->mapWithKeys(fn ($k) => ["block_style.$k" => ['nullable', Rule::in(array_keys(MenuDesign::BLOCK_STYLES))]])->all(),
         ], [], [
-            'slides_add.*' => __('صورة الشريحة'), 'offers.ids' => __('العروض المختارة'), 'offers.title' => __('عنوان العروض'), 'offers.title_en' => __('عنوان العروض بالإنجليزية'),
+            'slides_add.*' => __('صورة الشريحة'), 'offers.ids' => __('العروض المختارة'), 'offers.title' => __('عنوان العروض'), 'offers.title_en' => __('عنوان العروض بالإنجليزية'), 'builder.category' => __('قسم «اصنع علبتك»'), 'builder.title' => __('عنوان «اصنع علبتك»'), 'builder.text' => __('وصف «اصنع علبتك»'),
             ...collect(MenuDesign::CONTACTS)->mapWithKeys(fn ($c, $k) => ["contact.$k" => __($c[0])])->all(), 'logo_image' => __('شعار المنيو'),
             'cover.title' => __('اسم الغلاف'), 'cover.title_en' => __('اسم الغلاف بالإنجليزية'), 'cover.tagline' => __('العبارة'), 'cover.tagline_en' => __('العبارة بالإنجليزية'),
             'cover_image' => __('صورة الغلاف'), 'cover_video' => __('فيديو الغلاف'), 'cover.overlay' => __('تعتيم الغلاف'),

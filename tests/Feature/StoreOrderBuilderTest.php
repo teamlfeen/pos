@@ -122,6 +122,30 @@ class StoreOrderBuilderTest extends TestCase
         }
     }
 
+    /** سير المخبز وعلبة الكوكيز (TAS-4283) */
+    public function test_bakery_conveyor_with_cookie_box(): void
+    {
+        $b = $this->page([$this->builder(['stage' => 'belt', 'shape' => 'cookie'])])->blocks[0];
+        $this->assertSame(['belt', 'cookie'], [$b['stage'], $b['shape']]);
+
+        $ps = $this->products();
+        $html = $this->get($this->page([$this->builder(['stage' => 'belt', 'shape' => 'cookie'])])->url($this->store))->assertOk()
+            ->assertSee('data-stage="counter"', false)->assertSee('data-bk-belt', false)->assertSee('data-bk-run', false)->assertSee('class="bk-belt-band"', false)->assertDontSee('class="bk-case"', false)
+            ->assertSee('class="bk-ck"', false)->assertSee('class="bk-ck-lid"', false)->assertSee(__('أضف العلبة إلى السلة'))->assertSee(__('العلبة جاهزة'))->getContent();
+        foreach ($ps as $p) {
+            $this->assertStringContainsString('data-bk-item="'.$p->id.'" data-name="'.e($p->name).'"', $html);
+        }
+        // بطاقة ورقية لكل منتج (النسخ التي تكمل حلقة السير تُضاف في المتصفح)، وخانة بورقة زبدة مائلة لكل موضع
+        $this->assertSame($ps->count(), substr_count($html, 'class="bk-cookie-tag"'));
+        $this->assertSame(6, substr_count($html, 'data-bk-slot aria-label'));
+        $this->assertStringContainsString('style="--r:4deg;--t:', $html);
+
+        $en = json_decode(file_get_contents(lang_path('en.json')), true);
+        foreach (['علبة كوكيز بفواصل وغطاء شفاف', 'سير مخبز يدور فوق الوعاء', 'اصنع علبتك'] as $k) {
+            $this->assertArrayHasKey($k, $en, $k);
+        }
+    }
+
     public function test_products_with_required_choices_stay_off_the_shelf_and_an_empty_builder_is_hidden(): void
     {
         $simple = $this->products(1)->first();

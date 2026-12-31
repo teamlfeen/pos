@@ -8,8 +8,8 @@
     $cols = [3 => 3, 4 => 2, 6 => 3, 8 => 4, 9 => 3, 12 => 4][$n] ?? 3;
     $shapeName = __(\App\Services\StorePageBlocks::BUILDER_SHAPES[$b['shape']]);
     $note = __('ضمن «:name»', ['name' => $title ?: $shapeName]);
-    // علبة الهدية علبة في النصوص، ولكل وعاء آخر كلماته
-    $kind = $b['shape'] === 'gift' ? 'box' : $b['shape'];
+    // علبة الهدية وعلبة الكوكيز علبة في النصوص، ولكل وعاء آخر كلماته
+    $kind = in_array($b['shape'], ['gift', 'cookie'], true) ? 'box' : $b['shape'];
     $btn = $t($b, 'button') ?: ['box' => __('أضف العلبة إلى السلة'), 'plate' => __('أضف الطبق إلى السلة'), 'jar' => __('أضف البرطمان إلى السلة'), 'bag' => __('أضف الكيس إلى السلة')][$kind];
     $words = [
         'add' => __('ضع :name في الطلب'), 'remove' => __('أزل :name'), 'empty' => __('خانة فارغة'),
@@ -19,7 +19,9 @@
     ];
     $hint = ['box' => __('اسحب ما تحب إلى العلبة، أو اضغط عليه.'), 'plate' => __('اسحب ما تحب إلى الطبق، أو اضغط عليه.'), 'jar' => __('اسحب ما تحب إلى البرطمان، أو اضغط عليه.'), 'bag' => __('اسحب ما تحب إلى الكيس، أو اضغط عليه.')][$kind];
     // الفاترينة (TAS-4282): المنتجات على أطباق في واجهة عرض تنزلق ببطء فوق الوعاء
-    $counter = ($b['stage'] ?? 'side') === 'counter';
+    // وسير المخبز (TAS-4283): المنتجات على سير يدور بلا توقف، وفوق كل منتج بطاقة ورقية معلقة باسمه وسعره
+    $belt = ($b['stage'] ?? 'side') === 'belt';
+    $counter = $belt || ($b['stage'] ?? 'side') === 'counter';
     $initial = fn (string $s) => mb_substr(trim($s), 0, 1);
 @endphp
 @once
@@ -148,12 +150,67 @@
     .bk-jar .bk-slot > .bk-in { width: 100%; animation: bk-drop .6s cubic-bezier(.3, 1.4, .5, 1) }
     .bk-jar.is-full .bk-jar-lid { animation: bk-twist .6s ease }
     @keyframes bk-twist { 30% { transform: rotate(-4deg) translateY(-2px) } 65% { transform: rotate(3deg) } }
+    /* سير المخبز (TAS-4283): قضيب علوي تتدلى منه بطاقات ورقية بالاسم والسعر، والمنتجات على سير يدور بلا توقف، وبكرات في الأسفل */
+    .bk-belt { position: relative; border-radius: 1.75rem; overflow: hidden; padding-top: 1.1rem; background: radial-gradient(120% 90% at 50% 0, color-mix(in srgb, var(--color-brand-600) 10%, #fff), color-mix(in srgb, var(--color-brand-600) 22%, #fff)); box-shadow: inset 0 1px 0 #fff, 0 30px 50px -36px rgba(0, 0, 0, .55) }
+    .dark .bk-belt { background: radial-gradient(120% 90% at 50% 0, color-mix(in srgb, var(--color-brand-600) 16%, #0b1220), color-mix(in srgb, var(--color-brand-600) 28%, #0b1220)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 30px 50px -36px rgba(0, 0, 0, .9) }
+    .bk-belt-rail { position: absolute; inset-inline: 0; top: 1.1rem; height: .45rem; z-index: 1; background: linear-gradient(180deg, #f8fafc, #94a3b8 60%, #64748b); box-shadow: 0 3px 6px -2px rgba(0, 0, 0, .35) }
+    .bk-belt-win { position: relative; overflow: hidden; direction: ltr; touch-action: pan-y; cursor: grab }
+    .bk-belt-run { display: flex; width: max-content; gap: 1.1rem; padding: 0 .55rem; direction: ltr; will-change: transform }
+    .bk-belt.is-still .bk-belt-win { overflow-x: auto; scrollbar-width: none; touch-action: auto } .bk-belt.is-still .bk-belt-win::-webkit-scrollbar { display: none }
+    .bk-cookie { flex: none; display: flex; width: 7.5rem; flex-direction: column; align-items: center; background: none; border: 0; padding: 0 }
+    @media (min-width: 640px) { .bk-cookie { width: 9rem } }
+    .bk-item.bk-cookie:hover:not(:disabled) { transform: none; box-shadow: none }
+    .bk-cookie-tag { position: relative; display: flex; max-width: 100%; flex-direction: column; align-items: center; margin-top: 1.5rem; padding: .35rem .7rem .4rem; border-radius: .35rem; background: #f6e7cf; color: #3b2a1a; line-height: 1.05rem; box-shadow: 0 6px 10px -6px rgba(0, 0, 0, .45); transform-origin: 50% -1.5rem; animation: bk-swing 3.2s ease-in-out infinite; animation-delay: var(--d, 0s) }
+    .bk-cookie-tag::before { content: ''; position: absolute; left: 50%; bottom: 100%; width: 1.5px; height: 1.55rem; background: rgba(59, 42, 26, .55) }
+    .bk-cookie-tag::after { content: ''; position: absolute; left: calc(50% - .2rem); top: .2rem; width: .4rem; height: .4rem; border-radius: 9999px; background: color-mix(in srgb, #3b2a1a 25%, transparent) }
+    .bk-cookie-tag > span { max-width: 6.5rem; margin-top: .35rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; font-weight: 700 }
+    .bk-cookie-tag > b { font-size: .85rem; font-weight: 800; font-variant-numeric: tabular-nums }
+    @keyframes bk-swing { 0%, 100% { transform: rotate(-3deg) } 50% { transform: rotate(3deg) } }
+    .bk-cookie-disc { position: relative; display: block; width: 100%; aspect-ratio: 1; height: 7.5rem; margin-top: .8rem; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1) }
+    @media (min-width: 640px) { .bk-cookie-disc { height: 9rem } }
+    .bk-cookie-disc::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: -.35rem; height: .9rem; border-radius: 50%; background: rgba(0, 0, 0, .38); filter: blur(5px); z-index: 0 }
+    .bk-cookie-disc > span:first-child { position: relative; z-index: 1; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 9999px; box-shadow: inset 0 -6px 12px rgba(0, 0, 0, .25), 0 2px 0 rgba(255, 255, 255, .4) }
+    .bk-cookie-disc img { transform: scale(1.3) }
+    .bk-cookie:hover:not(:disabled) .bk-cookie-disc { transform: translateY(-8px) rotate(-8deg) }
+    .bk-cookie.is-lift .bk-cookie-disc { transform: scale(.88) }
+    .bk-belt-band { position: relative; height: 1.6rem; margin-top: -.45rem; background: repeating-linear-gradient(90deg, #26262b 0 1.1rem, #323238 1.1rem 2.2rem); box-shadow: inset 0 3px 0 rgba(255, 255, 255, .12), inset 0 -3px 0 rgba(0, 0, 0, .5) }
+    .bk-belt-rollers { height: 1rem; background: radial-gradient(circle at 50% 30%, #cbd5e1 0 .28rem, #64748b .3rem .42rem, transparent .44rem) 0 0 / 2.2rem 1rem repeat-x, var(--color-brand-600); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .2) }
+    .bk-belt .bk-case-nav { top: calc(50% - .6rem) }
+    /* علبة الكوكيز (TAS-4283): علبة بلون المتجر وبطانة كرافت وفواصل، وفي كل خانة ورقة زبدة مائلة، والكوكيز تسقط وتدور وتتناثر منها الفتات،
+       وحين تُضاف إلى السلة ينزل عليها غطاء شفاف وتُختم بملصق ثم تطير */
+    .bk-ck { position: relative; width: min(92%, 21rem); margin: .4rem auto 1.4rem; perspective: 1000px }
+    @media (min-width: 640px) { .bk-ck { width: min(100%, 27rem) } }
+    .bk-ck-box { position: relative; padding: .8rem .8rem 1rem; border-radius: 1.25rem; background: var(--color-brand-600); transform: rotateX(16deg); transform-origin: 50% 100%; box-shadow: 0 .9rem 0 var(--color-brand-700, #27272a), 0 2.4rem 2rem -1.2rem rgba(0, 0, 0, .45) }
+    .bk-ck-label { display: flex; justify-content: center; margin: -.2rem 0 .55rem; color: var(--color-on-brand, #fff); font-size: .78rem; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; opacity: .92 }
+    .bk-ck-grid { display: grid; gap: 0; overflow: hidden; border-radius: .7rem; background: #e3cba7; box-shadow: inset 0 6px 14px rgba(0, 0, 0, .28) }
+    .dark .bk-ck-grid { background: #6b5238 }
+    .bk-ck .bk-slot { aspect-ratio: 1; border-radius: 0; color: #8a6d4b; box-shadow: inset -1px -1px 0 rgba(120, 86, 48, .45), inset 1px 1px 0 rgba(255, 255, 255, .35) }
+    .bk-ck .bk-slot::before { content: ''; position: absolute; inset: 9%; border-radius: .3rem; background: linear-gradient(135deg, #fffdf7, #f1e9da); transform: rotate(var(--r, 4deg)); box-shadow: 0 2px 4px rgba(0, 0, 0, .12) }
+    .dark .bk-ck .bk-slot::before { background: linear-gradient(135deg, #e7dfcf, #cfc4b0) }
+    .bk-ck .bk-slot:empty::after { position: relative; z-index: 1 }
+    .bk-ck .bk-slot > .bk-in { position: relative; z-index: 1; width: 80%; box-shadow: 0 7px 12px -5px rgba(0, 0, 0, .55), inset 0 -4px 8px rgba(0, 0, 0, .25); transform: rotate(var(--t, 0deg)); animation: bk-ck-drop .7s cubic-bezier(.3, 1.3, .5, 1) }
+    .bk-ck .bk-slot > .bk-in img { transform: scale(1.3) }
+    @keyframes bk-ck-drop { 0% { transform: translateY(-180%) rotate(-70deg) scale(1.15); opacity: 0 } 45% { opacity: 1 } 70% { transform: translateY(4%) rotate(calc(var(--t, 0deg) + 6deg)) scale(.96) } 100% { transform: rotate(var(--t, 0deg)) } }
+    .bk-crumb { position: fixed; z-index: 2147483001; width: .4rem; height: .32rem; border-radius: 40%; background: #b07a3f; pointer-events: none }
+    .bk-ck-stamp { position: absolute; z-index: 3; inset-inline-end: -.6rem; top: -.9rem; display: grid; place-items: center; width: 4.6rem; height: 4.6rem; border-radius: 9999px; background: var(--color-brand-600); color: var(--color-on-brand, #fff); border: 3px dashed color-mix(in srgb, var(--color-on-brand, #fff) 70%, transparent); outline: 3px solid var(--color-brand-600); font-size: .72rem; font-weight: 900; line-height: 1rem; text-align: center; transform: rotate(-14deg) scale(0); transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); box-shadow: 0 10px 18px -8px rgba(0, 0, 0, .45) }
+    .bk-ck.is-done .bk-ck-stamp { transform: rotate(-14deg) scale(1) }
+    .bk-ck-lid { position: absolute; inset: -.35rem; z-index: 2; border-radius: 1.4rem; opacity: 0; pointer-events: none; transform: translateY(-120%) rotateX(50deg); transform-origin: 50% 0; border: .55rem solid var(--color-brand-600);
+        background: linear-gradient(115deg, rgba(255, 255, 255, .55) 0 18%, rgba(255, 255, 255, .12) 26% 58%, rgba(255, 255, 255, .4) 64%, rgba(255, 255, 255, .08) 72%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), 0 8px 16px -8px rgba(0, 0, 0, .4) }
+    .bk-ck-seal { position: absolute; left: 50%; bottom: -1.2rem; width: 2.6rem; height: 2.6rem; margin-left: -1.3rem; display: grid; place-items: center; border-radius: 9999px; background: var(--color-brand-700, #27272a); color: var(--color-on-brand, #fff); font-weight: 900; box-shadow: 0 4px 8px rgba(0, 0, 0, .3); transform: scale(0) }
+    .bk-ck.is-full .bk-ck-box { animation: bk-ck-wig .6s ease }
+    @keyframes bk-ck-wig { 30% { transform: rotateX(16deg) rotate(-1.3deg) } 60% { transform: rotateX(16deg) rotate(1deg) } }
+    [data-builder].is-ship .bk-ck { animation: bk-gift-ship 1s cubic-bezier(.5, 0, .3, 1) forwards }
+    [data-builder].is-ship .bk-ck-stamp { transform: rotate(-14deg) scale(0) }
+    [data-builder].is-ship .bk-ck-lid { animation: bk-cover .42s cubic-bezier(.3, 1.2, .5, 1) forwards }
+    [data-builder].is-ship .bk-ck-seal { animation: bk-seal .3s .38s cubic-bezier(.3, 1.6, .5, 1) forwards }
+    @keyframes bk-seal { to { transform: scale(1) rotate(-10deg) } }
     .bk-go:not(:disabled) { animation: bk-glow 1.8s ease-in-out infinite }
     @keyframes bk-glow { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-brand-600) 22%, transparent) } }
     @media (prefers-reduced-motion: reduce) {
         .bk-slot > .bk-in, .bk-bag .bk-slot > .bk-in, .bk-rcpt-line, .bk-go:not(:disabled), .bk-box.is-full, .bk-plate.is-full, .bk-bag.is-full .bk-bag-body, .bk-reg.is-ring .bk-reg-drawer,
-            .bk-gift .bk-slot > .bk-in, .bk-jar .bk-slot > .bk-in, .bk-gift.is-full .bk-gift-base, .bk-gift.is-full .bk-gift-bow, .bk-jar.is-full .bk-jar-lid, [data-builder].is-ship .bk-gift, [data-builder].is-ship .bk-gift-cover { animation: none }
-        .bk-item, [data-bk-box], .bk-reg-paper, .bk-dish-plate { transition: none }
+            .bk-gift .bk-slot > .bk-in, .bk-jar .bk-slot > .bk-in, .bk-gift.is-full .bk-gift-base, .bk-gift.is-full .bk-gift-bow, .bk-jar.is-full .bk-jar-lid, [data-builder].is-ship .bk-gift, [data-builder].is-ship .bk-gift-cover,
+            .bk-cookie-tag, .bk-ck .bk-slot > .bk-in, .bk-ck.is-full .bk-ck-box, [data-builder].is-ship .bk-ck, [data-builder].is-ship .bk-ck-lid, [data-builder].is-ship .bk-ck-seal { animation: none }
+        .bk-item, [data-bk-box], .bk-reg-paper, .bk-dish-plate, .bk-cookie-disc, .bk-ck-stamp { transition: none }
         @media (min-width: 1024px) { .bk-box, [data-builder].is-ship .bk-box { transform: none } }
     }
 </style>
@@ -199,7 +256,7 @@
                 box.querySelectorAll('[data-bk-count]').forEach(el => { el.textContent = c; });
                 box.querySelectorAll('[data-bk-bar]').forEach(el => { el.style.transform = `scaleX(${c / n})`; });
                 box.querySelectorAll('[data-bk-left]').forEach(el => { el.textContent = c >= n ? W.ready : W.left.replace(':n', n - c); });
-                Object.values(items).forEach(it => { const b = box.querySelector(`[data-bk-item="${it.id}"] [data-bk-n]`); if (b) { const q = qtyOf(it.id); b.textContent = '×' + q; b.hidden = ! q; } });
+                Object.values(items).forEach(it => box.querySelectorAll(`[data-bk-item="${it.id}"] [data-bk-n]`).forEach(b => { const q = qtyOf(it.id); b.textContent = '×' + q; b.hidden = ! q; }));
                 // الفاتورة وورقة آلة الكاشير: سطر لكل منتج بكميته
                 const lines = Object.values(items).filter(it => qtyOf(it.id)).map(it => ({ it, q: qtyOf(it.id) }));
                 box.querySelectorAll('[data-bk-lines]').forEach(el => {
@@ -209,6 +266,7 @@
                 const go = box.querySelector('[data-bk-go]'); go.disabled = full ? c < n : c < 1;
                 box.querySelectorAll('[data-bk-clear]').forEach(el => { el.hidden = ! c; });
                 const vessel = box.querySelector('[data-bk-box]');
+                vessel.classList.toggle('is-done', c === n);
                 if (added && c === n && shown !== c) { vessel.classList.remove('is-full'); void vessel.offsetWidth; vessel.classList.add('is-full'); say(box, W.full); }
                 if (added) { const reg = box.querySelector('.bk-reg'); if (reg) { reg.classList.remove('is-ring'); void reg.offsetWidth; reg.classList.add('is-ring'); } }
                 shown = c; save();
@@ -224,6 +282,18 @@
                 g.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx * .5}px,${dy * .5 - 80}px) scale(1.1) rotate(-12deg)`, offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(${k})` }],
                     { duration: 620, easing: 'cubic-bezier(.45,.05,.3,1)' }).onfinish = () => { g.remove(); done(); };
             }
+            // علبة الكوكيز: فتات يتناثر من الخانة حين تستقر فيها الكوكيز
+            function crumbs(slotEl) {
+                if (reduce || ! slotEl.animate) return;
+                const r = slotEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height * .6;
+                for (let k = 0; k < 9; k++) {
+                    const c = document.createElement('span'), a = Math.PI * (1.05 + Math.random() * .9), d = r.width * (.35 + Math.random() * .4);
+                    c.className = 'bk-crumb'; Object.assign(c.style, { left: cx + 'px', top: cy + 'px', background: ['#b07a3f', '#8a5a2b', '#d8b07a', '#5b3a1e'][k % 4] });
+                    document.body.appendChild(c);
+                    c.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) rotate(${180 + Math.random() * 360}deg)`, opacity: 1, offset: .55 }, { transform: `translate(${Math.cos(a) * d * 1.2}px,${Math.sin(a) * d + r.height * .5}px) rotate(400deg)`, opacity: 0 }],
+                        { duration: 700 + Math.random() * 250, easing: 'cubic-bezier(.2,.7,.4,1)' }).onfinish = () => c.remove();
+                }
+            }
             // البرطمان والكيس بالجاذبية: المنتج يستقر في أدنى خانة فارغة أينما أُفلت، وما فوق المُزال ينزل مكانه
             const gravity = ['jar', 'bag'].includes(box.dataset.shape);
             function put(id, at = null, fromEl = null) {
@@ -233,7 +303,7 @@
                 if (it.stock !== null && inCart(id) + qtyOf(id) + 1 > it.stock) { say(box, W.stock.replace(':n', Math.max(0, it.stock - inCart(id)))); return false; }
                 slots[i] = id;
                 const slotEl = box.querySelectorAll('[data-bk-slot]')[i];
-                fly(fromEl, slotEl, it, () => paint(true));
+                fly(fromEl, slotEl, it, () => { paint(true); if (box.dataset.shape === 'cookie') crumbs(slotEl); });
                 return true;
             }
             function take(i) {
@@ -244,14 +314,14 @@
                 el.classList.add('is-out'); setTimeout(() => { el.classList.remove('is-out'); settle(); }, 230);
             }
             function send() {
-                const c = count(); if (full ? c < n : ! c) return;
+                const c = count(); if ((full ? c < n : ! c) || ! window.Cart) return;
                 const q = {}; slots.forEach(id => { if (id) q[id] = (q[id] || 0) + 1; });
                 for (const [id, k] of Object.entries(q)) { const it = items[id]; if (it.stock !== null && inCart(id) + k > it.stock) { say(box, W.stock.replace(':n', Math.max(0, it.stock - inCart(id)))); return; } }
                 Object.entries(q).forEach(([id, k]) => window.Cart.add(+id, k, items[id].stock, { note: box.dataset.note }));
                 window.Cart.toast(W.done);
                 box.classList.add('is-ship');
                 // علبة الهدية تنغلق أولًا ثم تطير، فتنتظر أطول
-                setTimeout(() => { slots = Array(n).fill(null); paint(); box.classList.remove('is-ship'); }, reduce ? 0 : (box.dataset.shape === 'gift' ? 1050 : 520));
+                setTimeout(() => { slots = Array(n).fill(null); paint(); box.classList.remove('is-ship'); }, reduce ? 0 : (['gift', 'cookie'].includes(box.dataset.shape) ? 1050 : 520));
             }
             Object.assign(st, { put, take, send, paint });
             state.set(box, st);
@@ -330,7 +400,41 @@
             };
             requestAnimationFrame(tick);
         }
-        const init = () => { document.querySelectorAll('[data-builder]').forEach(boot); document.querySelectorAll('[data-bk-drift]').forEach(drift); };
+        // سير المخبز (TAS-4283): يدور بلا توقف بنسخ من المنتجات تكمل الحلقة، ويتوقف ما دام العميل يمرّ عليه أو يلمسه أو يسحب منه،
+        // ويحرّكه العميل بإصبعه أو بالفأرة أو بالأسهم. وبلا حركة (تقليل الحركة) يصير صفًا يتمرر باليد بلا نسخ
+        function belt(root) {
+            if (root.dataset.bkRolling) return; root.dataset.bkRolling = '1';
+            const win = root.querySelector('.bk-belt-win'), run = root.querySelector('[data-bk-run]'), band = root.querySelector('.bk-belt-band'), navs = root.querySelectorAll('[data-bk-nav]');
+            const rtl = getComputedStyle(root).direction === 'rtl', base = [...run.children];
+            if (reduce) { root.classList.add('is-still'); navs.forEach(b => b.addEventListener('click', () => win.scrollBy({ left: +b.dataset.bkNav * win.clientWidth * .7 * (rtl ? -1 : 1) }))); return; }
+            let set = 0;
+            const fill = () => {
+                set = base.length > 1 ? base[base.length - 1].offsetLeft + base[base.length - 1].offsetWidth - base[0].offsetLeft + parseFloat(getComputedStyle(run).columnGap || 0) : run.scrollWidth;
+                while (run.scrollWidth < win.clientWidth + set * 1.05) base.forEach(el => { const c = el.cloneNode(true); c.setAttribute('aria-hidden', 'true'); c.tabIndex = -1; c.dataset.bkClone = ''; run.appendChild(c); });
+            };
+            fill(); addEventListener('resize', fill);
+            // الإزاحة تكبر مع الدوران، والسير يتحرك نحو بداية القراءة (يسارًا في الإنجليزية ويمينًا في العربية)
+            let off = 0, push = 0, until = 0, seen = false, hover = false, pan = null, last = performance.now();
+            const hold = ms => { until = Math.max(until, performance.now() + ms); };
+            const place = () => { const x = ((off % set) + set) % set, tx = rtl ? x - set : -x; run.style.transform = `translate3d(${tx}px,0,0)`; band.style.backgroundPositionX = tx + 'px'; };
+            win.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hover = true; });
+            win.addEventListener('pointerleave', () => { hover = false; hold(900); });
+            win.addEventListener('pointerdown', e => { hold(3200); if (e.pointerType === 'touch' || ! e.target.closest('[data-bk-item]')) pan = { x: e.clientX, off, moved: false }; });
+            addEventListener('pointermove', e => { if (! pan || drag) { pan = drag ? null : pan; return; } const dx = e.clientX - pan.x; if (Math.abs(dx) > 6) pan.moved = true; off = pan.off + (rtl ? dx : -dx); hold(2600); place(); }, { passive: true });
+            addEventListener('pointerup', () => { if (pan?.moved) win.querySelectorAll('[data-bk-item]').forEach(b => { b.dataset.dragged = '1'; setTimeout(() => delete b.dataset.dragged, 300); }); pan = null; });
+            addEventListener('pointercancel', () => { pan = null; });
+            win.addEventListener('wheel', e => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { off += rtl ? -e.deltaX : e.deltaX; hold(2600); place(); } }, { passive: true });
+            navs.forEach(b => b.addEventListener('click', () => { push += +b.dataset.bkNav * win.clientWidth * .6; hold(2800); }));
+            new IntersectionObserver(([en]) => { seen = en.isIntersecting; }).observe(root);
+            const tick = now => {
+                const dt = Math.min(64, now - last); last = now;
+                if (Math.abs(push) > .5) { const d = push * .14; off += d; push -= d; place(); }
+                else if (seen && ! hover && ! drag && ! pan && now > until && ! document.hidden) { off += dt * .045; place(); }
+                requestAnimationFrame(tick);
+            };
+            place(); requestAnimationFrame(tick);
+        }
+        const init = () => { document.querySelectorAll('[data-builder]').forEach(boot); document.querySelectorAll('[data-bk-drift]').forEach(drift); document.querySelectorAll('[data-bk-belt]').forEach(belt); };
         document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();
         return { boot, init };
     })();
@@ -344,7 +448,13 @@
     <div @class(['text-start', 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-start lg:gap-10' => ! $counter]) data-builder="{{ $b['id'] }}" data-slots="{{ $n }}" data-fill="{{ $b['fill'] }}" data-shape="{{ $b['shape'] }}" data-stage="{{ $counter ? 'counter' : 'side' }}" data-note="{{ $note }}" data-bk-t="{{ json_encode($words, JSON_UNESCAPED_UNICODE) }}">
         {{-- الرف --}}
         {{-- بلا هوامش سالبة: القسم overflow-hidden، فالرف الأعرض منه يجعله قابلًا للتمرير جانبيًا ويُزيح محتواه عند التركيز على منتج --}}
-        @if ($counter)
+        @if ($belt)
+        <div class="bk-belt" data-bk-belt>
+            <span class="bk-belt-rail" aria-hidden="true"></span>
+            <button type="button" class="bk-case-nav start-2" data-bk-nav="-1" aria-label="{{ __('السابق') }}"><svg class="h-5 w-5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+            <button type="button" class="bk-case-nav end-2" data-bk-nav="1" aria-label="{{ __('التالي') }}"><svg class="h-5 w-5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+            <div class="bk-belt-win"><div class="bk-belt-run" data-bk-shelf data-bk-run>
+        @elseif ($counter)
         <div class="bk-case">
             <button type="button" class="bk-case-nav start-2" data-bk-nav="-1" aria-label="{{ __('السابق') }}" disabled><svg class="h-5 w-5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
             <button type="button" class="bk-case-nav end-2" data-bk-nav="1" aria-label="{{ __('التالي') }}"><svg class="h-5 w-5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
@@ -357,7 +467,14 @@
                     $price = $tile['offer'] ?? $tile['price'];
                     $out = $tile['stock'] !== null && $tile['stock'] <= 0;
                 @endphp
-                @if ($counter)
+                @if ($belt)
+                <button type="button" @class(['bk-item bk-cookie relative', 'cursor-grab' => ! $out, 'opacity-50' => $out])
+                    data-bk-item="{{ $tile['add'] }}" data-name="{{ $tile['name'] }}" data-price="{{ $price }}" data-stock="{{ $tile['stock'] }}" data-img="{{ $tile['img'] }}" data-init="{{ $initial($tile['name']) }}"
+                    aria-label="{{ str_replace(':name', $tile['name'], $words['add']) }}" style="--d:-{{ ($loop->index * 0.7) % 3.2 }}s" @disabled($out)>
+                    <span class="bk-cookie-tag"><span>{{ $tile['name'] }}</span><b>{{ $out ? __('نفدت الكمية') : $money($price).' '.$cur }}</b></span>
+                    <span class="bk-cookie-disc"><span>@if ($tile['img'])<img src="{{ $tile['img'] }}" alt="" class="h-full w-full object-cover" loading="lazy" draggable="false">@else<span class="bk-init">{{ $initial($tile['name']) }}</span>@endif</span><span class="absolute end-1 top-1 z-[2] rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-on-brand tabular-nums shadow ring-2 ring-white" data-bk-n hidden></span></span>
+                </button>
+                @elseif ($counter)
                 <button type="button" @class(['bk-item bk-dish relative', 'cursor-grab' => ! $out, 'opacity-50' => $out])
                     data-bk-item="{{ $tile['add'] }}" data-name="{{ $tile['name'] }}" data-price="{{ $price }}" data-stock="{{ $tile['stock'] }}" data-img="{{ $tile['img'] }}" data-init="{{ $initial($tile['name']) }}"
                     aria-label="{{ str_replace(':name', $tile['name'], $words['add']) }}" @disabled($out)>
@@ -377,12 +494,24 @@
                 @endif
             @endforeach
         </div>
-        @if ($counter)<div class="bk-case-ledge" aria-hidden="true"></div></div>@endif
+        @if ($belt)</div><div class="bk-belt-band" aria-hidden="true"></div><div class="bk-belt-rollers" aria-hidden="true"></div></div>@elseif ($counter)<div class="bk-case-ledge" aria-hidden="true"></div></div>@endif
         {{-- الوعاء والمجموع والزر: تحت الفاترينة عمودان على الشاشات الواسعة (الوعاء، ثم المجموع والزر) --}}
         <div @class(['mx-auto mt-6 grid max-w-4xl gap-x-12 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-center' => $counter])>
         <div>
             <p class="mb-3 text-center text-sm font-semibold {{ $muted }}">{{ $hint }}</p>
-            @if ($b['shape'] === 'gift')
+            @if ($b['shape'] === 'cookie')
+                @php $tilt = [4, -5, 3, -3, 6, -4, 2, -6, 5, -2, 3, -5]; @endphp
+                <div class="bk-ck" data-bk-box>
+                    <div class="bk-ck-box">
+                        @if ($label = $b['label'] ?? null)<div class="bk-ck-label" dir="auto">{{ $label }}</div>@endif
+                        <div class="bk-ck-grid" style="grid-template-columns:repeat({{ $cols }},minmax(0,1fr))">
+                            @for ($i = 0; $i < $n; $i++)<button type="button" class="bk-slot" style="--r:{{ $tilt[$i % 12] }}deg;--t:{{ $tilt[($i + 5) % 12] * 4 }}deg" data-bk-slot aria-label="{{ $words['empty'] }}"></button>@endfor
+                        </div>
+                        <div class="bk-ck-lid" aria-hidden="true"><span class="bk-ck-seal">{{ $label ? $initial($label) : '✓' }}</span></div>
+                    </div>
+                    <span class="bk-ck-stamp" aria-hidden="true">{{ $words['ready'] }}</span>
+                </div>
+            @elseif ($b['shape'] === 'gift')
                 @php $bow = '<svg class="bk-gift-bow" viewBox="0 0 64 32" fill="currentColor" aria-hidden="true"><path d="M32 16C22 2 6 1 6 11s16 9 26 5zM32 16c10-14 26-15 26-5s-16 9-26 5z"/><path d="m30 17-9 14 6-1 4 2zm4 0 9 14-6-1-4 2z" opacity=".85"/><circle cx="32" cy="16" r="5"/></svg>'; @endphp
                 <div class="bk-gift" data-bk-box>
                     <div class="bk-gift-lid" aria-hidden="true">{!! $bow !!}</div>

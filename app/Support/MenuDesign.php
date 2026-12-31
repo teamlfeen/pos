@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Branch;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
+use App\Services\StorePageBlocks;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -122,13 +123,16 @@ class MenuDesign
     public const BACKGROUNDS = ['plain' => 'لون واحد', 'glow' => 'إضاءة ناعمة', 'gradient' => 'تدرج', 'gingham' => 'مربعات', 'dots' => 'نقاط', 'lines' => 'خطوط مائلة', 'image' => 'صورة'];
 
     /** كتل الصفحة التي يرتبها التاجر (الغلاف أولًا والزخرفة السفلية أخيرًا دائمًا) */
-    public const BLOCKS = ['ways' => 'طرق الطلب', 'search' => 'البحث', 'contact' => 'أيقونات التواصل', 'slides' => 'شرائح الصور', 'features' => 'شريط المزايا', 'popular' => 'الأكثر طلبًا', 'offers' => 'العروض المختارة', 'cats' => 'شبكة الأقسام', 'note' => 'نص حر', 'menu' => 'الأصناف'];
+    public const BLOCKS = ['ways' => 'طرق الطلب', 'search' => 'البحث', 'contact' => 'أيقونات التواصل', 'slides' => 'شرائح الصور', 'features' => 'شريط المزايا', 'popular' => 'الأكثر طلبًا', 'offers' => 'العروض المختارة', 'builder' => 'اصنع علبتك', 'cats' => 'شبكة الأقسام', 'note' => 'نص حر', 'menu' => 'الأصناف'];
 
     /** الكتل التي أُضيفت بعد حفظ تصاميم قائمة (TAS-3046): تُوضع في أول الصفحة إن غابت عن ترتيب محفوظ */
     private const LEAD_BLOCKS = ['ways', 'search', 'contact'];
 
     /** كتل TAS-3166: تُدرج قبل أول كتلة تليها في الترتيب الافتراضي */
-    private const LATE_BLOCKS = ['slides', 'offers'];
+    private const LATE_BLOCKS = ['slides', 'offers', 'builder'];
+
+    /** «اصنع علبتك» في المنيو (TAS-4283): أصناف قسم واحد على سير أو فاترينة، يسحبها الزبون إلى وعاء بالشكل المختار ثم يضيفه إلى السلة */
+    public const BUILDER_TEXT_MAX = 200;
 
     /** أسلوب عرض كتل الأصناف في الرئيسية (TAS-3166) */
     public const BLOCK_STYLES = ['row' => 'شريط أفقي بالتمرير', 'grid' => 'شبكة بطاقات', 'list' => 'قائمة صفوف'];
@@ -343,7 +347,7 @@ class MenuDesign
         'note' => ['text' => null, 'text_en' => null],
         // نص سطر العملة أسفل المنيو بالعربية والإنجليزية، والفارغ = النص التلقائي حسب الضريبة (TAS-3680)
         'price_note' => ['text' => null, 'text_en' => null],
-        'order' => ['ways', 'search', 'contact', 'slides', 'features', 'popular', 'offers', 'cats', 'note', 'menu'],
+        'order' => ['ways', 'search', 'contact', 'slides', 'features', 'popular', 'offers', 'builder', 'cats', 'note', 'menu'],
         // TAS-3046
         'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add', 'ways_pos' => 'page', 'ways_icon' => 'side',
         'layout' => 'page', 'tabs' => ['home', 'orders', 'points', 'account'],
@@ -357,6 +361,8 @@ class MenuDesign
         'ui' => self::UI,
         'slides' => ['items' => [], 'shape' => 'wide'],
         'offers' => ['title' => null, 'title_en' => null, 'ids' => []],
+        // بلا قسم لا تظهر الكتلة
+        'builder' => ['category' => null, 'title' => null, 'title_en' => null, 'text' => null, 'text_en' => null, 'shape' => 'cookie', 'stage' => 'belt', 'slots' => 6, 'till' => 'register', 'fill' => 'full'],
         'popular' => ['as' => 'cat', 'source' => 'auto', 'ids' => [], 'limit' => 6, 'title' => null, 'title_en' => null],
         // TAS-3682
         'search_hint' => ['mode' => 'default', 'text' => null, 'text_en' => null, 'source' => 'custom', 'phrases' => [], 'phrases_en' => [], 'effect' => 'type', 'speed' => 'normal'],
@@ -473,7 +479,7 @@ class MenuDesign
             $out['cover'][$k] = $design['cover'][$k];
         }
         // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
-        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs', 'tab_icons', 'tabs_style', 'header', 'slides', 'offers', 'popular', 'block_style', 'tagline', 'ui'] as $k) {
+        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs', 'tab_icons', 'tabs_style', 'header', 'slides', 'offers', 'builder', 'popular', 'block_style', 'tagline', 'ui'] as $k) {
             $out[$k] = $design[$k];
         }
         // أسماء التبويبات التي كتبها التاجر تبقى، وشكل الشريط السفلي من القالب (TAS-3412)
@@ -694,6 +700,17 @@ class MenuDesign
         $out['offers'] = [
             'title' => $text($of['title'] ?? null, self::TEXT_MAX), 'title_en' => $text($of['title_en'] ?? null, self::TEXT_MAX),
             'ids' => array_slice(array_values(array_unique(array_map('intval', array_filter((array) ($of['ids'] ?? []), fn ($v) => is_numeric($v) && (int) $v > 0)))), 0, self::OFFERS_MAX),
+        ];
+        $bd = (array) ($d['builder'] ?? []);
+        $out['builder'] = [
+            'category' => is_numeric($bd['category'] ?? null) && (int) $bd['category'] > 0 ? (int) $bd['category'] : null,
+            'title' => $text($bd['title'] ?? null, self::TEXT_MAX), 'title_en' => $text($bd['title_en'] ?? null, self::TEXT_MAX),
+            'text' => $text($bd['text'] ?? null, self::BUILDER_TEXT_MAX), 'text_en' => $text($bd['text_en'] ?? null, self::BUILDER_TEXT_MAX),
+            'shape' => $pick($bd['shape'] ?? null, StorePageBlocks::BUILDER_SHAPES, 'cookie'),
+            'stage' => $pick($bd['stage'] ?? null, StorePageBlocks::BUILDER_STAGES, 'belt'),
+            'slots' => in_array($slots = (int) ($bd['slots'] ?? 6), StorePageBlocks::BUILDER_SLOTS, true) ? $slots : 6,
+            'till' => $pick($bd['till'] ?? null, StorePageBlocks::BUILDER_TILLS, 'register'),
+            'fill' => $pick($bd['fill'] ?? null, StorePageBlocks::BUILDER_FILLS, 'full'),
         ];
         $pp = (array) ($d['popular'] ?? []);
         $out['popular'] = [

@@ -25512,5 +25512,16 @@
     "امتلأ البرطمان": "The jar is full",
     "أُضيف البرطمان إلى السلة": "Jar added to cart",
     "البرطمان جاهز": "Your jar is ready",
-    "اسحب ما تحب إلى البرطمان، أو اضغط عليه.": "Drag your favourites into the jar, or tap them."
+    "اسحب ما تحب إلى البرطمان، أو اضغط عليه.": "Drag your favourites into the jar, or tap them.",
+    "اصنع علبتك": "Build your box",
+    "شكل الوعاء": "Container shape",
+    "تُضاف إلى السلة": "Added to the cart",
+    "خانات الوعاء": "Slots in the container",
+    "بلا (لا تظهر الكتلة)": "None (the block is hidden)",
+    "علبة كوكيز بفواصل وغطاء شفاف": "Cookie box with dividers and a clear lid",
+    "سير مخبز يدور فوق الوعاء": "Bakery conveyor running above the container",
+    "قسم «اصنع علبتك»": "«Build your box» category",
+    "عنوان «اصنع علبتك»": "«Build your box» title",
+    "وصف «اصنع علبتك»": "«Build your box» description",
+    "تظهر أصناف القسم التي تُضاف مباشرة (بلا خيارات شراء ولا إضافات إجبارية)، حتى 12 صنفًا. يسحبها الزبون إلى الوعاء أو يضغط عليها، ثم يضيف الوعاء كله إلى السلة.": "Items in the category that can be added directly (no purchase options or required add-ons) appear here, up to 12. The customer drags them into the container or taps them, then adds the whole container to the cart."
 }

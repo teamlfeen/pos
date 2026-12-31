@@ -295,7 +295,14 @@ class TableMenuController extends Controller
                 'items' => $popular->all()]);
         }
 
+        // «اصنع علبتك» (TAS-4283): أصناف القسم المختار التي تُضاف مباشرة (بلا خيارات شراء ولا إضافات إجبارية ولا كمية موزونة أو بخطوة)، حتى 12 صنفًا
+        $bd = $design['builder'];
+        $builder = $bd['category'] ? collect(collect($menu)->first(fn ($c) => ($c['id'] ?? null) === $bd['category'])['items'] ?? [])
+            ->filter(fn ($p) => empty($p['opts']) && ! collect($p['mods'] ?? [])->contains(fn ($g) => $g['min'] > 0) && ($p['q']['step'] ?? 1) == 1 && empty($p['q']['weighed']))
+            ->take(12)->map(fn ($p) => ['add' => $p['id'], 'name' => $p['name'], 'price' => $p['price'], 'offer' => null, 'stock' => $p['out'] ? 0 : null, 'img' => $p['img'] ?? null])->values() : collect();
+
         return view('restaurant.menu', [
+            'builder' => $builder,
             // العروض المختارة (TAS-3166): بترتيب التاجر، والمتغير يظهر ببطاقة أصله
             'offers' => collect($design['offers']['ids'])->map(fn ($id) => $byId[$id] ?? null)->filter()->unique('id')->values()->all(),
             'searchNames' => $popular->pluck('name')->all(), // «من الأكثر طلبًا» في عبارة البحث (TAS-3682)

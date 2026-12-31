@@ -581,6 +581,27 @@
                         </div>
                         <p class="text-xs text-slate-500">{{ __('حتى :n صنفًا تظهر في كتلة «العروض المختارة» بأسلوبها، وتضعها في الصفحة من الترتيب أعلاه.', ['n' => MenuDesign::OFFERS_MAX]) }}</p>
                     </div>
+                    {{-- «اصنع علبتك» (TAS-4283): أصناف قسم واحد على سير أو فاترينة، يسحبها الزبون إلى وعاء ثم يضيفه إلى السلة؛ مكانه من الترتيب أعلاه --}}
+                    @php $bd = $d['builder']; $SB = \App\Services\StorePageBlocks::class; @endphp
+                    <div class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-builder-set>
+                        <span class="label">{{ __('اصنع علبتك') }}</span>
+                        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div><label class="label" for="bdCat">{{ __('القسم') }}</label>
+                                <select id="bdCat" name="builder[category]" class="input"><option value="">{{ __('بلا (لا تظهر الكتلة)') }}</option>@foreach ($builderCats as $id => $n)<option value="{{ $id }}" @selected($bd['category'] === $id)>{{ $n }}</option>@endforeach</select></div>
+                            <div><label class="label" for="bdTitle">{{ __('العنوان') }}</label><input id="bdTitle" name="builder[title]" value="{{ $bd['title'] }}" class="input" maxlength="{{ MenuDesign::TEXT_MAX }}" placeholder="{{ __('اصنع علبتك') }}"></div>
+                            <div><label class="label" for="bdTitleEn">{{ __('العنوان بالإنجليزية') }}</label><input id="bdTitleEn" name="builder[title_en]" value="{{ $bd['title_en'] }}" class="input" dir="ltr" maxlength="{{ MenuDesign::TEXT_MAX }}" placeholder="Build your box"></div>
+                            <div class="sm:col-span-2 lg:col-span-3 grid gap-3 sm:grid-cols-2">
+                                <div><label class="label" for="bdText">{{ __('الوصف') }}</label><input id="bdText" name="builder[text]" value="{{ $bd['text'] }}" class="input" maxlength="{{ MenuDesign::BUILDER_TEXT_MAX }}"></div>
+                                <div><label class="label" for="bdTextEn">{{ __('الوصف بالإنجليزية') }}</label><input id="bdTextEn" name="builder[text_en]" value="{{ $bd['text_en'] }}" class="input" dir="ltr" maxlength="{{ MenuDesign::BUILDER_TEXT_MAX }}"></div>
+                            </div>
+                            <div><label class="label" for="bdStage">{{ __('ترتيب القسم') }}</label><select id="bdStage" name="builder[stage]" class="input">@foreach ($SB::BUILDER_STAGES as $k => $n)<option value="{{ $k }}" @selected($bd['stage'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                            <div><label class="label" for="bdShape">{{ __('شكل الوعاء') }}</label><select id="bdShape" name="builder[shape]" class="input">@foreach ($SB::BUILDER_SHAPES as $k => $n)<option value="{{ $k }}" @selected($bd['shape'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                            <div><label class="label" for="bdTill">{{ __('عرض المجموع') }}</label><select id="bdTill" name="builder[till]" class="input">@foreach ($SB::BUILDER_TILLS as $k => $n)<option value="{{ $k }}" @selected($bd['till'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                            <div><label class="label" for="bdSlots">{{ __('خانات الوعاء') }}</label><select id="bdSlots" name="builder[slots]" class="input" dir="ltr">@foreach ($SB::BUILDER_SLOTS as $k)<option value="{{ $k }}" @selected($bd['slots'] === $k)>{{ $k }}</option>@endforeach</select></div>
+                            <div class="sm:col-span-2"><span class="label">{{ __('تُضاف إلى السلة') }}</span><div class="grid gap-2 sm:grid-cols-2">@foreach ($SB::BUILDER_FILLS as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="builder[fill]" value="{{ $k }}" class="sr-only" @checked($bd['fill'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('تظهر أصناف القسم التي تُضاف مباشرة (بلا خيارات شراء ولا إضافات إجبارية)، حتى 12 صنفًا. يسحبها الزبون إلى الوعاء أو يضغط عليها، ثم يضيف الوعاء كله إلى السلة.') }}</p>
+                    </div>
                     {{-- «الأكثر طلبًا» (TAS-3636): مكانه، ومصدر أصنافه، وعددها، وعنوانه؛ وإظهاره وعلامته من «العرض» و«الشارات» --}}
                     @php $pp = $d['popular']; @endphp
                     <div class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-popular>

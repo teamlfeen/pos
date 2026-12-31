@@ -354,6 +354,21 @@
         @if ($offers ?? [])
             @include('restaurant.partials.menu-strip', ['id' => 'mOffers', 'key' => 'offers', 'title' => ($en ? $d['offers']['title_en'] : null) ?: ($en ? null : $d['offers']['title']) ?: __('العروض'), 'items' => $offers, 'look' => $d['block_style']['offers']])
         @endif
+            @elseif ($block === 'builder')
+        @if (($builder ?? collect())->isNotEmpty())
+            {{-- اصنع علبتك (TAS-4283): رف المتجر نفسه بألوان المنيو، والعلبة تُضاف إلى سلة المنيو بملاحظة باسمها --}}
+            @php
+                $bd = $d['builder'];
+                $bTitle = ($en ? $bd['title_en'] : null) ?: $bd['title'] ?: __('اصنع علبتك');
+            @endphp
+            <section class="md-builder mb-8 text-center" style="--color-brand-600:var(--md-accent);--color-brand-700:color-mix(in srgb,var(--md-accent) 78%,#000);--color-on-brand:var(--md-bgc,#fff)" data-menu-builder>
+                @include('store.order-builder', [
+                    'b' => ['id' => 'menu-'.$branch->id, 'tiles' => $builder, 'slots' => $bd['slots'], 'shape' => $bd['shape'], 'stage' => $bd['stage'], 'till' => $bd['till'], 'fill' => $bd['fill'], 'label' => $brand,
+                        'text' => $bd['text'], 'text_en' => $bd['text_en'], 'title' => $bTitle],
+                    'title' => $bTitle, 'T' => $bTitle, 'h' => 'h2', 'muted' => 'opacity-70', 'money' => $f, 'cur' => '⃁', 't' => fn (array $b, string $k) => \App\Services\StorePageBlocks::t($b, $k), 'preview' => $preview,
+                ])
+            </section>
+        @endif
             @elseif ($block === 'slides')
         @if ($slideUrls = array_values(array_filter(array_map(fn ($x) => \App\Support\MenuDesign::mediaUrl($x['image']), $d['slides']['items']))))
             {{-- شرائح الصور (TAS-3166): تتبدل تلقائيًا، ويمررها الزبون بإصبعه --}}
@@ -1538,6 +1553,9 @@
                     <div class="mt-auto flex items-center justify-between gap-1 px-2 pt-1 pb-2"><b class="text-sm tabular-nums">${money(p.price)}</b>${order ? `<button type="button" data-ra="${p.id}" class="grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900" aria-label="${esc(T.add_x.replace(':x', p.card || p.name))}">+</button>` : ''}</div></div>`).join('')}</div>` : '';
             }
             // إضافة بضغطة بالخيارات الافتراضية، وما فيه خيار شراء أو إضافة إجبارية يُفتح ليختار الزبون
+            // سلة المنيو لقسم «اصنع علبتك» (TAS-4283) بواجهة سلة المتجر نفسها: الصنف بإضافاته الافتراضية وملاحظة باسم العلبة
+            window.Cart = {read: () => cart, ofProduct: (c, id) => c.filter(l => l.id === +id).reduce((s, l) => s + l.qty, 0), toast,
+                add: (id, k, stock, o = {}) => { const p = MENU[+id]; if (p) addLine(p.id, clampQ(p.id, k), p.mods.flatMap(g => g.options.filter(x => x.def).map(x => ({id: x.id, name: x.name, price: x.price}))), o.note || ''); }};
             function quickAdd(p) {
                 if (p.opts || p.mods.some(g => g.min)) return openItem(p.id);
                 addLine(p.id, Q(p.id).min, p.mods.flatMap(g => g.options.filter(x => x.def).map(x => ({id: x.id, name: x.name, price: x.price}))), '');
