@@ -8,13 +8,18 @@
     $cols = [3 => 3, 4 => 2, 6 => 3, 8 => 4, 9 => 3, 12 => 4][$n] ?? 3;
     $shapeName = __(\App\Services\StorePageBlocks::BUILDER_SHAPES[$b['shape']]);
     $note = __('ضمن «:name»', ['name' => $title ?: $shapeName]);
-    $btn = $t($b, 'button') ?: ($b['shape'] === 'box' ? __('أضف العلبة إلى السلة') : ($b['shape'] === 'plate' ? __('أضف الطبق إلى السلة') : __('أضف الكيس إلى السلة')));
+    // علبة الهدية علبة في النصوص، ولكل وعاء آخر كلماته
+    $kind = $b['shape'] === 'gift' ? 'box' : $b['shape'];
+    $btn = $t($b, 'button') ?: ['box' => __('أضف العلبة إلى السلة'), 'plate' => __('أضف الطبق إلى السلة'), 'jar' => __('أضف البرطمان إلى السلة'), 'bag' => __('أضف الكيس إلى السلة')][$kind];
     $words = [
         'add' => __('ضع :name في الطلب'), 'remove' => __('أزل :name'), 'empty' => __('خانة فارغة'),
-        'full' => ['box' => __('امتلأت العلبة'), 'plate' => __('امتلأ الطبق'), 'bag' => __('امتلأ الكيس')][$b['shape']],
-        'left' => __('بقي :n'), 'done' => ['box' => __('أُضيفت العلبة إلى السلة'), 'plate' => __('أُضيف الطبق إلى السلة'), 'bag' => __('أُضيف الكيس إلى السلة')][$b['shape']],
-        'stock' => __('المتوفر :n فقط'), 'ready' => ['box' => __('العلبة جاهزة'), 'plate' => __('الطبق جاهز'), 'bag' => __('الكيس جاهز')][$b['shape']],
+        'full' => ['box' => __('امتلأت العلبة'), 'plate' => __('امتلأ الطبق'), 'jar' => __('امتلأ البرطمان'), 'bag' => __('امتلأ الكيس')][$kind],
+        'left' => __('بقي :n'), 'done' => ['box' => __('أُضيفت العلبة إلى السلة'), 'plate' => __('أُضيف الطبق إلى السلة'), 'jar' => __('أُضيف البرطمان إلى السلة'), 'bag' => __('أُضيف الكيس إلى السلة')][$kind],
+        'stock' => __('المتوفر :n فقط'), 'ready' => ['box' => __('العلبة جاهزة'), 'plate' => __('الطبق جاهز'), 'jar' => __('البرطمان جاهز'), 'bag' => __('الكيس جاهز')][$kind],
     ];
+    $hint = ['box' => __('اسحب ما تحب إلى العلبة، أو اضغط عليه.'), 'plate' => __('اسحب ما تحب إلى الطبق، أو اضغط عليه.'), 'jar' => __('اسحب ما تحب إلى البرطمان، أو اضغط عليه.'), 'bag' => __('اسحب ما تحب إلى الكيس، أو اضغط عليه.')][$kind];
+    // الفاترينة (TAS-4282): المنتجات على أطباق في واجهة عرض تنزلق ببطء فوق الوعاء
+    $counter = ($b['stage'] ?? 'side') === 'counter';
     $initial = fn (string $s) => mb_substr(trim($s), 0, 1);
 @endphp
 @once
@@ -86,11 +91,69 @@
     .bk-rcpt-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
     @keyframes bk-print { from { transform: translateY(-.6rem); opacity: 0 } }
     .bk-rcpt hr { border: 0; border-top: 1.5px dashed #94a3b8; margin: .5rem 0 }
+    /* الفاترينة (TAS-4282): واجهة زجاجية بلون المتجر، والمنتجات على أطباق وتحت كل طبق بطاقة الاسم والسعر، وحافة الرف في الأسفل */
+    .bk-case { position: relative; border-radius: 1.75rem; padding-top: 1rem; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--color-brand-600) 7%, #fff), color-mix(in srgb, var(--color-brand-600) 20%, #fff)); box-shadow: inset 0 1px 0 #fff, 0 30px 50px -36px rgba(0, 0, 0, .55) }
+    .dark .bk-case { background: linear-gradient(180deg, color-mix(in srgb, var(--color-brand-600) 10%, #0b1220), color-mix(in srgb, var(--color-brand-600) 24%, #0b1220)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 30px 50px -36px rgba(0, 0, 0, .9) }
+    .bk-case::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(112deg, transparent 0 38%, rgba(255, 255, 255, .32) 44%, transparent 50%, transparent 72%, rgba(255, 255, 255, .18) 76%, transparent 80%) }
+    .bk-case-track { display: flex; justify-content: safe center; gap: 1rem; overflow-x: auto; padding: .75rem 1.25rem 1.1rem; scrollbar-width: none }
+    .bk-case-track::-webkit-scrollbar { display: none }
+    .bk-case-ledge { position: relative; height: .9rem; background: var(--color-brand-600); box-shadow: inset 0 3px 0 rgba(255, 255, 255, .28), inset 0 -4px 0 rgba(0, 0, 0, .2) }
+    .bk-case-nav { position: absolute; top: calc(50% - 1.6rem); z-index: 3; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 9999px; background: rgba(255, 255, 255, .9); color: #0f172a; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .35); transition: opacity .2s ease, transform .2s ease }
+    .bk-case-nav:hover { transform: scale(1.08) } .bk-case-nav[disabled] { opacity: 0; pointer-events: none }
+    .dark .bk-case-nav { background: rgba(15, 23, 42, .9); color: #f1f5f9 }
+    .bk-dish { flex: none; display: flex; width: 8.25rem; flex-direction: column; align-items: center; gap: .65rem; background: none; border: 0; padding: 0 }
+    .bk-item.bk-dish:hover:not(:disabled) { transform: none; box-shadow: none }
+    .bk-dish-plate { display: block; flex: none; width: 100%; height: 8.25rem; padding: 8%; border-radius: 9999px; background: radial-gradient(circle, #fff 0 61%, #f4f1ec 62% 71%, #e7e1d8 72%); box-shadow: 0 18px 22px -14px rgba(0, 0, 0, .5); transition: transform .35s cubic-bezier(.3, 1.5, .5, 1) }
+    @media (min-width: 640px) { .bk-dish { width: 10rem } .bk-dish-plate { height: 10rem } }
+    .dark .bk-dish-plate { background: radial-gradient(circle, #1f2937 0 61%, #111827 62% 71%, #0b1220 72%) }
+    .bk-dish-plate > span { display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 9999px }
+    .bk-dish:hover:not(:disabled) .bk-dish-plate { transform: translateY(-6px) rotate(-6deg) }
+    .bk-dish.is-lift .bk-dish-plate { transform: scale(.9) }
+    .bk-dish-tag { display: inline-flex; max-width: 100%; align-items: baseline; gap: .4rem; padding: .3rem .8rem; border-radius: 9999px; background: #fff; color: #0f172a; font-size: .75rem; line-height: 1.1rem; box-shadow: 0 4px 12px -6px rgba(0, 0, 0, .3) }
+    .dark .bk-dish-tag { background: #0f172a; color: #f1f5f9 }
+    .bk-dish-tag > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
+    .bk-dish-tag > b { flex: none; font-weight: 800; font-variant-numeric: tabular-nums }
+    /* علبة الهدية: قاع بمنظور وبطانة وكؤوس ورقية، والغطاء واقف خلفها بشريطه وفيونكته، وينغلق عليها حين تُضاف إلى السلة */
+    .bk-gift { --bk-ribbon: color-mix(in srgb, var(--color-on-brand, #fff) 82%, transparent); position: relative; width: min(100%, 26rem); margin: 3.8rem auto 1.2rem; perspective: 900px }
+    .bk-gift-lid { position: absolute; left: 6%; right: 6%; bottom: calc(100% - 1.2rem); height: 4.2rem; border-radius: 1.1rem 1.1rem .4rem .4rem; transform-origin: 50% 100%; transform: rotateX(-18deg);
+        background: linear-gradient(90deg, transparent 45.5%, var(--bk-ribbon) 45.5% 54.5%, transparent 54.5%), color-mix(in srgb, var(--color-brand-600) 82%, #fff); box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .12); transition: opacity .25s ease }
+    .bk-gift-bow { position: absolute; left: 50%; top: .55rem; width: 3.6rem; margin-left: -1.8rem; color: var(--color-on-brand, #fff); filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .18)) }
+    .bk-gift-base { position: relative; z-index: 1; padding: .7rem; border-radius: 1.1rem; background: var(--color-brand-600); transform: rotateX(20deg); transform-origin: 50% 100%; box-shadow: 0 .95rem 0 var(--color-brand-700, #27272a), 0 2.6rem 2rem -1.2rem rgba(0, 0, 0, .45) }
+    .bk-gift-grid { display: grid; gap: .55rem; padding: .55rem; border-radius: .7rem; background: color-mix(in srgb, var(--color-brand-600) 22%, #fff); box-shadow: inset 0 5px 12px rgba(0, 0, 0, .2) }
+    .dark .bk-gift-grid { background: color-mix(in srgb, var(--color-brand-600) 30%, #111827) }
+    .bk-gift .bk-slot { aspect-ratio: 1; border-radius: 9999px; color: #a8a29e; background: repeating-conic-gradient(#fff 0 7.5deg, #efe9df 7.5deg 15deg); box-shadow: inset 0 0 0 4px rgba(255, 255, 255, .75), inset 0 7px 10px rgba(0, 0, 0, .2) }
+    .dark .bk-gift .bk-slot { background: repeating-conic-gradient(#334155 0 7.5deg, #273244 7.5deg 15deg); box-shadow: inset 0 0 0 4px rgba(255, 255, 255, .08), inset 0 7px 10px rgba(0, 0, 0, .4) }
+    .bk-gift .bk-slot > .bk-in { width: 78%; animation: bk-drop .55s cubic-bezier(.3, 1.4, .5, 1) }
+    .bk-gift-cover { position: absolute; inset: 0; z-index: 2; border-radius: 1.1rem; opacity: 0; pointer-events: none; transform: translateY(-115%) rotateX(60deg); transform-origin: 50% 0;
+        background: linear-gradient(90deg, transparent 45.5%, var(--bk-ribbon) 45.5% 54.5%, transparent 54.5%), linear-gradient(0deg, transparent 43%, var(--bk-ribbon) 43% 57%, transparent 57%), color-mix(in srgb, var(--color-brand-600) 82%, #fff) }
+    .bk-gift-cover .bk-gift-bow { top: 50%; margin-top: -1.3rem }
+    .bk-gift.is-full .bk-gift-base { animation: bk-gift-wig .6s ease }
+    .bk-gift.is-full .bk-gift-bow { animation: bk-bow .6s cubic-bezier(.3, 1.6, .5, 1) }
+    @keyframes bk-gift-wig { 30% { transform: rotateX(20deg) rotate(-1.4deg) } 60% { transform: rotateX(20deg) rotate(1.1deg) } }
+    @keyframes bk-bow { 40% { transform: scale(1.25) rotate(-8deg) } }
+    [data-builder].is-ship .bk-gift { animation: bk-gift-ship 1s cubic-bezier(.5, 0, .3, 1) forwards }
+    [data-builder].is-ship .bk-gift-lid { opacity: 0 }
+    [data-builder].is-ship .bk-gift-cover { animation: bk-cover .45s cubic-bezier(.3, 1.2, .5, 1) forwards }
+    @keyframes bk-gift-ship { 0%, 50% { transform: none; opacity: 1 } 62% { transform: translateY(.4rem) scale(1.02) } 100% { transform: translateY(-2.5rem) scale(.8) rotate(-4deg); opacity: 0 } }
+    @keyframes bk-cover { to { opacity: 1; transform: none } }
+    /* البرطمان: زجاج شفاف بلمعة وغطاء بلون المتجر، والمنتجات تسقط فيه وتتكدس من القاع */
+    .bk-jar { position: relative; width: min(100%, 17rem); margin: 1.2rem auto 0 }
+    .bk-jar-lid { position: relative; z-index: 1; display: block; width: 64%; height: 1.7rem; margin: 0 auto -.35rem; border-radius: .55rem .55rem .25rem .25rem; background: repeating-linear-gradient(90deg, transparent 0 .45rem, rgba(0, 0, 0, .1) .45rem .55rem), var(--color-brand-600); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .22) }
+    .bk-jar-body { position: relative; display: flex; flex-wrap: wrap-reverse; justify-content: center; align-content: flex-start; gap: .35rem; min-height: 16rem; padding: 2.4rem 1rem 1rem; border: 3px solid rgba(148, 163, 184, .55); border-radius: 1.6rem 1.6rem 2.6rem 2.6rem;
+        background: linear-gradient(90deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, .15) 28%, rgba(255, 255, 255, .05) 70%, rgba(255, 255, 255, .5)), rgba(226, 232, 240, .35); box-shadow: inset 0 -12px 22px rgba(148, 163, 184, .3), 0 26px 30px -24px rgba(0, 0, 0, .5) }
+    .dark .bk-jar-body { border-color: rgba(148, 163, 184, .35); background: linear-gradient(90deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .03) 28%, transparent 70%, rgba(255, 255, 255, .1)), rgba(30, 41, 59, .4) }
+    .bk-jar-body::after { content: ''; position: absolute; left: 10%; top: 14%; bottom: 20%; width: 7%; border-radius: 9999px; background: rgba(255, 255, 255, .3); pointer-events: none }
+    .bk-jar-tag { position: absolute; inset-inline: 0; top: .7rem; text-align: center; font-size: .8rem; font-weight: 800; color: #64748b }
+    .bk-jar .bk-slot { flex: 0 0 calc((100% - (var(--c) - 1) * .35rem) / var(--c)); aspect-ratio: 1; border-radius: 9999px } .bk-jar .bk-slot:empty::after { content: none }
+    .bk-jar .bk-slot > .bk-in { width: 100%; animation: bk-drop .6s cubic-bezier(.3, 1.4, .5, 1) }
+    .bk-jar.is-full .bk-jar-lid { animation: bk-twist .6s ease }
+    @keyframes bk-twist { 30% { transform: rotate(-4deg) translateY(-2px) } 65% { transform: rotate(3deg) } }
     .bk-go:not(:disabled) { animation: bk-glow 1.8s ease-in-out infinite }
     @keyframes bk-glow { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-brand-600) 22%, transparent) } }
     @media (prefers-reduced-motion: reduce) {
-        .bk-slot > .bk-in, .bk-bag .bk-slot > .bk-in, .bk-rcpt-line, .bk-go:not(:disabled), .bk-box.is-full, .bk-plate.is-full, .bk-bag.is-full .bk-bag-body, .bk-reg.is-ring .bk-reg-drawer { animation: none }
-        .bk-item, [data-bk-box], .bk-reg-paper { transition: none }
+        .bk-slot > .bk-in, .bk-bag .bk-slot > .bk-in, .bk-rcpt-line, .bk-go:not(:disabled), .bk-box.is-full, .bk-plate.is-full, .bk-bag.is-full .bk-bag-body, .bk-reg.is-ring .bk-reg-drawer,
+            .bk-gift .bk-slot > .bk-in, .bk-jar .bk-slot > .bk-in, .bk-gift.is-full .bk-gift-base, .bk-gift.is-full .bk-gift-bow, .bk-jar.is-full .bk-jar-lid, [data-builder].is-ship .bk-gift, [data-builder].is-ship .bk-gift-cover { animation: none }
+        .bk-item, [data-bk-box], .bk-reg-paper, .bk-dish-plate { transition: none }
         @media (min-width: 1024px) { .bk-box, [data-builder].is-ship .bk-box { transform: none } }
     }
 </style>
@@ -161,9 +224,11 @@
                 g.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx * .5}px,${dy * .5 - 80}px) scale(1.1) rotate(-12deg)`, offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(${k})` }],
                     { duration: 620, easing: 'cubic-bezier(.45,.05,.3,1)' }).onfinish = () => { g.remove(); done(); };
             }
+            // البرطمان والكيس بالجاذبية: المنتج يستقر في أدنى خانة فارغة أينما أُفلت، وما فوق المُزال ينزل مكانه
+            const gravity = ['jar', 'bag'].includes(box.dataset.shape);
             function put(id, at = null, fromEl = null) {
                 const it = items[id]; if (! it) return false;
-                let i = at !== null && slots[at] === null ? at : slots.indexOf(null);
+                let i = ! gravity && at !== null && slots[at] === null ? at : slots.indexOf(null);
                 if (i < 0) { say(box, W.full); return false; }
                 if (it.stock !== null && inCart(id) + qtyOf(id) + 1 > it.stock) { say(box, W.stock.replace(':n', Math.max(0, it.stock - inCart(id)))); return false; }
                 slots[i] = id;
@@ -174,8 +239,9 @@
             function take(i) {
                 const el = box.querySelectorAll('[data-bk-slot]')[i]; if (! slots[i]) return;
                 slots[i] = null;
-                if (reduce) { paint(); return; }
-                el.classList.add('is-out'); setTimeout(() => { el.classList.remove('is-out'); paint(); }, 230);
+                const settle = () => { if (gravity) slots = [...slots.filter(Boolean), ...slots.filter(s => ! s)]; paint(); };
+                if (reduce) { settle(); return; }
+                el.classList.add('is-out'); setTimeout(() => { el.classList.remove('is-out'); settle(); }, 230);
             }
             function send() {
                 const c = count(); if (full ? c < n : ! c) return;
@@ -184,7 +250,8 @@
                 Object.entries(q).forEach(([id, k]) => window.Cart.add(+id, k, items[id].stock, { note: box.dataset.note }));
                 window.Cart.toast(W.done);
                 box.classList.add('is-ship');
-                setTimeout(() => { slots = Array(n).fill(null); paint(); box.classList.remove('is-ship'); }, reduce ? 0 : 520);
+                // علبة الهدية تنغلق أولًا ثم تطير، فتنتظر أطول
+                setTimeout(() => { slots = Array(n).fill(null); paint(); box.classList.remove('is-ship'); }, reduce ? 0 : (box.dataset.shape === 'gift' ? 1050 : 520));
             }
             Object.assign(st, { put, take, send, paint });
             state.set(box, st);
@@ -235,7 +302,35 @@
             if (e.target.closest('[data-bk-go]')) { st.send(); return; }
             if (e.target.closest('[data-bk-clear]')) { st.slots.fill(null); st.paint(); }
         });
-        const init = () => document.querySelectorAll('[data-builder]').forEach(boot);
+        // الفاترينة: تنزلق وحدها ذهابًا وإيابًا ببطء، وتتوقف ما دام العميل يمرّ عليها أو يلمسها أو يسحب منها، والأسهم تقلّبها
+        function drift(track) {
+            if (track.dataset.bkDrifting) return; track.dataset.bkDrifting = '1';
+            const rtl = getComputedStyle(track).direction === 'rtl', max = () => track.scrollWidth - track.clientWidth;
+            const navs = track.parentElement.querySelectorAll('[data-bk-nav]');
+            const edges = () => { const x = Math.abs(track.scrollLeft); navs.forEach(b => { b.disabled = +b.dataset.bkNav < 0 ? x <= 2 : x >= max() - 2; }); };
+            navs.forEach(b => b.addEventListener('click', () => { track.scrollBy({ left: +b.dataset.bkNav * track.clientWidth * .7 * (rtl ? -1 : 1), behavior: reduce ? 'auto' : 'smooth' }); hold(2600); }));
+            track.addEventListener('scroll', edges, { passive: true }); addEventListener('resize', edges); edges();
+            let pos = 0, dir = 1, until = 0, seen = false, hover = false;
+            const hold = ms => { until = performance.now() + ms; };
+            track.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hover = true; });
+            track.addEventListener('pointerleave', () => { hover = false; hold(1200); });
+            ['pointerdown', 'focusin', 'wheel', 'touchstart'].forEach(t => track.addEventListener(t, () => hold(3500), { passive: true }));
+            new IntersectionObserver(([en]) => { seen = en.isIntersecting; }).observe(track);
+            if (reduce) return;
+            const tick = now => {
+                const m = max();
+                if (m > 4 && seen && ! hover && ! drag && now > until && ! document.hidden) {
+                    const cur = Math.abs(track.scrollLeft);
+                    if (Math.abs(cur - pos) > 2) pos = cur; // حرّكها العميل بيده: نكمل من حيث تركها
+                    pos += dir * .45;
+                    if (pos >= m) { pos = m; dir = -1; hold(1400); } else if (pos <= 0) { pos = 0; dir = 1; hold(1400); }
+                    track.scrollLeft = rtl ? -pos : pos;
+                }
+                requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        }
+        const init = () => { document.querySelectorAll('[data-builder]').forEach(boot); document.querySelectorAll('[data-bk-drift]').forEach(drift); };
         document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();
         return { boot, init };
     })();
@@ -246,15 +341,31 @@
 @if ($tiles->isEmpty())
     @if ($preview || \App\Services\StoreThemes::editing())<div class="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('اختر منتجات تُضاف مباشرة (بلا خيارات إجبارية) لتظهر على الرف.') }}</div>@endif
 @else
-    <div class="grid gap-6 text-start lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-start lg:gap-10" data-builder="{{ $b['id'] }}" data-slots="{{ $n }}" data-fill="{{ $b['fill'] }}" data-shape="{{ $b['shape'] }}" data-note="{{ $note }}" data-bk-t="{{ json_encode($words, JSON_UNESCAPED_UNICODE) }}">
+    <div @class(['text-start', 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-start lg:gap-10' => ! $counter]) data-builder="{{ $b['id'] }}" data-slots="{{ $n }}" data-fill="{{ $b['fill'] }}" data-shape="{{ $b['shape'] }}" data-stage="{{ $counter ? 'counter' : 'side' }}" data-note="{{ $note }}" data-bk-t="{{ json_encode($words, JSON_UNESCAPED_UNICODE) }}">
         {{-- الرف --}}
         {{-- بلا هوامش سالبة: القسم overflow-hidden، فالرف الأعرض منه يجعله قابلًا للتمرير جانبيًا ويُزيح محتواه عند التركيز على منتج --}}
+        @if ($counter)
+        <div class="bk-case">
+            <button type="button" class="bk-case-nav start-2" data-bk-nav="-1" aria-label="{{ __('السابق') }}" disabled><svg class="h-5 w-5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+            <button type="button" class="bk-case-nav end-2" data-bk-nav="1" aria-label="{{ __('التالي') }}"><svg class="h-5 w-5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+            <div class="bk-case-track" data-bk-shelf data-bk-drift>
+        @else
         <div class="flex min-w-0 snap-x gap-3 overflow-x-auto pb-2 lg:grid lg:grid-cols-3 lg:overflow-visible lg:pb-0" data-bk-shelf>
+        @endif
             @foreach ($tiles as $tile)
                 @php
                     $price = $tile['offer'] ?? $tile['price'];
                     $out = $tile['stock'] !== null && $tile['stock'] <= 0;
                 @endphp
+                @if ($counter)
+                <button type="button" @class(['bk-item bk-dish relative', 'cursor-grab' => ! $out, 'opacity-50' => $out])
+                    data-bk-item="{{ $tile['add'] }}" data-name="{{ $tile['name'] }}" data-price="{{ $price }}" data-stock="{{ $tile['stock'] }}" data-img="{{ $tile['img'] }}" data-init="{{ $initial($tile['name']) }}"
+                    aria-label="{{ str_replace(':name', $tile['name'], $words['add']) }}" @disabled($out)>
+                    <span class="bk-dish-plate"><span>@if ($tile['img'])<img src="{{ $tile['img'] }}" alt="" class="h-full w-full object-cover" loading="lazy" draggable="false">@else<span class="bk-init">{{ $initial($tile['name']) }}</span>@endif</span></span>
+                    <span class="bk-dish-tag"><span>{{ $tile['name'] }}</span><b>{{ $out ? __('نفدت الكمية') : $money($price).' '.$cur }}</b></span>
+                    <span class="absolute end-1 top-1 rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-on-brand tabular-nums shadow" data-bk-n hidden></span>
+                </button>
+                @else
                 <button type="button" @class(['bk-item relative flex w-28 shrink-0 snap-start flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-center text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 sm:w-36 lg:w-auto', 'cursor-grab' => ! $out, 'opacity-50' => $out])
                     data-bk-item="{{ $tile['add'] }}" data-name="{{ $tile['name'] }}" data-price="{{ $price }}" data-stock="{{ $tile['stock'] }}" data-img="{{ $tile['img'] }}" data-init="{{ $initial($tile['name']) }}"
                     aria-label="{{ str_replace(':name', $tile['name'], $words['add']) }}" @disabled($out)>
@@ -263,12 +374,35 @@
                     <span class="text-sm font-extrabold tabular-nums">{{ $out ? __('نفدت الكمية') : $money($price).' '.$cur }}</span>
                     <span class="absolute end-2 top-2 rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-on-brand tabular-nums" data-bk-n hidden></span>
                 </button>
+                @endif
             @endforeach
         </div>
-        {{-- الوعاء والمجموع والزر --}}
+        @if ($counter)<div class="bk-case-ledge" aria-hidden="true"></div></div>@endif
+        {{-- الوعاء والمجموع والزر: تحت الفاترينة عمودان على الشاشات الواسعة (الوعاء، ثم المجموع والزر) --}}
+        <div @class(['mx-auto mt-6 grid max-w-4xl gap-x-12 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-center' => $counter])>
         <div>
-            <p class="mb-3 text-center text-sm font-semibold {{ $muted }}">{{ ['box' => __('اسحب ما تحب إلى العلبة، أو اضغط عليه.'), 'plate' => __('اسحب ما تحب إلى الطبق، أو اضغط عليه.'), 'bag' => __('اسحب ما تحب إلى الكيس، أو اضغط عليه.')][$b['shape']] }}</p>
-            @if ($b['shape'] === 'box')
+            <p class="mb-3 text-center text-sm font-semibold {{ $muted }}">{{ $hint }}</p>
+            @if ($b['shape'] === 'gift')
+                @php $bow = '<svg class="bk-gift-bow" viewBox="0 0 64 32" fill="currentColor" aria-hidden="true"><path d="M32 16C22 2 6 1 6 11s16 9 26 5zM32 16c10-14 26-15 26-5s-16 9-26 5z"/><path d="m30 17-9 14 6-1 4 2zm4 0 9 14-6-1-4 2z" opacity=".85"/><circle cx="32" cy="16" r="5"/></svg>'; @endphp
+                <div class="bk-gift" data-bk-box>
+                    <div class="bk-gift-lid" aria-hidden="true">{!! $bow !!}</div>
+                    <div class="bk-gift-base">
+                        <div class="bk-gift-grid" style="grid-template-columns:repeat({{ $cols }},minmax(0,1fr))">
+                            @for ($i = 0; $i < $n; $i++)<button type="button" class="bk-slot" data-bk-slot aria-label="{{ $words['empty'] }}"></button>@endfor
+                        </div>
+                        <div class="bk-gift-cover" aria-hidden="true">{!! $bow !!}</div>
+                    </div>
+                </div>
+            @elseif ($b['shape'] === 'jar')
+                <div class="bk-jar" data-bk-box>
+                    <span class="bk-jar-lid" aria-hidden="true"></span>
+                    <div class="bk-jar-body" style="--c:{{ $n <= 4 ? 2 : ($n <= 9 ? 3 : 4) }};direction:ltr">
+                        <span class="bk-jar-tag tabular-nums"><span data-bk-count>0</span> / {{ $n }}</span>
+                        {{-- الصفوف تتراكم من القاع (wrap-reverse): المنتج الأول يستقر في القاع، والصف الناقص في الأعلى وسط البرطمان --}}
+                        @for ($i = 0; $i < $n; $i++)<button type="button" class="bk-slot" data-bk-slot aria-label="{{ $words['empty'] }}"></button>@endfor
+                    </div>
+                </div>
+            @elseif ($b['shape'] === 'box')
                 <div class="bk-box grid gap-2" style="grid-template-columns:repeat({{ $cols }},minmax(0,1fr))" data-bk-box>
                     @for ($i = 0; $i < $n; $i++)<button type="button" class="bk-slot" data-bk-slot aria-label="{{ $words['empty'] }}"></button>@endfor
                 </div>
@@ -290,6 +424,8 @@
                     </div>
                 </div>
             @endif
+        </div>
+        <div>
             @if ($b['till'] === 'register')
                 <div class="bk-reg">
                     <div class="bk-reg-paper" data-bk-paper aria-hidden="true"></div>
@@ -318,6 +454,7 @@
             </button>
             <p class="mt-2 text-center text-xs {{ $muted }}">@if ($b['fill'] === 'full'){{ __('املأ الخانات كلها (:n) لتضيفها إلى السلة.', ['n' => $n]) }}@else{{ __('أضف منتجًا واحدًا أو أكثر (حتى :n).', ['n' => $n]) }}@endif <button type="button" class="font-semibold underline underline-offset-4" data-bk-clear hidden>{{ __('إفراغ') }}</button></p>
             <span class="sr-only" aria-live="polite" data-bk-live></span>
+        </div>
         </div>
     </div>
 @endif

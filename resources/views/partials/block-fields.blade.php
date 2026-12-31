@@ -33,7 +33,7 @@
             hotspots: [['title', 'text'], ['text', 'textarea'], ['image', 'image'], ['spots', 'spots'], ['list', 'select', O.spotLists],
                 ['items', 'items', [['x', 'spotpos'], ['product', 'product'], ['title', 'text'], ['text', 'textarea'], ['link', 'link']]]],
             // اصنع طلبك (TAS-4258): رف منتجات ووعاء بخانات وعرض للمجموع، وزر يضيف الوعاء كله إلى السلة
-            builder: [['hint', 'hint', L.builderHint], ['title', 'text'], ['text', 'textarea'], ['shape', 'select', O.builder.shapes], ['slots', 'select', O.builder.slots], ['till', 'select', O.builder.tills],
+            builder: [['hint', 'hint', L.builderHint], ['title', 'text'], ['text', 'textarea'], ['stage', 'select', O.builder.stages], ['shape', 'select', O.builder.shapes], ['slots', 'select', O.builder.slots], ['till', 'select', O.builder.tills],
                 ['fill', 'select', O.builder.fills], ['source', 'select', O.sources], ['category', 'cat'], ['products', 'picked'], ['button', 'text']],
             // الرف الدوّار (TAS-4276): منتجات على رف منحنٍ يدور، والزر أسفل القسم
             shelf: [['hint', 'hint', L.shelfHint], ['title', 'text'], ['text', 'textarea'], ['source', 'select', O.sources], ['category', 'cat'], ['products', 'picked'],
@@ -54,7 +54,7 @@
             if (type === 'gallery') Object.assign(b, { cols: 3, shape: 'square' });
             if (type === 'divider') Object.assign(b, { rule: 'line', height: 'sm' });
             if (type === 'hotspots') Object.assign(b, { items: [], list: 'side' });
-            if (type === 'builder') Object.assign(b, { source: 'best', products: [], shape: 'box', slots: 6, till: 'register', fill: 'full', style: { ...b.style, align: 'center' } });
+            if (type === 'builder') Object.assign(b, { source: 'best', products: [], stage: 'counter', shape: 'gift', slots: 6, till: 'register', fill: 'full', style: { ...b.style, align: 'center' } });
             if (type === 'shelf') Object.assign(b, { source: 'best', products: [], deco: 'none', auto: 5, style: { ...b.style, bg: 'dark', align: 'center' } });
             if (type === 'scene') Object.assign(b, { frames: [], frames_mobile: [], length: 'md', dir: 'v', fit: 'cover', spot: 'bottom', dim: true, bar: true, style: { ...b.style, align: 'center' } });
             return b;

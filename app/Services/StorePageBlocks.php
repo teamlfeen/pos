@@ -49,7 +49,7 @@ class StorePageBlocks
         // الصورة التفاعلية (TAS-4256): نقاط على الصورة تكشف المنتج وسعره وزر السلة، على طريقة «تسوّق الإطلالة»
         'hotspots' => ['صورة تفاعلية', 'نقاط على صورة تكشف منتجاتها، ويضيفها العميل إلى السلة منها'],
         // اصنع طلبك (TAS-4258): يملأ العميل علبة أو طبقًا أو كيسًا بالمنتجات ويرى مجموعه، ثم يضيفه إلى السلة مرة واحدة
-        'builder' => ['اصنع طلبك', 'يسحب العميل المنتجات إلى علبة أو طبق أو كيس ويرى المجموع، ثم يضيفها إلى السلة معًا'],
+        'builder' => ['اصنع طلبك', 'يسحب العميل المنتجات من فاترينة متحركة إلى علبة أو طبق أو برطمان ويرى المجموع، ثم يضيفها إلى السلة معًا'],
         // الرف الدوّار (TAS-4276، فكرة ريل «Crema Spiral»): المنتجات على رف منحنٍ يدور، واسم النشط على مسار منحنٍ فوقه
         'shelf' => ['رف دوّار', 'منتجاتك على رف منحنٍ يدور بالسحب أو تلقائيًا، واسم المنتج فوقه وزر السلة تحته'],
     ];
@@ -110,7 +110,10 @@ class StorePageBlocks
     public const SPOT_LISTS = ['side' => 'بجانب الصورة', 'below' => 'تحت الصورة', 'none' => 'الصورة وحدها'];
 
     /** اصنع طلبك (TAS-4258): شكل الوعاء، وعرض المجموع، ومتى يُضاف إلى السلة، وعدد الخانات */
-    public const BUILDER_SHAPES = ['box' => 'علبة بخانات', 'plate' => 'طبق دائري', 'bag' => 'كيس يمتلئ'];
+    public const BUILDER_SHAPES = ['gift' => 'علبة هدية مجسّمة بغطاء', 'box' => 'علبة بخانات', 'plate' => 'طبق دائري', 'jar' => 'برطمان زجاجي يمتلئ', 'bag' => 'كيس يمتلئ'];
+
+    /** ترتيب القسم (TAS-4282): فاترينة عرض تنزلق فوق الوعاء (فكرة الريل)، أو المنتجات بجانبه (الترتيب الأول، ويبقى للأقسام القديمة) */
+    public const BUILDER_STAGES = ['counter' => 'فاترينة عرض متحركة فوق الوعاء', 'side' => 'المنتجات بجانب الوعاء'];
 
     public const BUILDER_TILLS = ['register' => 'آلة كاشير', 'receipt' => 'فاتورة تُطبع', 'bar' => 'شريط بسيط'];
 
@@ -302,6 +305,7 @@ class StorePageBlocks
             $out['category'] = preg_match('/^[A-Za-z0-9]{6,40}$/', (string) ($b['category'] ?? '')) ? $b['category'] : null;
             $out['products'] = array_values(array_slice(array_filter((array) ($b['products'] ?? []), fn ($v) => is_string($v) && preg_match('/^[A-Za-z0-9]{6,40}$/', $v)), 0, self::MAX_ITEMS));
             $out['shape'] = isset(self::BUILDER_SHAPES[$b['shape'] ?? '']) ? $b['shape'] : 'box';
+            $out['stage'] = isset(self::BUILDER_STAGES[$b['stage'] ?? '']) ? $b['stage'] : 'side';
             $out['till'] = isset(self::BUILDER_TILLS[$b['till'] ?? '']) ? $b['till'] : 'register';
             $out['fill'] = isset(self::BUILDER_FILLS[$b['fill'] ?? '']) ? $b['fill'] : 'full';
             $slots = (int) ($b['slots'] ?? 6);
@@ -474,7 +478,7 @@ class StorePageBlocks
             'spotsHint' => __('انقر على الصورة لتضع نقطة جديدة، واربط كل نقطة بمنتج أو اكتب لها عنوانًا ونصًا.'), 'spotsMove' => __('انقر على الصورة لتضع النقطة :n في موضعها الجديد.'),
             'spotsNeedImage' => __('ارفع الصورة أولًا، ثم انقر عليها لتضع النقاط.'), 'spotAt' => __('النقطة :n'), 'spotMove' => __('تحريك'), 'spotMoving' => __('انقر على الصورة…'),
             // اصنع طلبك (TAS-4258)
-            'till' => __('عرض المجموع'), 'slots' => __('عدد الخانات'), 'fill' => __('يُضاف إلى السلة'),
+            'till' => __('عرض المجموع'), 'slots' => __('عدد الخانات'), 'stage' => __('ترتيب القسم'), 'fill' => __('يُضاف إلى السلة'),
             'deco' => __('الزخرفة العائمة'), 'auto' => __('التدوير التلقائي'),
             'shelfHint' => __('تقف المنتجات على رف منحنٍ، والمنتج النشط في المنتصف أكبر واسمه فوقه وسعره وزر السلة تحته. يدير العميل الرف بالسحب أو بالأسهم، ويدور وحده إن اخترت ذلك. الصور المفرغة أو بخلفية موحدة تظهر أجمل.'),
             'builderHint' => __('يضع العميل المنتجات في الوعاء بالسحب أو بالضغط، ويرى المجموع يتغير، ثم يضيفها إلى السلة معًا. تظهر هنا المنتجات التي تُضاف مباشرة (بلا خيارات إجبارية).'),
@@ -500,7 +504,7 @@ class StorePageBlocks
 
         return [
             'lines' => $tr(self::DIVIDER_LINES), 'shapes' => $tr(self::GALLERY_SHAPES),
-            'spotLists' => $tr(self::SPOT_LISTS), 'builder' => ['shapes' => $tr(self::BUILDER_SHAPES), 'tills' => $tr(self::BUILDER_TILLS), 'fills' => $tr(self::BUILDER_FILLS), 'slots' => array_combine(self::BUILDER_SLOTS, self::BUILDER_SLOTS)], 'anims' => $tr(StoreMotion::TITLE_ANIMS),
+            'spotLists' => $tr(self::SPOT_LISTS), 'builder' => ['shapes' => $tr(self::BUILDER_SHAPES), 'stages' => $tr(self::BUILDER_STAGES), 'tills' => $tr(self::BUILDER_TILLS), 'fills' => $tr(self::BUILDER_FILLS), 'slots' => array_combine(self::BUILDER_SLOTS, self::BUILDER_SLOTS)], 'anims' => $tr(StoreMotion::TITLE_ANIMS),
             'shelf' => ['decos' => $tr(self::SHELF_DECOS), 'autos' => collect(self::SHELF_AUTOS)->mapWithKeys(fn ($n) => [$n => $n ? __(':n ثوانٍ', ['n' => $n]) : __('بلا تدوير تلقائي')])->all()],
             'scene' => ['lengths' => $tr(self::SCENE_LENGTHS), 'fits' => $tr(self::SCENE_FITS), 'spots' => $tr(self::SCENE_SPOTS), 'dirs' => $tr(self::SCENE_DIRS), 'max' => self::MAX_FRAMES],
             'types' => $tr(self::TYPES), 'bgs' => $tr(self::BGS), 'aligns' => $tr(self::ALIGNS), 'pads' => $tr(self::PADS), 'sources' => $tr(self::SOURCES), 'reviewSources' => $tr(self::REVIEW_SOURCES), 'afterEnd' => $tr(self::AFTER_END),

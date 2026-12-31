@@ -92,6 +92,36 @@ class StoreOrderBuilderTest extends TestCase
             ->assertSee('class="bk-bag-body"', false)->assertSee('data-bk-bar></div>', false)->assertSee(__('أضف الكيس إلى السلة'))->assertSee(__('أضف منتجًا واحدًا أو أكثر (حتى :n).', ['n' => 9]))->assertDontSee('<div data-bk-lines>', false);
     }
 
+    /** TAS-4282 (ريل متجر الكوكيز): فاترينة تنزلق فوق الوعاء، وعلبة هدية بغطاء، وبرطمان زجاجي — والأقسام القديمة تبقى بترتيبها */
+    public function test_display_case_with_gift_box_and_jar(): void
+    {
+        $old = $this->page([$this->builder()])->blocks[0];
+        $this->assertSame('side', $old['stage']);
+        $this->get($this->page([$this->builder()])->url($this->store))->assertOk()->assertSee('data-stage="side"', false)->assertDontSee('class="bk-case"', false)->assertSee('class="bk-box grid', false);
+
+        $b = $this->page([$this->builder(['stage' => 'counter', 'shape' => 'gift'])])->blocks[0];
+        $this->assertSame(['counter', 'gift'], [$b['stage'], $b['shape']]);
+        $this->assertSame('side', $this->page([$this->builder(['stage' => 'tower'])])->blocks[0]['stage']);
+
+        $ps = $this->products();
+        $html = $this->get($this->page([$this->builder(['stage' => 'counter', 'shape' => 'gift'])])->url($this->store))->assertOk()
+            ->assertSee('data-stage="counter"', false)->assertSee('class="bk-case"', false)->assertSee('data-bk-drift', false)->assertSee('data-bk-nav="1"', false)
+            ->assertSee('class="bk-gift"', false)->assertSee('class="bk-gift-cover"', false)->assertSee(__('أضف العلبة إلى السلة'))->assertSee(__('اسحب ما تحب إلى العلبة، أو اضغط عليه.'))->getContent();
+        foreach ($ps as $p) {
+            $this->assertStringContainsString('data-bk-item="'.$p->id.'" data-name="'.e($p->name).'"', $html);
+        }
+        $this->assertSame($ps->count(), substr_count($html, 'class="bk-dish-tag"'));
+        $this->assertSame(6, substr_count($html, 'data-bk-slot aria-label'));
+
+        $this->get($this->page([$this->builder(['stage' => 'counter', 'shape' => 'jar', 'slots' => 8, 'till' => 'receipt'])])->url($this->store))->assertOk()
+            ->assertSee('class="bk-jar-body"', false)->assertSee(__('أضف البرطمان إلى السلة'))->assertSee(__('اسحب ما تحب إلى البرطمان، أو اضغط عليه.'))->assertSee('<div data-bk-lines>', false);
+
+        $en = json_decode(file_get_contents(lang_path('en.json')), true);
+        foreach (['علبة هدية مجسّمة بغطاء', 'برطمان زجاجي يمتلئ', 'فاترينة عرض متحركة فوق الوعاء', 'المنتجات بجانب الوعاء', 'ترتيب القسم', 'أضف البرطمان إلى السلة', 'امتلأ البرطمان', 'أُضيف البرطمان إلى السلة', 'البرطمان جاهز'] as $k) {
+            $this->assertArrayHasKey($k, $en, $k);
+        }
+    }
+
     public function test_products_with_required_choices_stay_off_the_shelf_and_an_empty_builder_is_hidden(): void
     {
         $simple = $this->products(1)->first();
@@ -138,7 +168,7 @@ class StoreOrderBuilderTest extends TestCase
 
         // المحرران يعرضان القسم وخياراته، والإنجليزية مترجمة
         $pg = $this->store->pages()->create(['slug' => 'b', 'title' => 'ب', 'is_active' => true]);
-        $this->actingAs($this->owner)->get(route('online-stores.pages.edit', [$this->store, $pg]))->assertOk()->assertSee('"tills":', false)->assertSee('builder: [', false);
+        $this->actingAs($this->owner)->get(route('online-stores.pages.edit', [$this->store, $pg]))->assertOk()->assertSee('"tills":', false)->assertSee('"stages":', false)->assertSee('builder: [', false);
         $this->actingAs($this->owner)->get(route('online-stores.editor', $this->store))->assertOk()->assertSee('builder: [', false);
         $en = json_decode(file_get_contents(lang_path('en.json')), true);
         foreach (['اصنع طلبك', 'علبة بخانات', 'آلة كاشير', 'فاتورة تُطبع', 'حين تمتلئ الخانات كلها', 'أضف العلبة إلى السلة', 'ضمن «:name»', 'اسحب ما تحب إلى العلبة، أو اضغط عليه.'] as $k) {

@@ -25431,7 +25431,6 @@
     "علبة بخانات": "Box with slots",
     "فاتورة تُطبع": "Printed receipt",
     "كيس يمتلئ": "Filling bag",
-    "يسحب العميل المنتجات إلى علبة أو طبق أو كيس ويرى المجموع، ثم يضيفها إلى السلة معًا": "Customers drag products into a box, plate or bag, watch the total, then add them to the cart together",
     "يضع العميل المنتجات في الوعاء بالسحب أو بالضغط، ويرى المجموع يتغير، ثم يضيفها إلى السلة معًا. تظهر هنا المنتجات التي تُضاف مباشرة (بلا خيارات إجبارية).": "Customers drag or tap products into it, watch the total change, then add them all to the cart. Only products that can be added directly (no required options) appear here.",
     "يُضاف إلى السلة": "Goes to the cart",
     "منتجات أخرى معه (تظهر بطاقات مائلة، حتى 3)": "Other products with it (shown as tilted cards, up to 3)",
@@ -25502,5 +25501,16 @@
     "شكل رأس الصفحة": "Header layout",
     "أسماء الأزرار تحت الأيقونات": "Labels under icons",
     "يفتح المنتج في": "Product opens in",
-    "فتح الصور بملء الشاشة": "Open images full screen"
+    "فتح الصور بملء الشاشة": "Open images full screen",
+    "يسحب العميل المنتجات من فاترينة متحركة إلى علبة أو طبق أو برطمان ويرى المجموع، ثم يضيفها إلى السلة معًا": "Customers drag products from a moving display case into a box, plate or jar, watch the total, then add them to the cart together",
+    "علبة هدية مجسّمة بغطاء": "3D gift box with lid",
+    "برطمان زجاجي يمتلئ": "Filling glass jar",
+    "فاترينة عرض متحركة فوق الوعاء": "Moving display case above the container",
+    "المنتجات بجانب الوعاء": "Products beside the container",
+    "ترتيب القسم": "Section layout",
+    "أضف البرطمان إلى السلة": "Add the jar to cart",
+    "امتلأ البرطمان": "The jar is full",
+    "أُضيف البرطمان إلى السلة": "Jar added to cart",
+    "البرطمان جاهز": "Your jar is ready",
+    "اسحب ما تحب إلى البرطمان، أو اضغط عليه.": "Drag your favourites into the jar, or tap them."
 }
