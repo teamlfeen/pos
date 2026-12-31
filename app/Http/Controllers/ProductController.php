@@ -751,6 +751,8 @@ class ProductController extends Controller
             'seo_title' => ['nullable', 'string', 'max:120'],
             'seo_description' => ['nullable', 'string', 'max:320'],
             'menu_note' => ['nullable', 'boolean'],
+            // طريقة التحضير في المنيو (TAS-4284)
+            'prep_kind' => ['nullable', Rule::in(array_keys(Product::PREP_KINDS))], 'prep_minutes' => ['nullable', 'integer', 'min:1', 'max:240'], 'prep_temp' => ['nullable', 'integer', 'min:50', 'max:300'],
             'store_gift' => ['nullable', 'boolean'],
             'preorder' => ['nullable', 'boolean'],
             'preorder_eta' => ['nullable', 'date'],
@@ -953,7 +955,7 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['channels', 'extra_category_ids', 'barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'material_kind', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'seo_title', 'seo_description', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
+            ...collect($data)->except(['channels', 'extra_category_ids', 'barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'material_kind', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'seo_title', 'seo_description', 'menu_note', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'sizes', 'size_option', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'digital_send', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'prep_kind', 'prep_minutes', 'prep_temp', 'relations', ...self::DRUG_FIELDS])->all(),
             ...$this->digitalAttributes($data, $product),
             // بيانات الدواء من قسمها في النافذة (نشاط الصيدلية)، وإلا تبقى كما هي
             ...($request->has('drug_section') ? collect(self::DRUG_FIELDS)->mapWithKeys(fn ($k) => [$k => $k === 'rx_required' ? $request->boolean('rx_required') : (trim((string) ($data[$k] ?? '')) ?: null)])->all() : []),
@@ -978,6 +980,9 @@ class ProductController extends Controller
             ...($request->has('menu_form') ? ['unavailable_at' => $request->boolean('unavailable') ? ($product?->unavailable_at ?? now()) : null,
                 'back_at' => $request->boolean('unavailable') && filled($data['back_at'] ?? null) ? \Illuminate\Support\Carbon::parse($data['back_at'], config('app.display_timezone'))->tz(config('app.timezone')) : null] : []),
             ...($request->has('menu_form') ? ['menu_note' => $request->boolean('menu_note')] : []), // صف «إضافة ملاحظة» في المنيو (TAS-3428)
+            // طريقة التحضير (TAS-4284): بلا نوع تُمحى، والحرارة للمفرزن فقط
+            ...($request->has('menu_form') ? ['prep' => filled($data['prep_kind'] ?? null) ? array_filter(['kind' => $data['prep_kind'], 'minutes' => isset($data['prep_minutes']) ? (int) $data['prep_minutes'] : null,
+                'temp' => $data['prep_kind'] === 'frozen' && isset($data['prep_temp']) ? (int) $data['prep_temp'] : null], fn ($v) => $v !== null) : null] : []),
             ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null, 'menu_icon' => $data['menu_icon'] ?? null] : []),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),

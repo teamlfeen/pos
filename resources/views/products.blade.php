@@ -448,6 +448,14 @@
             </fieldset>
             {{-- ملاحظة العميل (TAS-3428): صف «إضافة ملاحظة» في نافذة الصنف، ويُوقف لصنف لا يحتاجها --}}
             <label class="fd-check sm:col-span-2"><input type="hidden" name="menu_note" value="0"><input type="checkbox" name="menu_note" value="1" checked><span><span class="block font-medium">{{ __('ملاحظة العميل في المنيو') }}</span><span class="text-xs text-slate-500">{{ __('صف «إضافة ملاحظة» في نافذة الصنف، يكتب فيه العميل طلبه الخاص') }}</span></span></label>
+            {{-- طريقة التحضير (TAS-4284): قصة متحركة في نافذة الصنف بالمنيو، والمدة والحرارة الفارغتان = الافتراضي للنوع --}}
+            <div class="grid gap-3 sm:col-span-2 sm:grid-cols-3" data-prep>
+                <div><label class="label" for="p-prep">{{ __('طريقة التحضير في المنيو') }}</label>
+                    <select id="p-prep" name="prep_kind" class="input"><option value="">{{ __('بلا') }}</option>@foreach (\App\Models\Product::PREP_KINDS as $k => [$n])<option value="{{ $k }}">{{ __($n) }}</option>@endforeach</select></div>
+                <div><label class="label" for="p-prep-min">{{ __('مدة التسخين أو الخَبز (دقيقة)') }}</label><input id="p-prep-min" name="prep_minutes" type="number" min="1" max="240" step="1" class="input" dir="ltr" placeholder="1 / 12"></div>
+                <div><label class="label" for="p-prep-temp">{{ __('حرارة الفرن للمفرزن (°م)') }}</label><input id="p-prep-temp" name="prep_temp" type="number" min="50" max="300" step="5" class="input" dir="ltr" placeholder="180"></div>
+                <p class="text-xs text-slate-500 sm:col-span-3">{{ __('يرى العميل في نافذة الصنف قصة متحركة: الجاهز يُسخَّن في المايكرويف ثم يُكسر ويؤكل، والمفرزن يُفتح ويُصف على الصينية ويُخبز في الفرن ثم يُقدَّم.') }}</p>
+            </div>
             {{-- «غير متاح حاليًا» (TAS-3409): يبقى في المنيو بشارته و«نبّهني عند الإتاحة» ولا يُطلب، حتى تلغيه أو يحين موعد عودته --}}
             <label class="fd-check sm:col-span-2"><input type="hidden" name="unavailable" value="0"><input type="checkbox" name="unavailable" value="1" data-unavailable><span><span class="block font-medium">{{ __('غير متاح حاليًا') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في المنيو بشارة «غير متاح حاليًا» وزر «نبّهني عند الإتاحة»، ويصل تنبيه واحد لمن ينتظره حين تتيحه. يختلف عن «نفد اليوم» في الفرع.') }}</span></span></label>
             <div data-back-at hidden><label class="label" for="p-back">{{ __('موعد العودة (اختياري)') }}</label><input id="p-back" name="back_at" type="datetime-local" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يُتاح تلقائيًا في هذا الموعد.') }}</p></div>

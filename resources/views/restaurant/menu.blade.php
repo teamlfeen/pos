@@ -632,7 +632,9 @@
                 <div id="mDots" class="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5"></div>
             </div>
             <div id="mItemHead" class="px-5 pt-4 pb-3">
-                <h3 id="mItemName" class="text-xl font-bold leading-snug"></h3><div id="mItemTags" class="mt-1.5 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="mt-1 text-[15px] leading-relaxed text-slate-600 empty:hidden dark:text-slate-300"></p><p id="mItemNa" class="mt-1.5 hidden text-sm font-semibold" data-item-na></p>
+                <h3 id="mItemName" class="text-xl font-bold leading-snug"></h3><div id="mItemTags" class="mt-1.5 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="mt-1 text-[15px] leading-relaxed text-slate-600 empty:hidden dark:text-slate-300"></p>
+                {{-- طريقة التحضير (TAS-4284): قصة متحركة بالتسخين أو الخَبز --}}
+                <button type="button" id="mPrepBtn" class="mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold md-accent" style="border-color:color-mix(in srgb,var(--md-accent) 40%,transparent)" hidden><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z" fill="currentColor"/></svg><span></span></button><p id="mItemNa" class="mt-1.5 hidden text-sm font-semibold" data-item-na></p>
                 {{-- سطر المعلومات (TAS-3642): السعرات، و«تنبيهات» لمسببات الحساسية، و«الحقائق الغذائية» بجدول منسق، وكل زر يفتح لوحته تحته ويغلق الأخرى --}}
                 <div id="mFacts" class="mt-3 border-t border-slate-200 pt-3 empty:hidden dark:border-slate-800" data-facts></div>
             </div>
@@ -980,6 +982,8 @@
         <div id="mAcctBody" class="max-h-[70vh] overflow-y-auto px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"></div>
     </dialog>
     @endif
+    {{-- طريقة التحضير (TAS-4284): تظهر حتى حين يكون الطلب متوقفًا --}}
+    @include('restaurant.partials.prep-story')
     @if ($ways)
     {{-- طلباتي (TAS-3401): تبويبات الحالية والقادمة والسابقة، وكل طلب يفتح إيصاله --}}
     <dialog id="mOrd" class="m-auto w-full max-w-md overflow-hidden rounded-2xl bg-slate-50 p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-950 dark:text-slate-100" aria-labelledby="mOrdTitle">
@@ -1357,6 +1361,7 @@
             function openItem(id) {
                 cur = MENU[id]; qty = Q(cur.id).min;
                 $('mItemName').textContent = $('mItemBarName').textContent = cur.card || cur.name; $('mItemDesc').textContent = cur.desc || '';
+                $('mPrepBtn').hidden = !cur.prep; if (cur.prep) $('mPrepBtn').lastElementChild.textContent = window.prepStory?.label(cur.prep) || '';
                 $('mItemTags').innerHTML = (cur.tags || []).filter(t => BADGES[['new', 'spicy'].includes(t) ? t : 'other']).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
                 $('mNote').value = ''; noteShow(false); $('mItemErr').classList.add('hidden');
@@ -1556,6 +1561,7 @@
             // سلة المنيو لقسم «اصنع علبتك» (TAS-4283) بواجهة سلة المتجر نفسها: الصنف بإضافاته الافتراضية وملاحظة باسم العلبة
             window.Cart = {read: () => cart, ofProduct: (c, id) => c.filter(l => l.id === +id).reduce((s, l) => s + l.qty, 0), toast,
                 add: (id, k, stock, o = {}) => { const p = MENU[+id]; if (p) addLine(p.id, clampQ(p.id, k), p.mods.flatMap(g => g.options.filter(x => x.def).map(x => ({id: x.id, name: x.name, price: x.price}))), o.note || ''); }};
+            $('mPrepBtn').addEventListener('click', () => window.prepStory?.open(cur));
             function quickAdd(p) {
                 if (p.opts || p.mods.some(g => g.min)) return openItem(p.id);
                 addLine(p.id, Q(p.id).min, p.mods.flatMap(g => g.options.filter(x => x.def).map(x => ({id: x.id, name: x.name, price: x.price}))), '');

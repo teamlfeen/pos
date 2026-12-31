@@ -99,6 +99,7 @@ class TableRequests
                 // «غير متاح حاليًا» (TAS-3409): يظهر بشارته وموعد عودته و«نبّهني عند الإتاحة»، ولا يُطلب
                 'na' => $na ? ['back' => BackInStock::backAt($p)] : null,
                 'note' => (bool) $p->menu_note, // صف «إضافة ملاحظة» في نافذة الصنف (TAS-3428)
+                ...(($prep = $p->prepInfo()) ? ['prep' => $prep] : []), // قصة طريقة التحضير (TAS-4284)
                 'tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $p->menu_tags ?? [])), 'cal' => $p->calories,
                 // المنيو الإبداعي (TAS-2973): الاسم باللغة الأخرى تحت الاسم، وأيقونة الصنف
                 'name2' => $p->parent_id ? null : (($o = $en ? $p->name : $p->name_en) && $o !== $tr($p) ? $o : null), 'icon' => $p->menu_icon,

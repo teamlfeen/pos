@@ -64,6 +64,9 @@ class Product extends Model
         'menu' => ['المنيو الإلكتروني', 'منيو الفروع والطاولات'],
     ];
 
+    /** طريقة التحضير في المنيو (TAS-4284): قصة متحركة للعميل، والمدة بالدقائق والحرارة بالمئوية، والافتراضي لكل نوع إن تُركا فارغين */
+    public const PREP_KINDS = ['ready' => ['جاهز: يُسخَّن في المايكرويف ويؤكل', 1, null], 'frozen' => ['مفرزن: يُفتح ويُخبز في الفرن', 12, 180]];
+
     public const MENU_TAGS = ['new' => 'جديد', 'chef' => 'توصية الشيف', 'spicy' => 'حار', 'vegetarian' => 'نباتي', 'vegan' => 'نباتي صرف', 'healthy' => 'صحي', 'gluten_free' => 'خالٍ من الغلوتين'];
 
     /**
@@ -207,7 +210,7 @@ class Product extends Model
             'vehicle' => 'array',
             'size_guide' => 'array',
             'digital' => 'array',
-            'allergens' => 'array', 'nutrition' => 'array',
+            'allergens' => 'array', 'nutrition' => 'array', 'prep' => 'array',
             'net_amount' => 'float', 'pack_count' => 'integer',
             'order_step' => 'float', 'order_min' => 'float', 'order_max' => 'float',
             'video_seconds' => 'integer',
@@ -487,6 +490,7 @@ class Product extends Model
             'allergens' => $this->allergens ?? [], 'net_amount' => $this->net_amount, 'net_unit' => $this->net_unit, 'pack_count' => $this->pack_count,
             'order_step' => $this->order_step, 'order_min' => $this->order_min, 'order_max' => $this->order_max,
             ...collect(self::NUTRIENTS)->mapWithKeys(fn ($n, $k) => ['nutrition_'.$k => $this->nutrition[$k] ?? null])->all(),
+            'prep_kind' => $this->prep['kind'] ?? '', 'prep_minutes' => $this->prep['minutes'] ?? null, 'prep_temp' => $this->prep['temp'] ?? null,
             'video' => $this->videoInfo(),
             'video_url' => $this->id ? route('products.video.store', $this) : null,
             'order_form_url' => $this->id && ! $this->parent_id ? route('products.order-form', $this) : null,
@@ -847,6 +851,18 @@ class Product extends Model
      * قواعد كمية الطلب في المنيو: الخطوة والحدان. الصنف الموزون يُطلب بالكيلو بخطوة 0.25 افتراضيًا،
      * وغيره بالحبة بخطوة 1 وحد أدنى 1.
      */
+    /** طريقة التحضير بقيمها النهائية (المدة والحرارة الافتراضية للنوع إن لم تُكتب)، أو null */
+    public function prepInfo(): ?array
+    {
+        $kind = $this->prep['kind'] ?? null;
+        if (! isset(self::PREP_KINDS[$kind])) {
+            return null;
+        }
+        [, $minutes, $temp] = self::PREP_KINDS[$kind];
+
+        return ['kind' => $kind, 'minutes' => (int) ($this->prep['minutes'] ?? 0) ?: $minutes, 'temp' => $kind === 'frozen' ? ((int) ($this->prep['temp'] ?? 0) ?: $temp) : null];
+    }
+
     public function orderRules(): array
     {
         $step = $this->order_step > 0 ? $this->order_step : ($this->is_weighed ? 0.25 : 1.0);
