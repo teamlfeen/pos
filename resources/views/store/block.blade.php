@@ -165,7 +165,9 @@
             function lift(i) {
                 if (! prodsBox) return;
                 const p = prods.find(x => +x.dataset.sceneProd === i);
-                if (! p || innerWidth >= 640) { stage.style.removeProperty('--scene-pb'); return; }
+                if (innerWidth >= 640) { stage.style.removeProperty('--scene-pb'); return; }
+                // المرحلة التي لا بطاقة لها (كالافتتاحية) تنزل نصوصها إلى أسفل المشهد فوق شريط التنقل، لا في منتصفه (طلب حسن، chat:59875)
+                if (! p) { stage.style.setProperty('--scene-pb', (under() + 40) + 'px'); return; }
                 const cardTop = prodsBox.offsetTop + prodsBox.offsetHeight - p.offsetHeight, btn = cta && ! cta.hasAttribute('data-on') ? cta.offsetHeight + 24 : 0;
                 stage.style.setProperty('--scene-pb', Math.max(0, stage.clientHeight - cardTop + 20 - btn) + 'px');
             }

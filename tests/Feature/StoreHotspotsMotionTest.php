@@ -250,6 +250,7 @@ class StoreHotspotsMotionTest extends TestCase
         $this->assertStringContainsString("e.target.closest('[data-step-dec]')", $html);
         $this->assertStringContainsString('scene-prods pointer-events-none absolute inset-x-3 bottom-[calc(var(--scene-under,0px)+1.5rem)]', $html); // الجوال: أسفل المشهد بمسافة فوق شريط التنقل (والعائم فوقه)
         $this->assertStringContainsString('.scene-prods { display: grid; align-items: end }', $html);
+        $this->assertStringContainsString("if (! p) { stage.style.setProperty('--scene-pb', (under() + 40) + 'px'); return; }", $html); // المرحلة بلا بطاقة: نصوصها أسفل المشهد لا في منتصفه (chat:59875)
         // والنصوص أسفل المشهد فوق بطاقات مرحلتها مباشرة (chat:59859): المسافة يحسبها lift من ارتفاع البطاقات
         $this->assertStringContainsString('max-sm:pb-[var(--scene-pb,17rem)]', $html);
         $this->assertStringContainsString('max-sm:justify-end', $html);
