@@ -2,9 +2,10 @@
 <x-layouts.app :title="__('الأدوار والصلاحيات')">
     @php
         $pages = Permissions::pages();
-        // تحويل المخزون وطلباته لا يظهران لمنشأة بفرع فعلي واحد (TAS-3532)، وصلاحياتهما المحفوظة تبقى عند الحفظ
-        $hiddenPages = \App\Support\StockSites::hiddenPages(auth()->user()->establishment);
-        $tree = collect(Permissions::SECTIONS)->map(fn ($s, $key) => ['label' => $s[0], 'pages' => collect($s[1])->keys()->filter(fn ($p) => Permissions::actionsOf($p) && ! in_array($p, $hiddenPages, true))->values()])->filter(fn ($s) => $s['pages']->isNotEmpty());
+        // صفحات الإضافات غير المفعّلة (BUG-5318) وتحويل المخزون لفرع واحد (TAS-3532) لا تظهر، وصلاحياتها المحفوظة تبقى عند الحفظ
+        $hiddenPages = Permissions::hiddenPages(auth()->user()->establishment);
+        $tree = collect(Permissions::SECTIONS)->map(fn ($s, $key) => ['label' => $key === 'cash' && in_array('pos', $hiddenPages, true) ? 'المالية' : $s[0], 'pages' => collect($s[1])->keys()->filter(fn ($p) => Permissions::actionsOf($p) && ! in_array($p, $hiddenPages, true))->values()])->filter(fn ($s) => $s['pages']->isNotEmpty());
+        $shownKeys = $tree->flatMap(fn ($s) => $s['pages'])->sum(fn ($p) => count(Permissions::actionsOf($p)) + count($pages[$p]['extras']));
         $fmt = fn ($v) => $v === null ? '' : \App\Services\PosApprovalService::fmt((float) $v);
         // الترتيب بنمط جدول الفروع (TAS-2713): ?sort=&dir=، والافتراضي الأساسية أولًا ثم الاسم
         $sortable = ['name' => 'الدور', 'type' => 'النوع', 'users' => 'المستخدمون', 'actions' => 'الإجراءات المسموحة', 'discount' => 'حد الخصم'];
@@ -98,7 +99,7 @@
         <div class="sm:col-span-2" data-perm-tree>
             <div class="sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 bg-white px-1 pb-2 dark:bg-slate-900">
                 <input type="search" class="input max-w-xs flex-1" placeholder="{{ __('ابحث عن صفحة أو صلاحية…') }}" oninput="permFilter(this)" data-perm-search>
-                <span class="text-sm text-slate-500"><span data-perm-count>0</span> / {{ count(Permissions::keys()) }} {{ __('محدد') }}</span>
+                <span class="text-sm text-slate-500"><span data-perm-count>0</span> / {{ $shownKeys }} {{ __('محدد') }}</span>
                 <span class="ms-auto flex gap-3 text-sm">
                     <button type="button" class="text-slate-500 hover:underline" onclick="permToggle(this.closest('[data-perm-tree]'), true)">{{ __('تحديد الكل') }}</button>
                     <button type="button" class="text-slate-500 hover:underline" onclick="permToggle(this.closest('[data-perm-tree]'), false)">{{ __('إلغاء الكل') }}</button>

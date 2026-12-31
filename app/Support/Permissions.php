@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Activity;
+use App\Models\Establishment;
+use App\Platform\PosControls;
 use App\Models\Role;
 
 /**
@@ -318,6 +321,37 @@ class Permissions
         }
 
         return $keys;
+    }
+
+    /**
+     * صفحات لا تُعرض للمنشأة في نافذة الدور: صفحات إضافة غير مفعّلة بقاعدة القائمة الجانبية نفسها (Addons::routeOn، ‏BUG-5318)،
+     * وتحويل المخزون لفرع فعلي واحد (TAS-3532). صلاحياتها المحفوظة تبقى في الدور عند الحفظ.
+     *
+     * @return list<string>
+     */
+    public static function hiddenPages(?Establishment $est): array
+    {
+        $hidden = StockSites::hiddenPages($est);
+        if ($est?->exists) {
+            // قنوات المنشأة كالقائمة الجانبية: نقطة البيع وصناديقها وورديّاتها لمن يبيع من المحل (TAS-3558)، والمطبخ لنشاط مطعم فعّال
+            if (! in_array('pos', PosControls::scopes($est), true)) {
+                array_push($hidden, 'pos', 'invoice-requests', 'sessions', 'cash', 'registers', 'customer-screen', 'desktop', 'pos-favorites');
+            }
+            $food = in_array('restaurant', Activity::activeModes($est), true);
+            if (! $food) {
+                array_push($hidden, 'kitchen', 'menu-orders');
+            }
+            if (! $food && ! Addons::on($est, 'digital_menu')) {
+                $hidden[] = 'restaurant';
+            }
+        }
+        foreach (self::pages() as $key => $p) {
+            if (! collect($p['routes'])->contains(fn ($r) => Addons::routeOn($est, $r.'.'))) {
+                $hidden[] = $key;
+            }
+        }
+
+        return array_values(array_unique($hidden));
     }
 
     /** الصلاحية القديمة التي يحتاجها إجراء الصفحة داخل الكونترولرات (null = لا شيء) */
