@@ -603,6 +603,9 @@ html:has(#helpFab) main { padding-bottom: 6rem; }
     .help-body blockquote.help-callout[data-tone='warn'] { @apply border-slate-950 bg-white dark:border-white dark:bg-slate-950; }
 }
 
+/* النافذة نفسها بلا إطار تركيز (BUG-5333): Safari على iOS لا ينقل التركيز إلى الحقل بلا لمسة فيقع على النافذة ويرسم حولها إطارًا أزرق، والحقول داخلها تحتفظ بإطارها */
+dialog:focus, dialog:focus-visible { outline: none; }
+
 /* قائمة المتجر على الجوال لوحة سفلية (TAS-3950): تصعد من الأسفل، وتبقى بلا حركة لمن يطلب تقليلها */
 dialog.store-sheet[open] { animation: sheet-up .28s cubic-bezier(.2, .8, .2, 1); }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
