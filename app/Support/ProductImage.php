@@ -194,6 +194,15 @@ class ProductImage
     }
 
     /** صورة فيها شفافية (PNG أو WebP أُزيلت خلفيتها في نافذة القص)؟ تُحفظ شفافة بدل خلفية بيضاء (TAS-2922) */
+    /** عبوة البراند في قصة التحضير: صورة بشفافيتها (PNG أو WebP مقصوصة) في مجلد صور الصنف ليخدمها رابط صوره */
+    public static function prepPack(Product $product, UploadedFile $file): string
+    {
+        $path = 'product-images/'.$product->establishment_id.'/'.$product->id.'-'.Str::lower(Str::random(10)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, 900, self::isTransparent($file)));
+
+        return $path;
+    }
+
     public static function isTransparent(UploadedFile $file): bool
     {
         $img = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));

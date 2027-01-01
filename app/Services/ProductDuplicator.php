@@ -64,7 +64,12 @@ class ProductDuplicator
         if (is_array($options) && isset($options['values'])) {
             $options['values'] = collect($options['values'])->map(fn ($paths) => array_values(array_filter(array_map($file, (array) $paths))))->all();
         }
+        $prep = $src->prep;
+        if (isset($prep['pack'])) {
+            $prep['pack'] = $file($prep['pack']);
+        }
         $copy->forceFill([
+            'prep' => $prep ? array_filter($prep, fn ($v) => $v !== null) : null,
             'image_path' => $file($src->image_path),
             'video_path' => $file($src->video_path),
             'video_poster' => $file($src->video_poster),

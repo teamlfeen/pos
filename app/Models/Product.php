@@ -498,7 +498,7 @@ class Product extends Model
             'allergens' => $this->allergens ?? [], 'net_amount' => $this->net_amount, 'net_unit' => $this->net_unit, 'pack_count' => $this->pack_count,
             'order_step' => $this->order_step, 'order_min' => $this->order_min, 'order_max' => $this->order_max,
             ...collect(self::NUTRIENTS)->mapWithKeys(fn ($n, $k) => ['nutrition_'.$k => $this->nutrition[$k] ?? null])->all(),
-            'prep_story' => $this->prep['kind'] ?? '', 'prep_story_minutes' => $this->prep['minutes'] ?? null, 'prep_story_temp' => $this->prep['temp'] ?? null, 'prep_story_pieces' => $this->prep['pieces'] ?? null,
+            'prep_story' => $this->prep['kind'] ?? '', 'prep_story_minutes' => $this->prep['minutes'] ?? null, 'prep_story_temp' => $this->prep['temp'] ?? null, 'prep_story_pieces' => $this->prep['pieces'] ?? null, 'prep_story_pack_url' => isset($this->prep['pack']) ? route('products.image', basename($this->prep['pack'])) : '',
             'video' => $this->videoInfo(),
             'video_url' => $this->id ? route('products.video.store', $this) : null,
             'order_form_url' => $this->id && ! $this->parent_id ? route('products.order-form', $this) : null,
@@ -762,7 +762,7 @@ class Product extends Model
     /** المسار على القرص لملف صورة باسمه (الرئيسية أو من المعرض) */
     public function imagePathFor(string $file): ?string
     {
-        foreach ([$this->image_path, $this->video_poster, ...(array) ($this->gallery ?? []), ...collect($this->option_images['values'] ?? [])->flatten()->all(), ...\App\Support\Vehicles::view360Paths($this)] as $p) {
+        foreach ([$this->image_path, $this->video_poster, ...(array) ($this->gallery ?? []), ...collect($this->option_images['values'] ?? [])->flatten()->all(), ...\App\Support\Vehicles::view360Paths($this), $this->prep['pack'] ?? null] as $p) {
             if ($p && basename($p) === $file) {
                 return $p;
             }
@@ -867,6 +867,10 @@ class Product extends Model
         }
         [, $minutes, $temp] = self::PREP_KINDS[$kind];
         $info = ['kind' => $kind, 'minutes' => (int) ($this->prep['minutes'] ?? 0) ?: $minutes, 'temp' => $kind === 'frozen' ? ((int) ($this->prep['temp'] ?? 0) ?: $temp) : null];
+        // عبوة البراند (كيسه أو علبته الحقيقية) تحل محل العبوة العامة في أول مشهد
+        if ($pack = $this->prep['pack'] ?? null) {
+            $info['pack'] = route('products.image', basename($pack));
+        }
         $name = mb_strtolower($this->name.' '.$this->name_en);
         $one = collect(self::PREP_FLAVORS)->search(fn ($words) => Str::contains($name, $words)) ?: 'classic';
         // الجاهز قطعة واحدة تُرسم بنكهته

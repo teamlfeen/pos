@@ -247,7 +247,7 @@
         @endfragment
     </div>
 
-    <x-form-dialog id="dlg-product" :label="__('صنف')" :action="route('products.store')" :hint="__('الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري.')" wide tabs side>
+    <x-form-dialog id="dlg-product" :label="__('صنف')" :action="route('products.store')" :hint="__('الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري.')" wide tabs side multipart>
         <div class="fd-sec">{{ __('التعريف') }}</div>
         {{-- نوع الصنف أولًا (TAS-2887): بطاقات اختيار، وكل نوع تظهر حقوله فقط --}}
         <fieldset class="min-w-0 sm:col-span-2" data-type-cards>
@@ -455,6 +455,15 @@
                 <div><label class="label" for="p-prep-min">{{ __('مدة التسخين أو الخَبز (دقيقة)') }}</label><input id="p-prep-min" name="prep_story_minutes" type="number" min="1" max="240" step="1" class="input" dir="ltr" placeholder="1 / 12"></div>
                 <div><label class="label" for="p-prep-temp">{{ __('حرارة الفرن للمفرزن (°م)') }}</label><input id="p-prep-temp" name="prep_story_temp" type="number" min="50" max="300" step="5" class="input" dir="ltr" placeholder="180"></div>
                 <div><label class="label" for="p-prep-pcs">{{ __('عدد القطع في العلبة المفرزنة') }}</label><input id="p-prep-pcs" name="prep_story_pieces" type="number" min="1" max="24" step="1" class="input" dir="ltr" placeholder="{{ \App\Models\Product::PREP_PIECES }}"></div>
+                {{-- عبوة البراند: صورة الكيس أو العلبة الحقيقية تظهر في القصة بدل العبوة العامة --}}
+                <div class="flex flex-wrap items-center gap-3 sm:col-span-4" data-prep-pack>
+                    <img alt="" class="hidden size-16 rounded-lg border border-slate-200 bg-slate-50 object-contain dark:border-slate-700 dark:bg-slate-800" data-prep-pack-img>
+                    <input type="hidden" name="prep_story_pack_url" data-on-open onchange="const b = this.closest('[data-prep-pack]'), i = b.querySelector('[data-prep-pack-img]'); i.classList.toggle('hidden', !this.value); if (this.value) i.src = this.value; else i.removeAttribute('src'); b.querySelector('[data-prep-pack-rm]').classList.toggle('hidden', !this.value)">
+                    <div class="min-w-0 flex-1"><label class="label" for="p-prep-pack">{{ __('صورة عبوة البراند في القصة') }}</label>
+                        <input id="p-prep-pack" name="prep_story_pack" type="file" accept="image/png,image/webp,image/jpeg" class="input" onchange="const i = this.closest('[data-prep-pack]').querySelector('[data-prep-pack-img]'); if (this.files[0]) { i.src = URL.createObjectURL(this.files[0]); i.classList.remove('hidden'); }">
+                        <span class="text-xs text-slate-500">{{ __('كيس المنتج أو علبته كما يستلمها العميل، ويفضَّل PNG بخلفية شفافة. تحل محل العبوة العامة في أول مشهد.') }}</span></div>
+                    <label class="fd-check hidden" data-prep-pack-rm><input type="checkbox" name="prep_story_pack_remove" value="1"><span>{{ __('إزالة الصورة') }}</span></label>
+                </div>
                 <p class="text-xs text-slate-500 sm:col-span-4">{{ __('يرى العميل في نافذة الصنف قصة متحركة تعمل وحدها: الجاهز يُسخَّن في المايكرويف ثم يُكسر ويؤكل، والمفرزن تُفتح علبته بقطعها ونكهاتها وتُصف على الصينية وتُخبز في الفرن ثم تُقدَّم.') }}</p>
             </div>
             {{-- «غير متاح حاليًا» (TAS-3409): يبقى في المنيو بشارته و«نبّهني عند الإتاحة» ولا يُطلب، حتى تلغيه أو يحين موعد عودته --}}

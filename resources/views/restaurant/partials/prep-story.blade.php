@@ -13,7 +13,7 @@
             ['t' => __('قطعة قطعة… بالهناء'), 's' => __('ألذ ما تكون وهي دافئة')],
         ],
         'frozen' => [
-            ['t' => __('افتح العلبة'), 's' => __(':pcs من العجين جاهزة ومقسّمة'), 'mix' => __(':pcs بنكهات مختلفة، جاهزة ومقسّمة')],
+            ['t' => __('افتح العلبة'), 'pack' => __('افتح الكيس'), 's' => __(':pcs من العجين جاهزة ومقسّمة'), 'mix' => __(':pcs بنكهات مختلفة، جاهزة ومقسّمة')],
             ['t' => __('صفّها على الصينية'), 's' => __('على ورق زبدة، بمسافة بين كل قطعة')],
             ['t' => __('اخبزها على :temp° لمدة :n'), 's' => __('في فرن مسخَّن مسبقًا، حتى تحمرّ أطرافها')],
             ['t' => __('اتركها دقيقتين ثم قدّمها'), 's' => __('مقرمشة من الخارج وطرية من الداخل')],
@@ -167,7 +167,18 @@
     .ps-plate::before { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse 30% 14% at 30% 16%, rgb(255 255 255 / .95), transparent 70%), radial-gradient(ellipse 20% 10% at 74% 86%, rgb(255 255 255 / .7), transparent 70%) }
     .ps-plate .ps-dough { width: 3.5rem; height: 3.5rem; margin: -.2rem .05rem; animation: ps-place .5s cubic-bezier(.3, 1.4, .5, 1) both }
     @for ($i = 0; $i < 6; $i++) .ps-plate .ps-dough:nth-child({{ $i + 1 }}) { animation-delay: {{ 0.3 + $i * 0.15 }}s } @endfor
-    @media (prefers-reduced-motion: reduce) { .ps-scene *, .ps-scene *::before, .ps-scene *::after { animation: none !important } .ps-half-a, .ps-half-b { opacity: 0 } .ps-broken { opacity: 1 } .ps-bk .r { opacity: 0 } .ps-pack-lid { transform: rotateX(158deg) } .ps-mist { display: none } }
+    /* عبوة البراند (prep.pack): صورة كيس المتجر الحقيقي بدل العبوة العامة. في الجاهز تطل منه الكوكيز، وفي المفرزن يُقص شريطه العلوي وتقفز منه العجينة */
+    .ps-wrap.has-pack .ps-bag, .ps-wrap.has-pack .ps-pack { display: none } .ps-wrap:not(.has-pack) .ps-pouch { display: none }
+    .ps-pouch { position: relative; width: 8.6rem; height: 11.2rem; margin-top: 3.2rem; animation: ps-in .7s cubic-bezier(.3, 1.4, .5, 1) both; filter: drop-shadow(0 16px 14px rgb(40 20 5 / .38)) }
+    .ps-pouch-img { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100% }
+    .ps-pouch > .ps-ck { position: absolute; left: 50%; top: -1.2rem; z-index: 1; width: 7rem; height: 5.6rem; margin-left: -3.5rem; object-fit: contain; object-position: 50% 100%; animation: ps-peek 1.2s .5s cubic-bezier(.3, 1.4, .5, 1) both }
+    .ps-pouch.is-frozen .ps-pouch-img { clip-path: inset(var(--cut, 11%) 0 0 0); animation: ps-cut-in 0s .9s both }
+    .ps-pouch-strip { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; clip-path: inset(0 0 calc(100% - var(--cut, 11%)) 0); transform-origin: 90% 8%; animation: ps-tear 1s .9s cubic-bezier(.5, 0, .3, 1) both }
+    .ps-pouch .ps-pack-out { top: 2.3rem; z-index: 1 } .ps-pouch .ps-pack-out .ps-dough { width: 2.4rem; height: 2.4rem }
+    .ps-pouch .ps-pack-tag { z-index: 4; bottom: .6rem; inset-inline-end: -1.4rem }
+    @keyframes ps-cut-in { from { clip-path: inset(0 0 0 0) } }
+    @keyframes ps-tear { 0% { transform: none; opacity: 1 } 35% { transform: rotate(-6deg) translateY(-.2rem) } 100% { transform: translate(5rem, -3rem) rotate(-38deg); opacity: 0 } }
+    @media (prefers-reduced-motion: reduce) { .ps-scene *, .ps-scene *::before, .ps-scene *::after { animation: none !important } .ps-half-a, .ps-half-b { opacity: 0 } .ps-broken { opacity: 1 } .ps-bk .r { opacity: 0 } .ps-pack-lid { transform: rotateX(158deg) } .ps-mist { display: none } .ps-pouch-strip { opacity: 0 } }
 </style>
 <template id="psTpl">
     <div class="ps-wrap" role="region" aria-label="{{ __('طريقة التحضير') }}">
@@ -176,7 +187,7 @@
         <button type="button" class="ps-x" data-ps-full aria-label="{{ __('شاهدها بملء الشاشة') }}"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         <div class="ps-stage" data-ps-stage>
             {{-- الجاهز: صور الكوكيز الحقيقية بنكهة الصنف في كل [data-ps-ph] (b مخبوزة، k مكسورة) --}}
-            <div class="ps-scene" data-ps="ready-0"><div class="ps-bag"><span class="ps-bag-paper"></span><img class="ps-ck" data-ps-ph="b" alt=""><div class="ps-bag-body"><span data-ps-brand></span></div></div></div>
+            <div class="ps-scene" data-ps="ready-0"><div class="ps-bag"><span class="ps-bag-paper"></span><img class="ps-ck" data-ps-ph="b" alt=""><div class="ps-bag-body"><span data-ps-brand></span></div></div><div class="ps-pouch"><img class="ps-ck" data-ps-ph="b" alt=""><img class="ps-pouch-img" data-ps-pack alt=""></div></div>
             <div class="ps-scene" data-ps="ready-1"><div class="ps-mw ps-steel" data-ps-mw><span class="ps-ding">{{ __('دنننن!') }}</span>
                 <div class="ps-mw-door"><div class="ps-mw-win"><div class="ps-mw-cav"><div class="ps-mw-turn"><span class="ps-mw-plate"></span></div><img class="ps-mw-ck" data-ps-ph="b" alt=""></div><span class="ps-steam" style="left:34%;top:10%" hidden data-ps-steam><i></i><i></i><i></i></span></div></div>
                 <div class="ps-mw-panel"><span class="ps-mw-lcd" data-ps-clock>0:00</span><span class="ps-mw-keys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="ps-mw-go"></span></div></div></div>
@@ -184,7 +195,8 @@
                 <span class="ps-steam" style="left:38%;top:-1.5rem"><i></i><i></i><i></i></span></div></div>
             <div class="ps-scene" data-ps="ready-3"><div class="ps-bite" data-ps-bite><img class="ps-ck" data-ps-ph="b" alt=""><span class="ps-crumbs" data-ps-crumbs></span></div></div>
             {{-- المفرزن: القطع بنكهاتها يرسمها السكربت في كل [data-ps-dough] --}}
-            <div class="ps-scene" data-ps="frozen-0"><div class="ps-pack"><span class="ps-pack-lid"></span><div class="ps-pack-body"><span class="ps-pack-brand" data-ps-brand></span><span class="ps-pack-win" data-ps-dough="win"></span><span class="ps-pack-cold">❄ -18°C</span><span class="ps-pack-tag" data-ps-tag></span></div><span class="ps-pack-out" data-ps-dough="out"></span><span class="ps-mist"></span></div></div>
+            <div class="ps-scene" data-ps="frozen-0"><div class="ps-pack"><span class="ps-pack-lid"></span><div class="ps-pack-body"><span class="ps-pack-brand" data-ps-brand></span><span class="ps-pack-win" data-ps-dough="win"></span><span class="ps-pack-cold">❄ -18°C</span><span class="ps-pack-tag" data-ps-tag></span></div><span class="ps-pack-out" data-ps-dough="out"></span><span class="ps-mist"></span></div>
+                <div class="ps-pouch is-frozen"><img class="ps-pouch-img" data-ps-pack alt=""><img class="ps-pouch-strip" data-ps-pack alt=""><span class="ps-pack-out" data-ps-dough="out"></span><span class="ps-pack-tag" data-ps-tag></span><span class="ps-mist"></span></div></div>
             <div class="ps-scene" data-ps="frozen-1"><div class="ps-pan"><div class="ps-tray" data-ps-dough="tray"></div></div></div>
             <div class="ps-scene" data-ps="frozen-2"><div class="ps-oven ps-steel"><div class="ps-oven-top"><span class="ps-oven-knob"></span><span class="ps-oven-lcd"><b data-ps-temp></b><b data-ps-clock>0:00</b></span><span class="ps-oven-knob"></span></div><div class="ps-oven-handle"></div><div class="ps-oven-door"><div class="ps-oven-cav"><span class="ps-oven-heat"></span><div class="ps-oven-rack" data-ps-dough="rack"></div></div></div></div></div>
             <div class="ps-scene" data-ps="frozen-3"><div class="ps-plate"><span style="display:contents" data-ps-dough="plate"></span><span class="ps-steam" style="left:36%;top:-1rem"><i></i><i></i><i></i></span></div></div>
@@ -283,7 +295,7 @@
                 const max = {win: 6, out: 3, tray: 12, rack: 6, plate: 6};
                 qa('[data-ps-dough]').forEach(el => { el.innerHTML = draw(Math.min(n, max[el.dataset.psDough]), el.dataset.psDough); });
                 q('.ps-tray').style.setProperty('--cols', Math.min(n, 12) > 6 ? 4 : Math.min(3, n));
-                q('[data-ps-tag]').textContent = (item.prep.mix ? W.mix + ' ' : '') + '×' + n;
+                qa('[data-ps-tag]').forEach(el => { el.textContent = (item.prep.mix ? W.mix + ' ' : '') + '×' + n; });
             }
             function show(i) {
                 at = Math.max(0, Math.min(3, i)); clearTimeout(timer); clearInterval(clock);
@@ -294,7 +306,7 @@
                 qa('.ps-bars i').forEach((b, k) => { b.classList.toggle('is-done', k < at); b.classList.remove('is-on'); b.style.setProperty('--d', DUR[at] + 's'); });
                 void wrap.offsetWidth; qa('.ps-bars i')[at].classList.add('is-on');
                 const step = S[kind][at];
-                q('[data-ps-title]').textContent = fill(step.t); q('[data-ps-sub]').textContent = fill(item.prep.mix && step.mix ? step.mix : step.s);
+                q('[data-ps-title]').textContent = fill(item.prep.pack && step.pack ? step.pack : step.t); q('[data-ps-sub]').textContent = fill(item.prep.mix && step.mix ? step.mix : step.s);
                 q('[data-ps-prev]').disabled = at === 0; q('[data-ps-next-label]').textContent = at === 3 ? W.again : W.next;
                 if (kind === 'ready' && at === 1) {
                     const mw = scene.querySelector('[data-ps-mw]'); count(scene.querySelector('[data-ps-clock]'), Math.min(599, item.prep.minutes * 60), 2600);
@@ -316,6 +328,7 @@
                 qa('[data-ps-ph]').forEach(el => { const [src, tone] = photo(el.dataset.psPh, flavor); el.src = src; el.classList.remove('tone-choco', 'tone-lotus'); if (tone) el.classList.add(tone); });
                 wrap.style.setProperty('--f1', pal.fill[0]); wrap.style.setProperty('--f2', pal.fill[1]); wrap.style.setProperty('--cr1', pal.hi); wrap.style.setProperty('--cr2', pal.edge);
                 qa('[data-ps-brand]').forEach(el => { el.textContent = brand; });
+                wrap.classList.toggle('has-pack', !!p.prep.pack); qa('[data-ps-pack]').forEach(el => { if (p.prep.pack) el.src = p.prep.pack; else el.removeAttribute('src'); });
                 q('[data-ps-name]').textContent = p.card || p.name;
                 if (kind === 'frozen') doughs();
                 show(from);

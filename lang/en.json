@@ -25558,5 +25558,9 @@
     ":n حبة": ":n pieces",
     "مكس": "Mix",
     "عدد القطع في العلبة المفرزنة": "Pieces in the frozen box",
-    "يرى العميل في نافذة الصنف قصة متحركة تعمل وحدها: الجاهز يُسخَّن في المايكرويف ثم يُكسر ويؤكل، والمفرزن تُفتح علبته بقطعها ونكهاتها وتُصف على الصينية وتُخبز في الفرن ثم تُقدَّم.": "In the item window the customer sees an animated story that plays by itself: ready items are warmed in the microwave, broken and eaten; frozen boxes are opened to show their pieces and flavours, laid on a tray, baked in the oven and served."
+    "يرى العميل في نافذة الصنف قصة متحركة تعمل وحدها: الجاهز يُسخَّن في المايكرويف ثم يُكسر ويؤكل، والمفرزن تُفتح علبته بقطعها ونكهاتها وتُصف على الصينية وتُخبز في الفرن ثم تُقدَّم.": "In the item window the customer sees an animated story that plays by itself: ready items are warmed in the microwave, broken and eaten; frozen boxes are opened to show their pieces and flavours, laid on a tray, baked in the oven and served.",
+    "افتح الكيس": "Open the bag",
+    "صورة عبوة البراند في القصة": "Brand pack image in the story",
+    "إزالة الصورة": "Remove image",
+    "كيس المنتج أو علبته كما يستلمها العميل، ويفضَّل PNG بخلفية شفافة. تحل محل العبوة العامة في أول مشهد.": "The product bag or box as the customer receives it, preferably a PNG with a transparent background. It replaces the generic pack in the first scene."
 }

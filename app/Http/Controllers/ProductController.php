@@ -269,6 +269,7 @@ class ProductController extends Controller
         $data = $this->validated($request);
         $product = DB::transaction(function () use ($request, $data) {
             $product = Product::create($this->attributes($request, $data));
+            $this->syncPrepPack($request, $product, null);
             $this->syncUnits($product, $data);
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
             $this->syncWholesale($request, $product, $data);
@@ -358,8 +359,10 @@ class ProductController extends Controller
             // القالب يبقى مخزني، والوحدات والباركود على المتغيرات، وصنف الأحجام المحضَّر أو الخدمة يبقى بنوعه (TAS-3404)
             $data['type'] = in_array($product->type, ['made', 'service'], true) && count((array) $product->variant_options) === 1 ? $product->type : 'stock';
         }
-        DB::transaction(function () use ($request, $data, $product) {
+        $oldPack = $product->prep['pack'] ?? null;
+        DB::transaction(function () use ($request, $data, $product, $oldPack) {
             $product->update($this->attributes($request, $data, $product));
+            $this->syncPrepPack($request, $product, $oldPack);
             if ($product->has_variants && $product->wasChanged('hidden_channels')) {
                 // المتغيرات تتبع قنوات الصنف الأب كما في «قنوات العرض» (TAS-3771)
                 Product::where('parent_id', $product->id)->get()->each(fn (Product $v) => $v->update(['hidden_channels' => $product->hidden_channels]));
@@ -753,6 +756,8 @@ class ProductController extends Controller
             'menu_note' => ['nullable', 'boolean'],
             // طريقة التحضير في المنيو (TAS-4284): بأسماء prep_story لأن prep_minutes عمود وقت العمالة
             'prep_story' => ['nullable', Rule::in(array_keys(Product::PREP_KINDS))], 'prep_story_minutes' => ['nullable', 'integer', 'min:1', 'max:240'], 'prep_story_temp' => ['nullable', 'integer', 'min:50', 'max:300'], 'prep_story_pieces' => ['nullable', 'integer', 'min:1', 'max:24'],
+            // صورة عبوة البراند في القصة (كيس أو علبة مقصوصة بخلفية شفافة) بدل العبوة العامة
+            'prep_story_pack' => ['nullable', 'file', 'image', 'mimes:png,webp,jpg,jpeg', 'max:8192'], 'prep_story_pack_remove' => ['nullable', 'boolean'],
             'store_gift' => ['nullable', 'boolean'],
             'preorder' => ['nullable', 'boolean'],
             'preorder_eta' => ['nullable', 'date'],
@@ -983,7 +988,8 @@ class ProductController extends Controller
             // طريقة التحضير (TAS-4284): بلا نوع تُمحى، والحرارة للمفرزن فقط
             ...($request->has('menu_form') ? ['prep' => filled($data['prep_story'] ?? null) ? array_filter(['kind' => $data['prep_story'], 'minutes' => isset($data['prep_story_minutes']) ? (int) $data['prep_story_minutes'] : null,
                 'temp' => $data['prep_story'] === 'frozen' && isset($data['prep_story_temp']) ? (int) $data['prep_story_temp'] : null,
-                'pieces' => $data['prep_story'] === 'frozen' && isset($data['prep_story_pieces']) ? (int) $data['prep_story_pieces'] : null], fn ($v) => $v !== null) : null] : []),
+                'pieces' => $data['prep_story'] === 'frozen' && isset($data['prep_story_pieces']) ? (int) $data['prep_story_pieces'] : null,
+                'pack' => empty($data['prep_story_pack_remove']) ? ($product?->prep['pack'] ?? null) : null], fn ($v) => $v !== null) : null] : []),
             ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null, 'menu_icon' => $data['menu_icon'] ?? null] : []),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
@@ -1051,6 +1057,19 @@ class ProductController extends Controller
      * وحدات الصنف (تحفظ رقم الوحدة الموجودة حتى ما تضيع أسعار الفروع وسطور الفواتير)، ثم سعر كل فرع.
      * branch_prices[branch_id][base|<رقم سطر الوحدة>] = السعر، والفاضي = السعر العام.
      */
+    /** صورة عبوة البراند في قصة التحضير (TAS-4284): تُحفظ بشفافيتها في prep.pack، والقديمة تُحذف إن استُبدلت أو أُزيلت أو أُوقفت القصة */
+    private function syncPrepPack(Request $request, Product $product, ?string $old): void
+    {
+        $prep = $product->prep;
+        if ($prep && $request->hasFile('prep_story_pack')) {
+            $prep['pack'] = ProductImage::prepPack($product, $request->file('prep_story_pack'));
+            $product->forceFill(['prep' => $prep])->save();
+        }
+        if ($old && $old !== ($product->prep['pack'] ?? null)) {
+            Storage::disk('local')->delete($old);
+        }
+    }
+
     private function syncUnits(Product $product, array $data): void
     {
         $rows = ! empty($data['has_units']) ? collect($data['units'] ?? [])->filter(fn ($u) => trim((string) ($u['name'] ?? '')) !== '') : collect();

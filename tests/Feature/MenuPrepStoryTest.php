@@ -9,6 +9,8 @@ use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** طريقة التحضير في المنيو (TAS-4284): الجاهز يُسخَّن ويُكسر ويؤكل، والمفرزن يُفتح ويُخبز، بقصة متحركة في نافذة الصنف */
@@ -108,8 +110,45 @@ class MenuPrepStoryTest extends TestCase
         $en = json_decode(file_get_contents(lang_path('en.json')), true);
         foreach (['اشتريتها جاهزة', 'سخّنها :n في المايكرويف', 'اكسرها نصفين', 'قطعة قطعة… بالهناء', 'افتح العلبة', ':pcs من العجين جاهزة ومقسّمة', ':pcs بنكهات مختلفة، جاهزة ومقسّمة', 'صفّها على الصينية',
             'اخبزها على :temp° لمدة :n', 'اتركها دقيقتين ثم قدّمها', 'أعد القصة', 'طريقة التحضير', 'شاهدها بملء الشاشة', 'حبة واحدة', 'حبتان', ':n حبات', ':n حبة', 'مكس',
-            'طريقة التحضير في المنيو', 'عدد القطع في العلبة المفرزنة', 'جاهز: يُسخَّن في المايكرويف ويؤكل', 'مفرزن: يُفتح ويُخبز في الفرن'] as $k) {
+            'طريقة التحضير في المنيو', 'عدد القطع في العلبة المفرزنة', 'افتح الكيس', 'صورة عبوة البراند في القصة', 'إزالة الصورة',
+            'كيس المنتج أو علبته كما يستلمها العميل، ويفضَّل PNG بخلفية شفافة. تحل محل العبوة العامة في أول مشهد.', 'جاهز: يُسخَّن في المايكرويف ويؤكل', 'مفرزن: يُفتح ويُخبز في الفرن'] as $k) {
             $this->assertArrayHasKey($k, $en, $k);
         }
+    }
+
+    public function test_brand_pack_image_replaces_the_generic_box_and_is_replaced_removed_and_copied(): void
+    {
+        Storage::fake('local');
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'frozen', 'prep_story_pack' => UploadedFile::fake()->image('pouch.png', 300, 400)])->assertSessionHasNoErrors();
+        $first = $this->cookie->fresh()->prep['pack'];
+        Storage::disk('local')->assertExists($first);
+        $url = route('products.image', basename($first));
+        $this->assertSame($url, $this->cookie->fresh()->prepInfo()['pack']);
+        $this->assertSame($url, $this->cookie->fresh()->formValues()['prep_story_pack_url']);
+        $this->get($url)->assertOk();
+        $this->menu()->assertSee('\\u0022pack\\u0022:\\u0022http', false)->assertSee(basename($first), false)->assertSee('ps-pouch', false)->assertSee('has-pack', false);
+
+        // حفظ الصنف بلا ملف يُبقي الصورة، والملف الجديد يحل محل القديم ويحذفه
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'frozen', 'prep_story_minutes' => 14])->assertSessionHasNoErrors();
+        $this->assertSame($first, $this->cookie->fresh()->prep['pack']);
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'frozen', 'prep_story_pack' => UploadedFile::fake()->image('pouch2.png', 300, 400)])->assertSessionHasNoErrors();
+        $second = $this->cookie->fresh()->prep['pack'];
+        $this->assertNotSame($first, $second);
+        Storage::disk('local')->assertMissing($first);
+
+        // النسخة تأخذ ملفها الخاص، فلا يحذف تعديل أحدهما صورة الآخر
+        $this->post(route('products.duplicate', $this->cookie))->assertRedirect();
+        $copy = Product::where('establishment_id', $this->owner->establishment_id)->latest('id')->first();
+        $this->assertNotSame($second, $copy->prep['pack']);
+        Storage::disk('local')->assertExists($copy->prep['pack']);
+
+        // الإزالة وإيقاف القصة يحذفان الملف، وملف غير صورة مرفوض
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'frozen', 'prep_story_pack_remove' => 1])->assertSessionHasNoErrors();
+        $this->assertArrayNotHasKey('pack', $this->cookie->fresh()->prep);
+        $this->assertArrayNotHasKey('pack', $this->cookie->fresh()->prepInfo());
+        Storage::disk('local')->assertMissing($second);
+        $this->put(route('products.update', $copy), collect($copy->load('units', 'barcodes', 'branchPrices', 'components')->formValues())->only(['name', 'name_en', 'sku', 'type', 'unit', 'price', 'cost', 'category_id'])->all() + ['is_active' => 1, 'menu_form' => 1, 'prep_story' => ''])->assertSessionHasNoErrors();
+        $this->assertNull($copy->fresh()->prep);
+        $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'frozen', 'prep_story_pack' => UploadedFile::fake()->create('pouch.pdf', 10, 'application/pdf')])->assertSessionHasErrors('prep_story_pack');
     }
 }
