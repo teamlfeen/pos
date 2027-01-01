@@ -57,7 +57,7 @@ class MenuPrepStoryTest extends TestCase
         // الجاهز بلا مدة: دقيقة واحدة، والحرارة والقطع لا تُحفظ له
         $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'ready', 'prep_story_temp' => 200, 'prep_story_pieces' => 4])->assertSessionHasNoErrors();
         $this->assertSame(['kind' => 'ready'], $this->cookie->fresh()->prep);
-        $this->assertSame(['kind' => 'ready', 'minutes' => 1, 'temp' => null], $this->cookie->fresh()->prepInfo());
+        $this->assertSame(['kind' => 'ready', 'minutes' => 1, 'temp' => null, 'flavors' => ['red']], $this->cookie->fresh()->prepInfo());
 
         $this->put(route('products.update', $this->cookie), $this->values() + ['prep_story' => 'frozen', 'prep_story_minutes' => 14, 'prep_story_pieces' => 4])->assertSessionHasNoErrors();
         $this->assertSame(['kind' => 'frozen', 'minutes' => 14, 'temp' => 180, 'pieces' => 4, 'mix' => false, 'flavors' => ['red', 'red', 'red', 'red']], $this->cookie->fresh()->prepInfo());

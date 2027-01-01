@@ -867,13 +867,14 @@ class Product extends Model
         }
         [, $minutes, $temp] = self::PREP_KINDS[$kind];
         $info = ['kind' => $kind, 'minutes' => (int) ($this->prep['minutes'] ?? 0) ?: $minutes, 'temp' => $kind === 'frozen' ? ((int) ($this->prep['temp'] ?? 0) ?: $temp) : null];
+        $name = mb_strtolower($this->name.' '.$this->name_en);
+        $one = collect(self::PREP_FLAVORS)->search(fn ($words) => Str::contains($name, $words)) ?: 'classic';
+        // الجاهز قطعة واحدة تُرسم بنكهته
         if ($kind !== 'frozen') {
-            return $info;
+            return $info + ['flavors' => [$one]];
         }
         $pieces = (int) ($this->prep['pieces'] ?? 0) ?: self::PREP_PIECES;
-        $name = mb_strtolower($this->name.' '.$this->name_en);
         $mix = Str::contains($name, self::PREP_MIX);
-        $one = collect(self::PREP_FLAVORS)->search(fn ($words) => Str::contains($name, $words)) ?: 'classic';
         $all = array_keys(self::PREP_FLAVORS);
 
         return $info + ['pieces' => $pieces, 'mix' => $mix, 'flavors' => array_map(fn ($i) => $mix ? $all[$i % count($all)] : $one, range(0, $pieces - 1))];
