@@ -19,7 +19,7 @@
     ];
 @endphp
 <style>
-    #mStory { width: min(100% - 1.5rem, 26rem); border: 0; padding: 0; border-radius: 1.5rem; overflow: hidden; background: transparent }
+    #mStory { margin: auto; width: min(100% - 1.5rem, 26rem); border: 0; padding: 0; border-radius: 1.5rem; overflow: hidden; background: transparent }
     #mStory::backdrop { background: rgb(0 0 0 / .65) }
     .ps-wrap { position: relative; background: radial-gradient(120% 80% at 50% 0, #fff6ec, #f1dfcc); color: #3b2414 }
     .dark .ps-wrap { background: radial-gradient(120% 80% at 50% 0, #3a2a20, #1d1411); color: #f4e6dc }
