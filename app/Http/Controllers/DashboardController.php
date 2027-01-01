@@ -51,8 +51,12 @@ class DashboardController extends Controller
         $stores = Addons::on($est, 'online_store') && $user->can('sell')
             ? OnlineStore::where('establishment_id', $est->id)->orderBy('id')->get(['id', 'public_id', 'establishment_id', 'name', 'slug']) : collect();
         if (is_string($request->query('store')) && ($store = $stores->firstWhere('public_id', $request->query('store')))) {
+            $live = self::liveCards($user, $store->public_id);
+
             return view('dashboard.store', (new StoreDashboard($store))->build($from, $to, $prevFrom, $prevTo) + [
                 'store' => $store,
+                // البطاقات الحية لهذا المتجر وحده (TAS-3769، ونُقلت من لوحة الفروع في TAS-4285)
+                'live' => $live ? collect(StoreLiveCards::CARDS)->mapWithKeys(fn ($c) => [$c => $live->card($c)]) : null,
                 'stores' => $stores,
                 'filters' => ['range' => $preset, 'from' => $from->toDateString(), 'to' => $to->toDateString()],
                 'prevRange' => [$prevFrom->toDateString(), $prevTo->toDateString()],
@@ -130,7 +134,6 @@ class DashboardController extends Controller
         // قائمة «ابدأ هنا» (TAS-2976): للمالك حتى يكتمل الإعداد أو يخفيها
         $flow = $user->isOwner() ? Onboarding::for($est) : null;
         $steps = $flow?->steps();
-        $live = self::liveCards($user);
 
         return view('dashboard', [
             'stores' => $stores,
@@ -139,8 +142,6 @@ class DashboardController extends Controller
             // بطاقات القنوات (TAS-3921): لكل قناة فعّلتها المنشأة أرقامها، ولا تُذكر «الفروع» لمتجر إلكتروني وحده
             'channelCards' => ChannelCards::for($user, $branchIds),
             'storeOnly' => BranchChannels::forEstablishment($est) === ['store'] && ! in_array('pos', PosControls::scopes($est), true),
-            // البطاقات الحية للمتجر الإلكتروني (TAS-3769)
-            'live' => $live ? collect(StoreLiveCards::CARDS)->mapWithKeys(fn ($c) => [$c => $live->card($c)]) : null,
             // النادي الرياضي (TAS-3615): أرقام اليوم لمنشأة لها باقات
             'gym' => Addons::on($est, 'gym') && $user->can('sell') && GymPlan::where('establishment_id', $est->id)->exists() ? app(GymMemberships::class)->figures($est) : null,
             'filters' => ['range' => $preset, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'branch_id' => $request->query('branch_id')],
@@ -177,22 +178,22 @@ class DashboardController extends Controller
         ]);
     }
 
-    /** بطاقة حية واحدة لزر التحديث (TAS-3769): تُعاد بطاقة HTML كاملة تحل محل القديمة */
+    /** بطاقة حية واحدة لزر التحديث (TAS-3769): تُعاد بطاقة HTML كاملة تحل محل القديمة، لمتجر ‎?store=‎ */
     public function live(Request $request, string $card): View
     {
-        abort_unless($live = self::liveCards($request->user()), 404);
+        abort_unless(is_string($request->query('store')) && ($live = self::liveCards($request->user(), $request->query('store'))), 404);
 
         return view('dashboard.live', ['card' => $card] + $live->card($card));
     }
 
-    /** البطاقات الحية لمن يملك إضافة المتجر الإلكتروني وصلاحية البيع، بمتاجر فروعه */
-    public static function liveCards(User $user): ?StoreLiveCards
+    /** البطاقات الحية لمن يملك إضافة المتجر الإلكتروني وصلاحية البيع، لمتجر واحد من متاجر فروعه */
+    public static function liveCards(User $user, string $store): ?StoreLiveCards
     {
         $est = $user->establishment;
         if (! $est || ! Addons::on($est, 'online_store') || ! $user->can('sell')) {
             return null;
         }
-        $stores = OnlineStore::with('establishment')->where('establishment_id', $est->id)->whereIn('branch_id', $user->branchIds())->orderBy('id')->get();
+        $stores = OnlineStore::with('establishment')->where('establishment_id', $est->id)->whereIn('branch_id', $user->branchIds())->where('public_id', $store)->get();
 
         return $stores->isEmpty() ? null : new StoreLiveCards($user, $stores);
     }

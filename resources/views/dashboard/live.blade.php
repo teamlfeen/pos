@@ -1,18 +1,18 @@
-{{-- بطاقة حية في لوحة التحكم (TAS-3769): الزيارات في آخر ساعة، وأحدث الطلبات، والسلات المتروكة. زر التحديث يستبدل البطاقة كلها بنسخة جديدة من الخادم --}}
+{{-- بطاقة حية في لوحة المتجر الإلكتروني (TAS-3769، ولوحة المتجر منذ TAS-4285): الزيارات في آخر ساعة، وأحدث الطلبات، والسلات المتروكة لمتجر ‎?store=‎. زر التحديث يستبدل البطاقة كلها بنسخة جديدة من الخادم --}}
 @php
+    $liveStore = (string) request('store');
     [$title, $icon, $more] = match ($card) {
-        'visits' => [__('الزيارات في آخر ساعة'), 'eye', ($top = $rows->first()) ? route('dashboard', ['store' => $top['store']->public_id]) : null],
+        'visits' => [__('الزيارات في آخر ساعة'), 'eye', null],
         'orders' => [__('أحدث الطلبات'), 'bag', route('online-orders.index')],
-        'carts' => [__('السلات المتروكة'), 'cart', auth()->user()->can('settings') ? route('online-stores.carts') : null],
+        'carts' => [__('السلات المتروكة'), 'cart', auth()->user()->can('settings') ? route('online-stores.carts', ['store' => $liveStore]) : null],
     };
-    $moreLabel = ['visits' => __('تحليلات المتجر'), 'orders' => __('كل الطلبات'), 'carts' => __('كل السلات المتروكة')][$card];
+    $moreLabel = ['visits' => null, 'orders' => __('كل الطلبات'), 'carts' => __('كل السلات المتروكة')][$card];
 @endphp
-<section @class(['card !p-0 overflow-hidden', 'xl:col-span-2' => $card === 'orders', 'xl:col-span-3' => $card === 'visits']) data-live-card="{{ $card }}" aria-labelledby="live-{{ $card }}">
+<section @class(['card !p-0 overflow-hidden', 'xl:col-span-2 xl:row-span-2' => $card === 'orders']) data-live-card="{{ $card }}" aria-labelledby="live-{{ $card }}">
     <div class="flex items-center gap-3 px-5 pt-4 pb-3">
         <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"><x-icon :name="$icon" /></span>
         <h2 id="live-{{ $card }}" class="min-w-0 flex-1 truncate font-bold">{{ $title }}</h2>
-        @if ($card === 'visits')<span class="badge shrink-0 tabular-nums" title="{{ __('مجموع الزيارات') }}">{{ number_format($total) }}</span>@endif
-        <button type="button" class="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-white" data-live-refresh="{{ route('dashboard.live', $card) }}" title="{{ __('تحديث') }}" aria-label="{{ __('تحديث') }}: {{ $title }}">
+        <button type="button" class="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-white" data-live-refresh="{{ route('dashboard.live', ['card' => $card, 'store' => $liveStore]) }}" title="{{ __('تحديث') }}" aria-label="{{ __('تحديث') }}: {{ $title }}">
             <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.5 15a7 7 0 0 0 12.4 2.5M18.5 9A7 7 0 0 0 6.1 6.5"/></svg>
         </button>
         @if ($more)
@@ -23,20 +23,10 @@
     </div>
 
     @if ($card === 'visits')
-        <div @class(['grid gap-x-8 gap-y-4 px-5 pb-5 sm:grid-cols-2', 'xl:grid-cols-3' => $rows->count() > 2])>
-            @foreach ($rows as $r)
-                <a href="{{ route('dashboard', ['store' => $r['store']->public_id]) }}" class="group block" data-live-store>
-                    <div class="mb-2 flex items-baseline justify-between gap-3">
-                        <span class="truncate font-medium group-hover:underline">{{ $r['store']->name }}</span>
-                        <span class="text-lg font-bold tabular-nums">{{ number_format($r['hits']) }}</span>
-                    </div>
-                    <div class="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $r['percent'] }}" aria-label="{{ $r['store']->name }}">
-                        <div class="h-full rounded-full bg-slate-900 dark:bg-slate-100" style="width: {{ $r['hits'] ? max(2, $r['percent']) : 0 }}%"></div>
-                    </div>
-                </a>
-            @endforeach
+        <div class="px-5 pb-5" data-live-visits>
+            <div class="text-4xl font-bold tabular-nums tracking-tight">{{ number_format($total) }}</div>
+            <p class="mt-1 text-xs text-slate-500">{{ $total ? __('تُحسب زيارات الزوار فقط، لا زياراتك أنت ولا روابط المعاينة.') : __('لا زيارات في آخر 60 دقيقة. تُحسب زيارات الزوار فقط، لا زياراتك أنت ولا روابط المعاينة.') }}</p>
         </div>
-        @if (! $total)<p class="px-5 pb-4 -mt-2 text-xs text-slate-500">{{ __('لا زيارات في آخر 60 دقيقة. تُحسب زيارات الزوار فقط، لا زياراتك أنت ولا روابط المعاينة.') }}</p>@endif
     @elseif ($card === 'orders')
         @if ($orders->isEmpty())
             <p class="px-5 pb-6 pt-2 text-center text-sm text-slate-500">{{ __('لا طلبات بعد.') }}</p>
