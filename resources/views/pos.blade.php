@@ -2936,7 +2936,7 @@
             else if (kind === 'a4') printFrame(data.a4_url, data.print_format === 'a4' ? data.print_html : null);
             if (kind === 'thermal' && data.digital_url) setTimeout(() => printFrame(data.digital_url + '?print=1'), 2500);
             if (fromLink || rel.length || acc || dig || rcp) return $('done').showModal();
-            window.toast?.(__('تم إصدار الفاتورة') + ' ' + data.number + ' · ' + $('dChange').textContent, 'success');
+            window.toast?.(__('تم إصدار الفاتورة') + ' \u2066' + data.number + '\u2069 · ' + $('dChange').textContent, 'success');
             focusScan();
         }
         // نوع الطباعة لهذا الصندوق على الجهاز (حرارية، A4، بدون)
@@ -3333,7 +3333,7 @@
             if (number && printKind() !== 'none') {
                 printReceipt(entry);
                 if (SOUNDS) window.prefBeep?.('ok');
-                window.toast?.(__('تم إصدار الفاتورة') + ' ' + number + ' · ' + change + ' · ' + __('تُرفع إلى الهيئة عند عودة الاتصال'), 'success');
+                window.toast?.(__('تم إصدار الفاتورة') + ' \u2066' + number + '\u2069 · ' + change + ' · ' + __('تُرفع إلى الهيئة عند عودة الاتصال'), 'success');
                 return focusScan();
             }
             $('oNum').textContent = number || entry.ref;
