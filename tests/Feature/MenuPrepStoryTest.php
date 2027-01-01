@@ -102,7 +102,7 @@ class MenuPrepStoryTest extends TestCase
         $this->cookie->forceFill(['prep' => ['kind' => 'frozen', 'minutes' => 12, 'temp' => 190]])->save();
         $this->menu()->assertSee('\u0022prep\u0022:{\u0022kind\u0022:\u0022frozen\u0022,\u0022minutes\u0022:12,\u0022temp\u0022:190,\u0022pieces\u0022:6,\u0022mix\u0022:false,\u0022flavors\u0022:[\u0022red\u0022', false)
             ->assertSee('id="mPrep"', false)->assertSee('id="psTpl"', false)->assertSee('id="mStory"', false)->assertSee('prepStory?.mount(', false)
-            ->assertSee('data-ps="ready-1"', false)->assertSee('data-ps="frozen-2"', false)->assertSee('data-ps-dough="win"', false)->assertSee('data-ps-tag', false)
+            ->assertSee('data-ps="ready-1"', false)->assertSee('data-ps="frozen-2"', false)->assertSee('window.psArt', false)->assertSee('data-ps-ck="half-a"', false)->assertSee('data-ps-ck="bite"', false)->assertSee('data-ps-dough="win"', false)->assertSee('data-ps-tag', false)
             ->assertSee('سخّنها :n في المايكرويف')->assertSee('اخبزها على :temp° لمدة :n')->assertSee(':pcs بنكهات مختلفة، جاهزة ومقسّمة');
 
         $en = json_decode(file_get_contents(lang_path('en.json')), true);
