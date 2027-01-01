@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * أرقام الفواتير المحجوزة لجهاز نقطة البيع (BUG-5335). الجهاز يحتفظ بعدد منها وهو متصل، فإذا انقطع الاتصال
  * أصدر الفاتورة الضريبية المبسطة برقمها النهائي ورمز QR وطبعها فورًا، وعند المزامنة تُسجَّل بالرقم نفسه
- * ثم تُوقَّع وتُرفع إلى الهيئة. لكل صندوق سلسلة مستقلة أرقامًا فقط: البادئة + الفرع + رقم الصندوق في فرعه (1، 2…)،
- * ورقم الصندوق رمز مسجّل لا يُعاد لصندوق آخر ولو حُذف، فلا يتكرر رقم بين الصناديق (طلب حسن 01/01).
+ * ثم تُوقَّع وتُرفع إلى الهيئة. لكل صندوق سلسلة مستقلة أرقامًا فقط بلا حروف: رقم الصندوق ثم التسلسل (1-000042)،
+ * ورقم الصندوق رمز مسجّل فريد في المنشأة لا يُعاد لصندوق آخر ولو حُذف، فلا يتكرر رقم بين الصناديق ولا الفروع (طلب حسن 01/01).
  */
 class OfflineNumbers
 {
@@ -30,11 +30,12 @@ class OfflineNumbers
                 return $have;
             }
             $seq = (int) DB::table('offline_invoice_numbers')->where('cash_register_id', $register->id)->max('seq');
-            [$prefix, $digits] = self::series($register);
+            $no = self::registerNo($register);
+            $digits = self::digits($register);
             $rows = [];
             for ($i = 1; $i <= $need; $i++) {
                 $rows[] = ['establishment_id' => $register->branch->establishment_id, 'cash_register_id' => $register->id, 'device' => $device,
-                    'seq' => $seq + $i, 'number' => DocumentNumber::format($prefix, $seq + $i, $digits), 'created_at' => now(), 'updated_at' => now()];
+                    'seq' => $seq + $i, 'number' => $no.'-'.str_pad((string) ($seq + $i), $digits, '0', STR_PAD_LEFT), 'created_at' => now(), 'updated_at' => now()];
             }
             DB::table('offline_invoice_numbers')->insert($rows);
 
@@ -42,22 +43,21 @@ class OfflineNumbers
         });
     }
 
-    /** بادئة سلسلة الصندوق وعدد خاناتها، من ترقيم فواتير المبيعات الذي ضبطه التاجر (داخل معاملة pool بعد قفل الصندوق) */
-    public static function series(CashRegister $register): array
+    /** عدد خانات التسلسل، من ترقيم فواتير المبيعات الذي ضبطه التاجر (البادئة ورمز الفرع حروف فلا تدخل في الرقم) */
+    public static function digits(CashRegister $register): int
     {
-        $conf = DocumentNumber::settings((int) $register->branch->establishment_id)['invoice'] ?? [];
-        $code = $register->branch?->code;
-
-        return [($conf['prefix'] ?? DocumentNumber::PREFIXES['invoice']).($code ? '-'.$code : '').'-'.self::registerNo($register), (int) ($conf['digits'] ?? 6)];
+        return (int) (DocumentNumber::settings((int) $register->branch->establishment_id)['invoice']['digits'] ?? 6);
     }
 
-    /** رقم الصندوق في فرعه: يُسجَّل عند أول حجز بالتالي بعد أكبر رقم في الفرع، والصناديق المحذوفة تحتفظ بأرقامها */
+    /** رقم الصندوق في المنشأة: يُسجَّل عند أول حجز بالتالي بعد أكبر رقم فيها، والصناديق المحذوفة تحتفظ بأرقامها */
     public static function registerNo(CashRegister $register): int
     {
         $no = (int) DB::table('cash_registers')->where('id', $register->id)->value('invoice_no');
         if (! $no) {
-            DB::table('branches')->where('id', $register->branch_id)->lockForUpdate()->first(); // صندوقان جديدان معًا في الفرع
-            $no = (int) DB::table('cash_registers')->where('branch_id', $register->branch_id)->max('invoice_no') + 1;
+            $est = (int) $register->branch->establishment_id;
+            DB::table('establishments')->where('id', $est)->lockForUpdate()->first(); // صندوقان جديدان معًا في المنشأة
+            $no = (int) DB::table('cash_registers')->join('branches', 'branches.id', '=', 'cash_registers.branch_id')
+                ->where('branches.establishment_id', $est)->max('cash_registers.invoice_no') + 1;
             DB::table('cash_registers')->where('id', $register->id)->update(['invoice_no' => $no]);
         }
 

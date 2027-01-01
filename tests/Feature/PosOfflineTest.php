@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\Invoice;
 use App\Models\PaymentTerminal;
@@ -156,20 +157,23 @@ class PosOfflineTest extends TestCase
     {
         // BUG-5335: الجهاز يحتفظ بأرقام نهائية فيطبع بها الفاتورة الضريبية المبسطة إن انقطع الاتصال
         $nums = $this->numbers();
-        $code = $this->register->branch->code;
         $this->assertCount(20, $nums);
-        $this->assertSame('INV-'.$code.'-1-000001', $nums[0]); // رقم الصندوق في فرعه أرقامًا، لا معرّفه في القاعدة
+        $this->assertSame('1-000001', $nums[0]); // أرقام فقط: رقم الصندوق في المنشأة، لا معرّفه في القاعدة ولا بادئة حروف
         $this->assertSame($nums, $this->numbers()); // لا تُحجز أرقام جديدة قبل استخدام المحجوز
         $other = $this->numbers('dev-bbbb-2222'); // جهاز ثانٍ على الصندوق نفسه: أرقام أخرى
         $this->assertSame([], array_intersect($nums, $other));
-        $this->assertSame('INV-'.$code.'-1-000021', $other[0]);
-        // الصندوق الثاني في الفرع رقمه 2، ولا يعود رقم صندوق محذوف لصندوق جديد
+        $this->assertSame('1-000021', $other[0]);
+        // الصندوق الثاني رقمه 2، ولا يعود رقم صندوق محذوف لصندوق جديد
         $second = CashRegister::where('branch_id', $this->register->branch_id)->whereKeyNot($this->register->id)->first()
             ?? CashRegister::create(['branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id, 'cash_account_id' => $this->register->cash_account_id, 'code' => 'T2', 'name' => 'صندوق 2']);
-        $this->assertSame('INV-'.$code.'-2-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $second), ['device' => 'dev-cccc-3333'])->json('numbers.0'));
+        $this->assertSame('2-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $second), ['device' => 'dev-cccc-3333'])->json('numbers.0'));
         $second->delete();
         $third = CashRegister::create(['branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id, 'cash_account_id' => $this->register->cash_account_id, 'code' => 'T3', 'name' => 'صندوق 3']);
-        $this->assertSame('INV-'.$code.'-3-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $third), ['device' => 'dev-dddd-4444'])->json('numbers.0'));
+        $this->assertSame('3-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $third), ['device' => 'dev-dddd-4444'])->json('numbers.0'));
+        // صندوق في فرع آخر يأخذ الرقم التالي في المنشأة، فلا يتكرر رقم بين الفروع
+        $branch = Branch::create(['establishment_id' => $this->register->branch->establishment_id, 'name' => 'فرع 5335', 'code' => 'B5335']);
+        $far = CashRegister::create(['branch_id' => $branch->id, 'location_id' => $this->register->location_id, 'cash_account_id' => $this->register->cash_account_id, 'code' => 'F1', 'name' => 'صندوق الفرع']);
+        $this->assertSame('4-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $far), ['device' => 'dev-eeee-5555'])->json('numbers.0'));
         // سلسلة الفرع لا تتأثر
         $online = $this->sale()->assertCreated()->json('number');
         $this->assertStringNotContainsString('-1-', $online);
