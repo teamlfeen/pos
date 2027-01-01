@@ -219,7 +219,8 @@ class SaleService
                 'price_list_id' => collect($lines)->pluck('price_list_id')->filter()->first(),
                 'buyer_name' => $data['buyer_name'] ?? $party?->name,
                 'buyer_vat_number' => $data['buyer_vat_number'] ?? $party?->vat_number,
-                'number' => DocumentNumber::next($est->id, $register->branch_id, 'invoice', $register->branch->code),
+                // الرقم المطبوع على فاتورة بيعت دون اتصال (BUG-5335)، وإلا التالي في سلسلة الفرع
+                'number' => $extra['number'] ?? DocumentNumber::next($est->id, $register->branch_id, 'invoice', $register->branch->code),
                 'type' => $type,
                 'kind' => 'sale',
                 'status' => 'issued',

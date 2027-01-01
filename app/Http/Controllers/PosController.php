@@ -52,6 +52,7 @@ use App\Services\DiningLayout;
 use App\Services\FreeItems;
 use App\Services\LfeenPay;
 use App\Services\Loyalty;
+use App\Services\OfflineNumbers;
 use App\Services\OnlineOrderService;
 use App\Services\PartyAddressService;
 use App\Services\PaymentMethods;
@@ -503,7 +504,12 @@ class PosController extends Controller
         try {
             $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, $draftId, &$tickets) {
                 $data['payments'] = app(PaymentMethods::class)->checkAll($register, $data['payments'], $request->user(), isset($extra['offline_at']));
+                // الفاتورة الضريبية طُبعت دون اتصال برقم محجوز للجهاز (BUG-5335): تُسجَّل به، وإلا بالتالي في سلسلة الفرع
+                if (isset($extra['offline_at']) && ($number = OfflineNumbers::claim($register, $data['offline_number'] ?? null))) {
+                    $extra['number'] = $number;
+                }
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
+                isset($extra['number']) && OfflineNumbers::used($register, $invoice);
                 $draftId && PosPayLinks::closeDraft($draftId, $invoice, isset($extra['offline_at']));
                 Pharmacy::dispensed($invoice);
                 if ($food) {
@@ -1054,6 +1060,16 @@ class PosController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
+    /** أرقام الفواتير المحجوزة لهذا الجهاز (BUG-5335): يطبع بها الفاتورة الضريبية المبسطة إن انقطع الاتصال */
+    public function offlineNumbers(Request $request, CashRegister $register): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $register = CashRegister::forUser($request->user())->findOrFail($register->id);
+        $device = $request->validate(['device' => ['required', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/']])['device'];
+
+        return response()->json(['numbers' => OfflineNumbers::pool($register, $device)])->header('Cache-Control', 'no-store');
+    }
+
     public function ping(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -1308,6 +1324,7 @@ class PosController extends Controller
             // بيع بدون اتصال: يُقبل خلال 72 ساعة (زاتكا تطلب الإبلاغ خلال 24 ساعة من المزامنة)
             'offline_at' => ['nullable', 'date', 'after:-72 hours', 'before:+5 minutes'],
             'expected_total' => ['nullable', 'numeric', 'min:0'],
+            'offline_number' => ['nullable', 'string', 'max:60'], // رقم الفاتورة المطبوعة دون اتصال (BUG-5335)
             'party_id' => ['nullable', 'integer'],
             'price_list_id' => ['nullable', 'integer'],
             'promo_code' => ['nullable', 'string', 'max:40'],

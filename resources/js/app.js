@@ -16,6 +16,7 @@ const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' +
 import './terminals';
 import './camera-scan.js';
 import './printing.js';
+import './offline-invoice.js';
 
 // تفضيلات المستخدم (TAS-2768): window.PREFS من القالب، والحفظ على الحساب فتتبعه على كل أجهزته
 const PREFS = window.PREFS ?? {};

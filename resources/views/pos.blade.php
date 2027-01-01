@@ -1078,9 +1078,9 @@
         <div class="mx-auto mb-2 w-fit rounded-full border border-slate-300 px-3 py-1 text-xs font-medium dark:border-slate-600">{{ __('بدون اتصال') }}</div>
         <div class="text-lg font-bold">{{ __('حُفظت الفاتورة على الجهاز') }} <span id="oNum" dir="ltr"></span></div>
         <div id="oChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
-        <p class="mt-2 text-sm text-slate-500">{{ __('تأخذ رقمها الضريبي تلقائيًا فور عودة الاتصال. يحتوي الإيصال المؤقت على رقم المرجع لطلب الفاتورة لاحقًا.') }}</p>
+        <p id="oHint" class="mt-2 text-sm text-slate-500">{{ __('تأخذ رقمها الضريبي تلقائيًا فور عودة الاتصال. يحتوي الإيصال المؤقت على رقم المرجع لطلب الفاتورة لاحقًا.') }}</p>
         <div class="mt-4 grid grid-cols-2 gap-2">
-            <button type="button" id="oPrint" class="btn btn-primary">{{ __('إيصال مؤقت') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></button>
+            <button type="button" id="oPrint" class="btn btn-primary"><span id="oPrintText">{{ __('إيصال مؤقت') }}</span> <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></button>
             <button type="button" class="btn btn-ghost" onclick="document.getElementById('offDone').close()">{{ __('فاتورة جديدة') }} <kbd class="kbd">Esc</kbd></button>
         </div>
     </dialog>
@@ -1247,7 +1247,12 @@
         @php $rounding = \App\Support\SalesPolicy::for(auth()->user()->establishment)['rounding']; @endphp
         const FRACTION_OK = {{ $rounding['fraction'] ? 'true' : 'false' }}; // زر «تجاهل الكسور» من «البيع والسياسات»
         const FRACTION_STEP = {{ (float) $rounding['step'] }}; // خطوته: الإجمالي يُنزَّل إلى أقرب مضاعف لها (TAS-3280)
-        const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
+        // بيانات البائع في الفاتورة الضريبية التي تصدر دون اتصال (BUG-5335)، كما في رأس الإيصال الحراري
+        const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name,
+            'vat' => $register->branch->establishment?->vat_number, 'address' => \App\Models\Branch::addressLine($register->branch->sellerAddress()),
+            'brand' => \App\Support\BranchBrand::active($register->branch) ? \App\Support\BranchBrand::name($register->branch, $register->branch->establishment, 'ar') : null,
+            // وقت الإصدار في رمز QR كما يكتبه الخادم: بتوقيت السعودية للفرع المسجّل في المرحلة الثانية، وبتوقيت UTC في الأولى
+            'phase2' => \App\Models\ZatcaEgsUnit::where('branch_id', $register->branch_id)->where('status', 'active')->whereNotNull('production_token')->exists()]) }};
         // وضع الشاشة (لمس أو لوحة مفاتيح) والطباعة الفورية: من تفضيلات المستخدم إن اختارها، وإلا من إعدادات الصندوق (TAS-2768)
         @php $up = \App\Support\UserPrefs::get(auth()->user()); @endphp
         const REST = @json((bool) $restaurant); // كاشير المطعم (TAS-2968): الفئات والأصناف ظاهرة دائمًا
@@ -2890,6 +2895,7 @@
                 showDone(data);
                 if (body.draft_id) setTimeout(linkPoll, 300); // أُغلقت المسودة بفاتورتها
                 if (queue().length) syncNow(); // الاتصال شغال: نرسل اللي على الجهاز
+                else refillNumbers();
             } catch (e) {
                 waWin?.close();
                 let msg = e.message;
@@ -3280,32 +3286,71 @@
         const PAY_NAMES = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب')};
         let lastOff = null;
 
+        // أرقام فواتير محجوزة لهذا الجهاز (BUG-5335): يأخذها وهو متصل، فإن انقطع الاتصال صدرت الفاتورة الضريبية المبسطة
+        // برقمها النهائي ورمز QR وطُبعت فورًا، ثم تُسجَّل بالرقم نفسه وتُرفع إلى الهيئة عند المزامنة
+        const NKEY = 'pos.offnums.' + register, UKEY = 'pos.offused.' + register;
+        const DEVICE = localStorage.getItem('pos.device') || (() => { const d = uuid(); localStorage.setItem('pos.device', d); return d; })();
+        const jget = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
+        // المستخدم على الجهاز ولم يصل الخادم بعد لا يُعاد استخدامه، ولو رجع في قائمة الخادم
+        const numPool = () => { const used = new Set([...jget(UKEY), ...queue().map(x => x.number).filter(Boolean)]); return jget(NKEY).filter(n => !used.has(n)); };
+        let numLoading = false;
+        async function refillNumbers(force = false) {
+            if (numLoading || authLost || (!force && numPool().length >= 10)) return;
+            numLoading = true;
+            try {
+                const r = await post(`{{ route('pos.offline-numbers', $register) }}`, {device: DEVICE}, 15000);
+                if (r.ok) { const d = await r.json(); if (Array.isArray(d.numbers)) { localStorage.setItem(NKEY, JSON.stringify(d.numbers)); } }
+            } catch {} finally { numLoading = false; }
+        }
+        const markUsed = n => { if (n) localStorage.setItem(UKEY, JSON.stringify([n, ...jget(UKEY).filter(x => x !== n)].slice(0, 200))); };
+
         function saveOffline(body) {
             const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
             // العداد قد يضيع مع التخزين المحلي (انقطاع الكهرباء)، فيُكمل من أكبر رقم معروف على الجهاز ولا يتكرر المرجع
             const seqOf = r => +(String(r).match(/-(\d+)$/)?.[1] || 0);
             const seq = Math.max(+localStorage.getItem(SKEY) || 0, ...queue().map(x => seqOf(x.ref)), ...synced().map(x => seqOf(x.ref))) + 1; localStorage.setItem(SKEY, seq);
+            // الفاتورة المبسطة تصدر برقمها النهائي؛ والضريبية (لعميل له رقم ضريبي) تحتاج اعتماد الهيئة قبل إصدارها فتبقى إيصالًا مؤقتًا
+            const number = body.type !== 'standard' ? numPool()[0] || null : null;
+            const at = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString(); // الثانية نفسها في الفاتورة المطبوعة ورمزها وعلى الخادم
+            const r2 = v => Math.round(v * 100) / 100;
             const entry = {
-                uuid: body.client_uuid, ref: `OFF-${register}-${String(seq).padStart(4, '0')}`, at: new Date().toISOString(),
-                body: {...body, offline_at: new Date().toISOString(), expected_total: Math.round(t.total * 100) / 100},
-                total: t.total, vat: t.vat, change: Math.max(0, paid - t.total), party: $('party').value ? $('party').selectedOptions[0].textContent.split(' · ')[0] : '',
+                uuid: body.client_uuid, ref: `OFF-${register}-${String(seq).padStart(4, '0')}`, number, at,
+                body: {...body, offline_at: at, offline_number: number || undefined, expected_total: r2(t.total)},
+                total: r2(t.total), vat: r2(t.vat), change: Math.max(0, paid - t.total), party: $('party').value ? $('party').selectedOptions[0].textContent.split(' · ')[0] : '',
+                cashier: @json(auth()->user()->name),
                 lines: cart.map(l => ({n: l.name + (l.mods?.length ? ' (' + modsText(l.mods) + ')' : '') + (l.unit ? ' — ' + l.unit : ''), q: +l.qty, t: line(l).total})),
                 pays: pays.filter(p => (+p.amount || 0) > 0).map(p => ({m: p.method, a: +p.amount, r: p.reference || ''})),
                 status: 'pending', error: null,
             };
             const q = queue(); q.push(entry);
             try { saveQueue(q); } catch { const box = $('payDlg').open ? $('qErr') : $('err'); box.textContent = __('ذاكرة الجهاز ممتلئة — لم تُحفظ الفاتورة.'); box.classList.remove('hidden'); return; }
+            markUsed(number);
             lastOff = entry;
             if (entry.pays.some(p => p.m === 'cash')) cashDrawer();
-            afterSale({number: entry.ref, total: entry.total, change_due: entry.change});
-            $('oNum').textContent = entry.ref;
-            $('oChange').textContent = entry.change > 0 ? __('الباقي للعميل: ') + money(entry.change) : __('الإجمالي ') + money(entry.total);
+            afterSale({number: number || entry.ref, total: entry.total, change_due: entry.change});
+            const change = entry.change > 0 ? __('الباقي للعميل: ') + money(entry.change) : __('الإجمالي ') + money(entry.total);
+            // كالبيع المتصل: الفاتورة تُطبع مباشرة بخيار الطباعة المحدد ويبدأ البيع التالي
+            if (number && printKind() !== 'none') {
+                printReceipt(entry);
+                if (SOUNDS) window.prefBeep?.('ok');
+                window.toast?.(__('تم إصدار الفاتورة') + ' ' + number + ' · ' + change + ' · ' + __('تُرفع إلى الهيئة عند عودة الاتصال'), 'success');
+                return focusScan();
+            }
+            $('oNum').textContent = number || entry.ref;
+            $('oChange').textContent = change;
+            $('oHint').textContent = number ? __('فاتورة ضريبية مبسطة برقمها ورمز QR، تُرفع إلى الهيئة تلقائيًا عند عودة الاتصال.') : __('تأخذ رقمها الضريبي تلقائيًا فور عودة الاتصال. يحتوي الإيصال المؤقت على رقم المرجع لطلب الفاتورة لاحقًا.');
+            $('oPrintText').textContent = number ? (TAX_FREE ? __('طباعة الفاتورة') : __('طباعة الفاتورة الضريبية')) : __('إيصال مؤقت');
             $('offDone').showModal();
         }
 
-        // إيصال مؤقت حراري 80مم (بدون QR زاتكا — الفاتورة الضريبية تصدر عند المزامنة). يُطبع من الصفحة نفسها (عنصر للطباعة فقط)
-        // لا من نافذة منبثقة يحجبها المتصفح (BUG-3705)، وبمقاس الإيصال نفسه: صفحة 80 ملم والمحتوى في وسطها داخل رأس الطابعة،
-        // وتطبيق سطح المكتب يقرأ المقاس من data-print-page
+        // الفاتورة الحرارية 80مم التي تصدر دون اتصال: فاتورة ضريبية مبسطة برقمها النهائي ورمز QR (وسوم الهيئة 1-5) إن كان لها رقم
+        // محجوز (BUG-5335)، وإلا إيصال مؤقت. تُطبع من الصفحة نفسها (عنصر للطباعة فقط) لا من نافذة منبثقة يحجبها المتصفح (BUG-3705)،
+        // وبمقاس الإيصال نفسه: صفحة 80 ملم والمحتوى في وسطها داخل رأس الطابعة، وتطبيق سطح المكتب يقرأ المقاس من data-print-page
+        const ksaStamp = iso => { const k = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(new Date(iso)).map(x => [x.type, x.value])); return `${k.year}-${k.month}-${k.day}T${k.hour}:${k.minute}:${k.second}`; };
+        function offlineQr(e) {
+            if (TAX_FREE || !e.number || !window.zatcaQr) return '';
+            try { return window.zatcaQr([SHOP.name, SHOP.vat || '', SHOP.phase2 ? ksaStamp(e.at) : e.at.slice(0, 19) + 'Z', e.total.toFixed(2), e.vat.toFixed(2)]).svg; } catch { return ''; }
+        }
         function printReceipt(e) {
             if (!e) return;
             const d = new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at));
@@ -3314,18 +3359,31 @@
             css.textContent = `#offRcpt{position:absolute;inset-inline-start:-9999px;top:0;width:72mm;box-sizing:border-box;padding:2mm 4.5mm;background:#fff;color:#000;font-family:'Cairo',system-ui,sans-serif;font-size:12px;direction:rtl}
                 #offRcpt h1{font-size:15px;text-align:center;margin:0} #offRcpt .c{text-align:center} #offRcpt .muted{font-size:11px} #offRcpt table{width:100%;border-collapse:collapse}
                 #offRcpt td{padding:2px 0;vertical-align:top} #offRcpt .n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums} #offRcpt hr{border:0;border-top:1px dashed #000;margin:6px 0}
-                #offRcpt .box{border:1px solid #000;padding:4px;text-align:center;font-weight:700;margin:6px 0} #offRcpt .big{font-size:15px;font-weight:700}
+                #offRcpt .box{border:1px solid #000;padding:4px;text-align:center;font-weight:700;margin:6px 0} #offRcpt .big{font-size:15px;font-weight:700} #offRcpt .qr svg{width:30mm;height:30mm;display:block;margin:4px auto 0}
                 @media print{html,body{width:80mm!important;min-width:0!important;margin:0!important;background:#fff!important} body>*:not(#offRcpt){display:none!important}
                 #offRcpt{position:static;margin:0 4mm}}`;
             const r = document.createElement('div'); r.id = 'offRcpt';
-            r.innerHTML = `<h1>${esc(SHOP.name)}</h1><div class="c muted">${esc(SHOP.place)}</div>
-                <div class="box">${__('إيصال مؤقت — بيع بدون اتصال')}</div>
-                <div class="c"><b dir="ltr">${esc(e.ref)}</b></div><div class="c muted" dir="ltr">${esc(d)}</div>${e.party ? `<div class="c">${__('العميل:')} ${esc(e.party)}</div>` : ''}<hr>
-                <table>${e.lines.map(l => `<tr><td>${esc(l.n)}<div class="muted" dir="ltr" style="text-align:right">× ${l.q}</div></td><td class="n">${money(l.t)}</td></tr>`).join('')}</table><hr>
-                <table>${TAX_FREE ? '' : `<tr><td>${__('الضريبة (مشمولة)')}</td><td class="n">${money(e.vat)}</td></tr>`}<tr class="big"><td>${__('الإجمالي')}</td><td class="n">${money(e.total)}</td></tr>
-                ${e.pays.map(p => `<tr><td>${PAY_NAMES[p.m] || p.m}${p.r ? ' · ' + esc(p.r) : ''}</td><td class="n">${money(p.a)}</td></tr>`).join('')}
-                ${e.change > 0 ? `<tr><td>${__('الباقي')}</td><td class="n">${money(e.change)}</td></tr>` : ''}</table><hr>
-                <p class="c muted">${__('هذا ليس فاتورة ضريبية. تصدر الفاتورة الضريبية برقمها ورمز QR تلقائيًا عند عودة الاتصال، واطلبها من الفرع بالرقم أعلاه.')}</p>`;
+            const rows = e.lines.map(l => `<tr><td>${esc(l.n)}<div class="muted" dir="ltr" style="text-align:right">× ${l.q}</div></td><td class="n">${money(l.t)}</td></tr>`).join('');
+            // الإيصال الحراري يُطبع بالعربية دائمًا كما يطبعه الخادم (BUG-3685)
+            const paid = e.pays.map(p => `<tr><td>${(e.number ? {cash: 'نقد', card: 'شبكة', transfer: 'تحويل', credit: 'على الحساب'}[p.m] : PAY_NAMES[p.m]) || p.m}${p.r ? ' · ' + esc(p.r) : ''}</td><td class="n">${money(p.a)}</td></tr>`).join('') + (e.change > 0 ? `<tr><td>${__('الباقي')}</td><td class="n">${money(e.change)}</td></tr>` : '');
+            if (e.number) { // الفاتورة نفسها كما يطبعها الخادم: البائع ورقمه الضريبي، والرقم والتاريخ، والأصناف، والضريبة، ورمز الهيئة
+                r.innerHTML = (SHOP.brand ? `<h1>${esc(SHOP.brand)}</h1><div class="c muted">${esc(SHOP.name)}</div>` : `<h1>${esc(SHOP.name)}</h1>`)
+                    + `<div class="c">${esc(SHOP.place)}</div>${SHOP.address ? `<div class="c muted">${esc(SHOP.address)}</div>` : ''}${!TAX_FREE && SHOP.vat ? `<div class="c">الرقم الضريبي: <span dir="ltr">${esc(SHOP.vat)}</span></div>` : ''}
+                    <div class="box">${TAX_FREE ? 'فاتورة' : 'فاتورة ضريبية مبسطة'}</div>
+                    <table><tr><td>رقم</td><td class="n">${esc(e.number)}</td></tr><tr><td>التاريخ</td><td class="n">${esc(new Intl.DateTimeFormat('sv-SE', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(new Date(e.at)))}</td></tr>
+                    ${e.cashier ? `<tr><td>الكاشير</td><td style="text-align:left">${esc(e.cashier)}</td></tr>` : ''}${e.party ? `<tr><td>العميل</td><td style="text-align:left">${esc(e.party)}</td></tr>` : ''}</table><hr>
+                    <table>${rows}</table><hr>
+                    <table>${TAX_FREE ? '' : `<tr><td>قبل الضريبة</td><td class="n">${money(e.total - e.vat)}</td></tr><tr><td>ضريبة القيمة المضافة</td><td class="n">${money(e.vat)}</td></tr>`}
+                    <tr class="big"><td>الإجمالي</td><td class="n">${money(e.total)}</td></tr>${paid}</table>
+                    ${offlineQr(e) ? `<div class="qr">${offlineQr(e)}</div>` : ''}`;
+            } else {
+                r.innerHTML = `<h1>${esc(SHOP.name)}</h1><div class="c muted">${esc(SHOP.place)}</div>
+                    <div class="box">${__('إيصال مؤقت — بيع بدون اتصال')}</div>
+                    <div class="c"><b dir="ltr">${esc(e.ref)}</b></div><div class="c muted" dir="ltr">${esc(d)}</div>${e.party ? `<div class="c">${__('العميل:')} ${esc(e.party)}</div>` : ''}<hr>
+                    <table>${rows}</table><hr>
+                    <table>${TAX_FREE ? '' : `<tr><td>${__('الضريبة (مشمولة)')}</td><td class="n">${money(e.vat)}</td></tr>`}<tr class="big"><td>${__('الإجمالي')}</td><td class="n">${money(e.total)}</td></tr>${paid}</table><hr>
+                    <p class="c muted">${__('هذا ليس فاتورة ضريبية. تصدر الفاتورة الضريبية برقمها ورمز QR تلقائيًا عند عودة الاتصال، واطلبها من الفرع بالرقم أعلاه.')}</p>`;
+            }
             document.head.append(css); document.body.append(r);
             const root = document.documentElement, prevPage = root.dataset.printPage, h = Math.ceil(r.offsetHeight * 25.4 / 96) + 4;
             css.append(`@page{size:80mm ${h}mm;margin:0}`);
@@ -3366,13 +3424,13 @@
             $('sZatca').classList.toggle('hidden', age < ZATCA_WARN_H);
             $('sLogin').classList.toggle('hidden', !(authLost && q.length));
             $('syncList').innerHTML = (q.length ? q.map((e, i) => `<div class="rounded-xl border p-3 text-sm ${e.status === 'failed' ? 'border-rose-300 dark:border-rose-800' : 'border-slate-200 dark:border-slate-700'}">
-                    <div class="flex items-center justify-between gap-2"><b dir="ltr">${esc(e.ref)}</b><span class="tabular-nums font-bold">${money(e.total)}</span></div>
+                    <div class="flex items-center justify-between gap-2"><b dir="ltr">${esc(e.number || e.ref)}</b><span class="tabular-nums font-bold">${money(e.total)}</span></div>
                     <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr">${new Intl.DateTimeFormat('en-GB', {timeZone: TZ, dateStyle: 'short', timeStyle: 'short'}).format(new Date(e.at))}</bdi> · ${e.lines.length} ${__('صنف')}${e.party ? ' · ' + esc(e.party) : ''} · ${e.pays.map(p => PAY_NAMES[p.m] || p.m).join(' + ')}</div>
                     ${e.status === 'failed' ? `<div class="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-950 dark:text-rose-300">${esc(e.error)}</div>` : ''}
-                    <div class="mt-2 flex flex-wrap gap-2"><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qprint="${i}">${__('إيصال مؤقت')}</button>
+                    <div class="mt-2 flex flex-wrap gap-2"><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qprint="${i}">${e.number ? __('إعادة طباعة الفاتورة') : __('إيصال مؤقت')}</button>
                     ${e.status === 'failed' ? `<button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-qretry="${i}">${__('إعادة المحاولة')}</button><button type="button" class="btn btn-ghost !px-2 !py-1 text-xs text-rose-600" data-qdel="${i}">${__('حذف من الجهاز')}</button>` : `<span class="self-center text-xs text-slate-500">${__('بانتظار المزامنة')}</span>`}</div>
                 </div>`).join('') : `<p class="py-4 text-center text-sm text-slate-500">${__('لا توجد فواتير بانتظار المزامنة.')}</p>`)
-                + (ok.length ? `<div class="pt-2 text-xs font-medium text-slate-500">${__('تمت مزامنتها مؤخرًا')}</div>` + ok.slice(0, 8).map((x, i) => `<div class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><a href="${x.url}" class="flex min-w-0 flex-1 items-center justify-between gap-2"><span dir="ltr" class="text-slate-500">${esc(x.ref)}</span><span aria-hidden="true">←</span><b dir="ltr">${esc(x.number)}</b></a>${x.print ? `<button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-sprint="${i}">${TAX_FREE ? __('الفاتورة') : __('الفاتورة الضريبية')}</button>` : ''}</div>`).join('') : '');
+                + (ok.length ? `<div class="pt-2 text-xs font-medium text-slate-500">${__('تمت مزامنتها مؤخرًا')}</div>` + ok.slice(0, 8).map((x, i) => `<div class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"><a href="${x.url}" class="flex min-w-0 flex-1 items-center justify-between gap-2">${(x.off || x.ref) !== x.number ? `<span dir="ltr" class="text-slate-500">${esc(x.off || x.ref)}</span><span aria-hidden="true">←</span>` : ''}<b dir="ltr">${esc(x.number)}</b></a>${x.print ? `<button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-sprint="${i}">${TAX_FREE ? __('الفاتورة') : __('الفاتورة الضريبية')}</button>` : ''}</div>`).join('') : '');
             $('syncBtn').disabled = syncing || authLost || !q.some(x => x.status === 'pending');
         }
         $('syncList').addEventListener('click', ev => {
@@ -3401,11 +3459,12 @@
                     if (k < 0) continue;
                     if (res.ok) {
                         q.splice(k, 1);
-                        localStorage.setItem(DKEY, JSON.stringify([{ref: e.ref, number: data.number, url: data.show_url, print: data.print_url}, ...synced()].slice(0, 30)));
+                        localStorage.setItem(DKEY, JSON.stringify([{ref: e.ref, off: e.number, number: data.number, url: data.show_url, print: data.print_url}, ...synced()].slice(0, 30)));
                     } else { q[k].status = 'failed'; q[k].error = errText(data); }
                     saveQueue(q);
                 }
             } finally { syncing = false; renderNet(); }
+            if (online) refillNumbers();
         }
         async function refreshCsrf() {
             try {
@@ -3430,6 +3489,7 @@
         }).catch(() => {});
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('/pos-sw.js', {scope: '/pos'}).catch(() => {}); // تفتح الشاشة من الكاش لو انقطع الاتصال (https أو localhost فقط)
         $('oPrint').addEventListener('click', () => printReceipt(lastOff));
+        refillNumbers(); // أرقام الفواتير دون اتصال جاهزة على الجهاز قبل أي انقطاع
         const syncDlg = () => { renderSync(); $('syncDlg').showModal(); if (online) syncNow(); else ping(); };
 
         // ===== حقول طريقة الدفع ومرفقاتها (كما حددها المالك في «طرق الدفع») =====

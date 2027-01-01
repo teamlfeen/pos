@@ -1388,6 +1388,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/{register}/library/{item}', [PosController::class, 'libraryProduct'])->middleware('throttle:60,1')->name('pos.library');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
+    Route::post('/pos/{register}/offline-numbers', [PosController::class, 'offlineNumbers'])->middleware('throttle:30,1')->name('pos.offline-numbers');
     // إعداد الأجهزة على هذا الجهاز (TAS-3383): عند أول فتح لنقطة البيع ومن قائمتها، وصفحة اختبار الطابعة لمن يبيع
     Route::get('/pos/devices', [DeviceSetupController::class, 'index'])->name('pos.devices');
     Route::get('/pos/devices/test/{printer}', [DeviceSetupController::class, 'test'])->wherePublicId('printer')->name('pos.devices.test');

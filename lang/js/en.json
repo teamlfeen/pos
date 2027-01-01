@@ -2176,5 +2176,10 @@
     "تعذّر عرض المستند. أعد تحميل الصفحة، وإن تكرر فارفع الملف مرة أخرى.": "The document could not be shown. Reload the page, and if it happens again, upload the file again.",
     "اختر :x.": "Choose :x.",
     "مصروف أو شراء نثري للمحل (مستلزمات، ضيافة، صيانة…) يُدفع من الدرج ويُسجَّل على الوردية والقسم بنوعه.": "A shop expense or petty purchase (supplies, hospitality, maintenance…) paid from the drawer and recorded on the shift and department by its type.",
-    "دفعة نقدية لمورد من الدرج بسند صرف: تُخفّض مستحقه وتُسدَّد بها أقدم فواتيره.": "A cash payment to a supplier from the drawer with a payment voucher: it reduces what they are owed and settles their oldest invoices."
+    "دفعة نقدية لمورد من الدرج بسند صرف: تُخفّض مستحقه وتُسدَّد بها أقدم فواتيره.": "A cash payment to a supplier from the drawer with a payment voucher: it reduces what they are owed and settles their oldest invoices.",
+    "تُرفع إلى الهيئة عند عودة الاتصال": "Reported to ZATCA when the connection returns",
+    "فاتورة ضريبية مبسطة برقمها ورمز QR، تُرفع إلى الهيئة تلقائيًا عند عودة الاتصال.": "A simplified tax invoice with its number and QR code. It is reported to ZATCA automatically when the connection returns.",
+    "طباعة الفاتورة": "Print invoice",
+    "طباعة الفاتورة الضريبية": "Print tax invoice",
+    "إعادة طباعة الفاتورة": "Reprint invoice"
 }

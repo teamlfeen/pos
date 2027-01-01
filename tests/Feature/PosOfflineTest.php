@@ -146,4 +146,57 @@ class PosOfflineTest extends TestCase
             ->assertHeader('Cache-Control', 'no-store, private');
         $this->assertFileExists(public_path('pos-sw.js'));
     }
+
+    private function numbers(string $device = 'dev-aaaa-1111'): array
+    {
+        return $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $this->register), ['device' => $device])->assertOk()->json('numbers');
+    }
+
+    public function test_device_keeps_reserved_invoice_numbers_in_a_register_series(): void
+    {
+        // BUG-5335: الجهاز يحتفظ بأرقام نهائية فيطبع بها الفاتورة الضريبية المبسطة إن انقطع الاتصال
+        $nums = $this->numbers();
+        $code = $this->register->branch->code;
+        $this->assertCount(20, $nums);
+        $this->assertSame('INV-'.$code.'-R'.$this->register->id.'-000001', $nums[0]);
+        $this->assertSame($nums, $this->numbers()); // لا تُحجز أرقام جديدة قبل استخدام المحجوز
+        $other = $this->numbers('dev-bbbb-2222'); // جهاز ثانٍ على الصندوق نفسه: أرقام أخرى
+        $this->assertSame([], array_intersect($nums, $other));
+        $this->assertSame('INV-'.$code.'-R'.$this->register->id.'-000021', $other[0]);
+        // سلسلة الفرع لا تتأثر
+        $online = $this->sale()->assertCreated()->json('number');
+        $this->assertStringNotContainsString('-R'.$this->register->id.'-', $online);
+        $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $this->register), ['device' => 'x'])->assertUnprocessable();
+    }
+
+    public function test_offline_invoice_is_recorded_with_the_number_printed_on_it(): void
+    {
+        $nums = $this->numbers();
+        $at = now()->subHour()->startOfSecond();
+        $body = ['client_uuid' => (string) Str::uuid(), 'offline_at' => $at->toIso8601String(), 'offline_number' => $nums[0], 'expected_total' => 100];
+        $res = $this->sale($body)->assertCreated()->assertJson(['number' => $nums[0]]);
+        $this->assertSame($res->json('id'), DB::table('offline_invoice_numbers')->where('number', $nums[0])->value('invoice_id'));
+        // إعادة الإرسال ترجع الفاتورة نفسها، والرقم المستخدم لا يعود في قائمة الجهاز
+        $this->sale($body)->assertOk()->assertJson(['duplicate' => true, 'number' => $nums[0]]);
+        $next = $this->numbers();
+        $this->assertNotContains($nums[0], $next);
+        $this->assertCount(20, $next);
+
+        // رقم مستخدم أو لصندوق آخر أو بيع متصل: الفاتورة لا تُرفض، وتأخذ رقمها من سلسلة الفرع
+        $again = $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => $at->toIso8601String(), 'offline_number' => $nums[0], 'expected_total' => 100])->assertCreated();
+        $this->assertStringNotContainsString('-R'.$this->register->id.'-', $again->json('number'));
+        $online = $this->sale(['offline_number' => $next[0]])->assertCreated();
+        $this->assertNotSame($next[0], $online->json('number'));
+        $this->assertNull(DB::table('offline_invoice_numbers')->where('number', $next[0])->value('invoice_id'));
+    }
+
+    public function test_pos_prints_a_simplified_tax_invoice_when_offline(): void
+    {
+        $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee(route('pos.offline-numbers', $this->register), false)
+            ->assertSee("offline_number: number || undefined", false)
+            ->assertSee('فاتورة ضريبية مبسطة')
+            ->assertSee('window.zatcaQr([SHOP.name, SHOP.vat', false)
+            ->assertSee("body.type !== 'standard'", false); // الضريبية لعميل له رقم ضريبي تحتاج اعتماد الهيئة قبل إصدارها
+    }
 }
