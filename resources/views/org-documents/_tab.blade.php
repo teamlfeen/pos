@@ -37,8 +37,14 @@
             <tbody>
                 @forelse ($documents as $d)
                     @php [$stKey, $tone, $stText] = $d->state(); @endphp
-                    <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-doc-row="{{ $d->public_id }}" onclick="if (! event.target.closest('a,button')) docDetails('{{ $d->public_id }}')">
-                        <td><div class="font-semibold">{{ $d->label() }}</div>@if ($d->replaces_id)<div class="text-xs text-slate-500">{{ __('مجدّدة') }}</div>@endif</td>
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40" data-doc-row="{{ $d->public_id }}">
+                        {{-- التفاصيل (المرفقات والسجل) تُفتح بزر «+» وحده، لا بالنقر على الصف (TAS-4286) --}}
+                        <td><div class="flex items-center gap-2.5">
+                            <button type="button" class="grid size-7 shrink-0 place-items-center rounded-full border border-slate-300 text-slate-600 transition hover:border-slate-500 hover:text-slate-900 dark:border-slate-600 dark:text-slate-300 dark:hover:text-white" aria-expanded="false" aria-controls="doc-more-{{ $d->public_id }}" aria-label="{{ __('التفاصيل: :name', ['name' => $d->label()]) }}" data-doc-toggle onclick="docDetails('{{ $d->public_id }}', this)">
+                                <svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M5 12h14"/><path stroke-linecap="round" d="M12 5v14" data-doc-plus/></svg>
+                            </button>
+                            <div class="min-w-0"><div class="font-semibold">{{ $d->label() }}</div>@if ($d->replaces_id)<div class="text-xs text-slate-500">{{ __('مجدّدة') }}</div>@endif</div>
+                        </div></td>
                         <td>{{ $d->owner() }}</td>
                         <td class="font-mono text-sm" dir="ltr" style="text-align:start">{{ $d->number ?: '—' }}</td>
                         <td>{{ $d->issuer ?: '—' }}</td>
@@ -123,9 +129,12 @@
 
 <script>
     // تفاصيل الوثيقة تحت صفها
-    function docDetails(id) {
+    function docDetails(id, btn) {
         const row = document.getElementById('doc-more-' + id);
-        if (row) row.hidden = ! row.hidden;
+        if (!row) return;
+        row.hidden = ! row.hidden;
+        btn.setAttribute('aria-expanded', String(! row.hidden));
+        btn.querySelector('[data-doc-plus]').style.display = row.hidden ? '' : 'none';
     }
     // اسم الوثيقة للنوع «أخرى» فقط، ونوع مقترح يناسب المالك عند الإضافة
     function docTypes(form) {

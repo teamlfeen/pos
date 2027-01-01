@@ -59,6 +59,9 @@ class OrgDocumentsTest extends TestCase
             ->assertSee('السجل التجاري')->assertSee('رخصة البلدية')->assertSee('ترخيص الدفاع المدني')->assertSee('1010123456');
         // الأقرب انتهاءً أولًا
         $page->assertSeeInOrder(['ترخيص الدفاع المدني', 'رخصة البلدية', 'السجل التجاري']);
+        // التفاصيل بزر «+» لكل صف، لا بالنقر على الصف (TAS-4286)
+        $page->assertSee('data-doc-toggle', false)->assertSee('aria-controls="doc-more-'.$cr->public_id.'"', false)->assertDontSee("docDetails('".$cr->public_id."')\">", false)
+            ->assertDontSee('cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-doc-row', false);
         // فلتر المالك والحالة
         $this->get(route('structure', ['doc_owner' => 'est']))->assertSee('data-doc-row="'.$cr->public_id.'"', false)
             ->assertDontSee('data-doc-row="'.OrgDocument::where('type', 'municipal')->value('public_id').'"', false);

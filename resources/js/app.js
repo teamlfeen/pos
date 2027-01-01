@@ -1495,6 +1495,21 @@ document.querySelectorAll('#toasts [data-toast]').forEach(armToast);
 if (document.querySelector('#toasts [data-toast]')) raiseToasts(toastBox());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('#toasts [data-toast]').forEach(dismissToast); });
 
+// الأرقام العربية تُنسخ بالأرقام الإنجليزية (TAS-4287): ٠-٩ و۰-۹ والفاصلتان العربيتان، من تحديد الصفحة أو الحقول أو أزرار النسخ
+const latinDigits = (t) => String(t).replace(/[\u0660-\u0669\u06F0-\u06F9\u066B\u066C]/g, (c) => ({ '\u066B': '.', '\u066C': ',' })[c] ?? String((c.charCodeAt(0) & 0xF) % 10));
+window.latinDigits = latinDigits;
+document.addEventListener('copy', (e) => {
+    const el = document.activeElement, field = el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && typeof el.selectionStart === 'number';
+    const text = field ? el.value.slice(el.selectionStart, el.selectionEnd) : String(getSelection());
+    if (!text || latinDigits(text) === text || !e.clipboardData) return;
+    e.clipboardData.setData('text/plain', latinDigits(text));
+    e.preventDefault();
+});
+if (navigator.clipboard?.writeText) {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = (t) => write(latinDigits(t));
+}
+
 // القوائم المنسدلة (x-menu): تُغلق بالنقر خارجها أو على عنصر فيها أو Esc، وفتح واحدة يغلق غيرها
 document.addEventListener('click', (e) => {
     document.querySelectorAll('details[data-menu][open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.menu-item')) d.open = false; });
@@ -1504,12 +1519,49 @@ document.addEventListener('toggle', (e) => {
     const d = e.target;
     if (!d.matches?.('details[data-menu]') || !d.open) return;
     document.querySelectorAll('details[data-menu][open]').forEach((o) => o !== d && (o.open = false));
-    // تُفتح القائمة إلى الجهة التي فيها مساحة (لا تخرج عن الشاشة)
-    const p = d.querySelector('[role=menu]');
+    placeMenu(d);
+}, true);
+// موضع القائمة (TAS-4286): داخل حاوية تقصّها (كجدول يمرَّر أفقيًا) تُثبَّت على الشاشة فتظهر كاملة، وتفتح للأعلى حين لا يكفي المكان تحتها،
+// وفي صفوف الجداول بالنصف السفلي من الشاشة تفتح للأعلى أيضًا. وإلا تبقى تحت الزر وتنقلب إلى الجهة التي فيها مساحة
+const MENU_FLIP = ['top-full', 'mt-1.5', 'bottom-full', 'mb-1.5'];
+function resetMenu(p) {
+    p.dataset.menuClass ??= p.className;
+    p.className = p.dataset.menuClass;
+    ['position', 'top', 'left', 'right', 'bottom', 'maxHeight'].forEach((k) => { p.style[k] = ''; });
+    delete p.dataset.menuFixed;
+}
+function placeMenu(d) {
+    const p = d.querySelector('[role=menu]'), s = d.querySelector('summary').getBoundingClientRect();
+    if (!p) return;
+    resetMenu(p);
+    const h = p.offsetHeight, w = p.offsetWidth, below = innerHeight - s.bottom - 12, above = s.top - 12;
+    const up = (h > below && above > below) || (!!d.closest('td') && s.top > innerHeight / 2 && above >= h);
+    let clip = false;
+    for (let el = d.parentElement; el && el !== document.body; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { clip = true; break; }
+    }
+    if (clip) {
+        const maxH = Math.max(160, (up ? above : below) - 6), rtl = getComputedStyle(d).direction === 'rtl';
+        p.classList.remove(...MENU_FLIP, 'end-0', 'start-0', 'absolute');
+        p.style.position = 'fixed'; p.style.maxHeight = maxH + 'px';
+        const top = up ? Math.max(8, s.top - 6 - Math.min(h, maxH)) : s.bottom + 6, left = Math.min(Math.max(8, rtl ? s.left : s.right - w), innerWidth - w - 8);
+        p.style.top = top + 'px'; p.style.left = left + 'px';
+        // أصل متحوّل (transform) يجعل fixed نسبيًا إليه، فيُصحَّح الفرق بالقياس
+        const got = p.getBoundingClientRect();
+        if (Math.abs(got.top - top) > 1 || Math.abs(got.left - left) > 1) { p.style.top = (2 * top - got.top) + 'px'; p.style.left = (2 * left - got.left) + 'px'; }
+        p.dataset.menuFixed = '1';
+        return;
+    }
+    if (up && p.classList.contains('top-full')) { p.classList.remove('top-full', 'mt-1.5'); p.classList.add('bottom-full', 'mb-1.5'); }
     p.classList.add('end-0'); p.classList.remove('start-0');
     const r = p.getBoundingClientRect();
     if (r.left < 8 || r.right > innerWidth - 8) { p.classList.remove('end-0'); p.classList.add('start-0'); }
-}, true);
+}
+// القائمة المثبتة على الشاشة تُغلق حين تتحرك الصفحة من تحتها (إلا التمرير داخلها)
+const closeFixedMenus = (e) => document.querySelectorAll('details[data-menu][open] [data-menu-fixed]').forEach((p) => { if (!(e?.target instanceof Node && p.contains(e.target))) p.closest('details').open = false; });
+addEventListener('scroll', closeFixedMenus, true);
+addEventListener('resize', closeFixedMenus);
 
 // مجموعة خانات إجبارية (data-req-group): مطلوب اختيار واحدة على الأقل، فتبقى كلها required حتى تُختار إحداها
 const syncReqGroup = (wrap) => {
