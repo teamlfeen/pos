@@ -40,7 +40,7 @@
                                 <td>
                                     <a href="{{ route('online-orders.show', $o) }}" class="flex items-center gap-3 hover:underline">
                                         <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-sm font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300" aria-hidden="true">{{ mb_substr(trim((string) $o->customer_name) ?: '؟', 0, 1) }}</span>
-                                        <span class="min-w-0"><span class="block truncate font-medium">{{ $o->customer_name ?: __('عميل') }}</span><span class="block text-xs text-slate-500" dir="ltr">#{{ $o->number }}</span><span class="block text-xs text-slate-500 sm:hidden">{{ $o->created_at?->diffForHumans() }}</span></span>
+                                        <span class="min-w-0"><span class="block truncate font-medium">{{ $o->customer_name ?: __('عميل') }}</span><span class="block whitespace-nowrap text-xs text-slate-500" dir="ltr">#{{ $o->number }}</span><span class="block text-xs text-slate-500 sm:hidden">{{ $o->created_at?->diffForHumans() }}</span></span>
                                     </a>
                                 </td>
                                 <td class="whitespace-nowrap tabular-nums"><bdi dir="ltr">{{ number_format((float) $o->total, 2) }}</bdi> <x-sar class="text-[0.8em] opacity-60" /></td>
