@@ -2,8 +2,8 @@
      الجاهز: كيس الشراء، ثم المايكرويف بعدّاد، ثم الكسر والحشوة السائحة، ثم القضمات. والمفرزن: فتح العلبة بقطعها ونكهاتها، ثم الصينية، ثم الفرن بالحرارة والعدّاد، ثم التقديم.
      تعمل وحدها داخل نافذة الصنف وتتكرر (prepStory.mount)، وتُكبَّر إلى ملء الشاشة (prepStory.open). يقلّبها العميل بالضغط على طرفيها أو بالأسهم،
      وتتوقف ما دام يضغط عليها، وبلا حركة لمن طلب تقليلها.
-     الرسم واقعي (طلب حسن 01/01): كل قطعة كوكيز صورة SVG يولّدها السكربت (psArt) بإضاءة على ملمس العجين وتشققات وقطع شوكولاتة وظلال، بنكهة الصنف،
-     والخامات (الكرتون، وورق الزبدة، والرخام) نقوش مولّدة، والأجهزة بطبقات معدن وزجاج وضوء في CSS --}}
+     الكوكيز حقيقية (طلب حسن 01/01): صور مقصوصة من تصوير المنتج في public/images/prep لكل نكهة: مخبوزة (b-) وعجينة (d-) ومكسورة بحشوتها (k-)،
+     والخامات (الكرتون، وورق الزبدة، والرخام) نقوش مولّدة (psArt)، والأجهزة بطبقات معدن وزجاج وضوء في CSS --}}
 @php
     $ps = [
         'ready' => [
@@ -49,13 +49,16 @@
     .ps-nav button[disabled] { opacity: .35 }
     /* قطعة الكوكيز: صورة مولّدة فيها ظلها، فلا تُقص ولا تُلوَّن هنا */
     .ps-dough { position: relative; display: block; width: 3.4rem; height: 3.4rem; flex: none }
-    .ps-dough img, .ps-ck { display: block; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none }
+    .ps-dough img, .ps-ck { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none }
+    .ps-dough { filter: drop-shadow(0 5px 4px rgb(40 20 5 / .38)) drop-shadow(0 1px 1px rgb(40 20 5 / .35)) }
+    /* نكهتان بلا تصوير خاص: الشوكولاتة أغمق من الكلاسيك، واللوتس أفتح وأدفأ */
+    .tone-choco { filter: brightness(.58) saturate(1.2) hue-rotate(-6deg) contrast(1.08) } .tone-lotus { filter: sepia(.25) saturate(1.15) brightness(1.04) }
     .ps-bk img { position: absolute; inset: 0 }
     /* 1 الكيس: ورق كرافت بطيّة مسننة، وورق زبدة، والكوكيز تطل منه */
     .ps-bag { position: relative; width: 10.5rem; height: 12rem; margin-top: 2.5rem; animation: ps-in .7s cubic-bezier(.3, 1.4, .5, 1) both; filter: drop-shadow(0 14px 14px rgb(50 25 5 / .35)) }
     .ps-bag::before { content: ''; position: absolute; inset: 1.6rem .4rem auto; height: 3rem; border-radius: .3rem .3rem 0 0; background: linear-gradient(rgb(0 0 0 / .28), rgb(0 0 0 / .12)), var(--ps-kraft, #b98e5f) 0 0 / 9rem; z-index: 0 }
     .ps-bag-paper { position: absolute; left: 1.4rem; right: 1.4rem; top: .9rem; height: 3rem; z-index: 1; background: linear-gradient(100deg, #fffdf8, #f1ebdf 60%, #fbf8f1); clip-path: polygon(0 18%, 8% 0, 16% 14%, 25% 2%, 34% 16%, 43% 0, 52% 12%, 61% 1%, 70% 15%, 79% 0, 88% 13%, 100% 3%, 100% 100%, 0 100%); transform: rotate(-4deg); opacity: .96 }
-    .ps-bag .ps-ck { position: absolute; left: 50%; top: -2.6rem; width: 8.2rem; height: 8.2rem; margin-left: -4.1rem; z-index: 2; animation: ps-peek 1.2s .5s cubic-bezier(.3, 1.4, .5, 1) both }
+    .ps-bag .ps-ck { position: absolute; left: 50%; top: -1.9rem; width: 7.6rem; height: 6rem; margin-left: -3.8rem; object-position: 50% 100%; z-index: 2; animation: ps-peek 1.2s .5s cubic-bezier(.3, 1.4, .5, 1) both }
     .ps-bag-body { position: absolute; inset: 2.4rem 0 0; z-index: 3; display: grid; place-items: center; color: #4a2a10; font-weight: 900; letter-spacing: .12em; font-size: .8rem; background: linear-gradient(90deg, rgb(40 20 5 / .28), transparent 14%, rgb(255 255 255 / .1) 48%, transparent 60%, rgb(40 20 5 / .32)), linear-gradient(rgb(255 255 255 / .12), transparent 30%, rgb(40 20 5 / .12)), var(--ps-kraft, #c49a6a) 0 0 / 9rem; clip-path: polygon(0 4%, 4% 0, 8% 4%, 12% 0, 16% 4%, 20% 0, 24% 4%, 28% 0, 32% 4%, 36% 0, 40% 4%, 44% 0, 48% 4%, 52% 0, 56% 4%, 60% 0, 64% 4%, 68% 0, 72% 4%, 76% 0, 80% 4%, 84% 0, 88% 4%, 92% 0, 96% 4%, 100% 0, 98% 100%, 2% 100%); border-radius: 0 0 .5rem .5rem }
     .ps-bag-body span { mix-blend-mode: multiply; opacity: .85; font-family: Georgia, 'Times New Roman', serif; font-size: 1rem; letter-spacing: .04em }
     .ps-bag-body::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: 18%; height: 1px; background: rgb(74 42 16 / .45) }
@@ -75,10 +78,9 @@
     .ps-mw-cav::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 45% at 50% 20%, rgb(255 250 225 / .6), transparent 70%); animation: ps-glow 1.6s ease-in-out infinite alternate }
     .ps-mw-turn { position: absolute; left: 50%; bottom: .5rem; width: 9rem; height: 9rem; margin-left: -4.5rem; transform: scaleY(.46); transform-origin: 50% 100% }
     .ps-mw-plate { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgb(255 255 255 / .35) 0 48%, rgb(255 255 255 / .12) 50% 88%, rgb(255 255 255 / .55) 90%, rgb(255 255 255 / .2) 94%, transparent 96%); box-shadow: 0 .4rem .6rem rgb(60 30 5 / .45) }
-    /* الطبق يُرى مائلًا بتصغير رأسي (يعمل في كل المتصفحات)، وسُمك القطعة طبقتان أغمق تحتها */
-    .ps-mw-spin { position: absolute; inset: 0; translate: 0 var(--z, 0); animation: ps-spin 4s linear infinite }
-    .ps-mw-spin img { position: absolute; left: 11%; top: 11%; width: 78%; height: 78% }
-    .ps-mw-spin.z2 { --z: .55rem; filter: brightness(.42) } .ps-mw-spin.z1 { --z: .3rem; filter: brightness(.62) }
+    /* القطعة الحقيقية على الطبق الزجاجي تتمايل معه وهو يدور */
+    .ps-mw-ck { position: absolute; left: 50%; bottom: 1.35rem; width: 7.4rem; height: 5.2rem; margin-left: -3.7rem; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 6px 4px rgb(60 30 5 / .55)); animation: ps-sway 4s ease-in-out infinite }
+    @keyframes ps-sway { 25% { transform: translateX(-.45rem) scale(.96) } 75% { transform: translateX(.45rem) scale(.96) } }
     /* الشبكة المعدنية على الزجاج: ثقوب يمر منها الضوء، وانعكاس مائل */
     .ps-mw-win::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: linear-gradient(112deg, rgb(255 255 255 / .26) 0 14%, rgb(255 255 255 / .06) 24%, transparent 34%), radial-gradient(circle, transparent 0 1.1px, rgb(8 8 8 / .36) 1.4px) 0 0 / 3.4px 3.4px }
     .ps-mw-panel { display: flex; width: 4.1rem; flex-direction: column; gap: .4rem; padding: .45rem .4rem; border-radius: .4rem; background: linear-gradient(#24262b, #0f1013); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 0 0 1px rgb(0 0 0 / .45) }
@@ -87,7 +89,7 @@
     .ps-mw-keys i { height: .5rem; border-radius: .14rem; background: linear-gradient(#50535a, #2b2d32); box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 1px 1px #000 }
     .ps-mw-go { margin-top: auto; height: 1.15rem; border-radius: .25rem; background: linear-gradient(#e8eaed, #a5a9ae); box-shadow: inset 0 1px 0 #fff, 0 1px 2px #000 }
     .ps-mw.is-ding .ps-mw-cav { filter: brightness(.55) saturate(.75) }
-    .ps-mw.is-ding .ps-mw-cav::before, .ps-mw.is-ding .ps-mw-spin { animation: none }
+    .ps-mw.is-ding .ps-mw-cav::before, .ps-mw.is-ding .ps-mw-ck { animation: none }
     .ps-ding { position: absolute; top: -1.3rem; inset-inline-end: .4rem; z-index: 4; padding: .15rem .6rem; border-radius: 9999px; background: #fff; color: #b45309; font-weight: 900; font-size: .8rem; transform: scale(0); transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); box-shadow: 0 4px 10px rgb(0 0 0 / .2) }
     .ps-mw.is-ding .ps-ding { transform: scale(1) rotate(-6deg) }
     @keyframes ps-glow { to { opacity: .45 } }
@@ -99,48 +101,46 @@
     .dark .ps-steam i { background: radial-gradient(ellipse 40% 50%, rgb(255 255 255 / .5), transparent 70%) }
     @keyframes ps-steam { 0% { transform: translateY(1.2rem) scaleX(.7) skewX(0); opacity: 0 } 35% { opacity: .75 } 70% { transform: translateY(-.6rem) scaleX(1.2) skewX(12deg) } 100% { transform: translateY(-2rem) scaleX(1.6) skewX(-10deg); opacity: 0 } }
     /* 3 الكسر: نصفان بحافة مكسورة يظهر فيها لب الكوكيز، وخيوط حشوة لامعة تمتد بينهما ثم تقطر */
-    .ps-break { position: relative; width: 13rem; height: 13rem }
-    .ps-break .ps-ck { position: absolute; inset: 0; z-index: 1; filter: drop-shadow(0 10px 9px rgb(50 25 5 / .4)) drop-shadow(0 2px 2px rgb(40 20 5 / .45)) }
-    .ps-half-a { animation: ps-split-a 1.6s .3s cubic-bezier(.4, 0, .2, 1) both } .ps-half-b { animation: ps-split-b 1.6s .3s cubic-bezier(.4, 0, .2, 1) both }
-    .ps-goo { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: visible }
-    .ps-goo .s { transform-box: fill-box; transform-origin: 50% 50%; transform: scaleX(.05); animation: ps-goo 1.6s .3s cubic-bezier(.4, 0, .2, 1) both }
-    .ps-goo .d { transform-box: fill-box; transform-origin: 50% 0; animation: ps-drip 2.4s 1.5s ease-in both }
-    @keyframes ps-split-a { to { transform: translateX(-1.9rem) rotate(-9deg) } }
-    @keyframes ps-split-b { to { transform: translateX(1.9rem) rotate(9deg) } }
-    @keyframes ps-goo { 60% { transform: scaleX(1.06) } 100% { transform: scaleX(1) } }
-    @keyframes ps-drip { from { transform: scaleY(0) } 70% { transform: scaleY(1) } to { transform: scaleY(1.15) translateY(2px) } }
+    .ps-break { position: relative; width: 14rem; height: 11rem }
+    .ps-break .ps-ck { position: absolute; inset: 0; filter: drop-shadow(0 12px 10px rgb(50 25 5 / .38)) drop-shadow(0 2px 2px rgb(40 20 5 / .4)) }
+    .ps-half-a { clip-path: polygon(0 0, 53% 0, 47% 24%, 55% 44%, 46% 63%, 53% 81%, 48% 100%, 0 100%); animation: ps-split-a 1.7s .3s cubic-bezier(.4, 0, .2, 1) both }
+    .ps-half-b { clip-path: polygon(53% 0, 100% 0, 100% 100%, 48% 100%, 53% 81%, 46% 63%, 55% 44%, 47% 24%); animation: ps-split-b 1.7s .3s cubic-bezier(.4, 0, .2, 1) both }
+    .ps-broken { opacity: 0; animation: ps-reveal .8s 1.15s ease-out both }
+    @keyframes ps-split-a { 60% { opacity: 1 } to { transform: translateX(-1.4rem) rotate(-7deg); opacity: 0 } }
+    @keyframes ps-split-b { 60% { opacity: 1 } to { transform: translateX(1.4rem) rotate(7deg); opacity: 0 } }
+    @keyframes ps-reveal { from { opacity: 0; transform: scale(.94) } to { opacity: 1; transform: none } }
     /* 4 القضمات: قناع بآثار أسنان، وتحته لب الكوكيز يظهر على حافة كل قضمة، وفتات يتساقط */
-    .ps-bite { position: relative; width: 12rem; height: 12rem; filter: drop-shadow(0 9px 8px rgb(50 25 5 / .35)) drop-shadow(0 2px 1.5px rgb(40 20 5 / .45)) }
+    .ps-bite { position: relative; width: 12rem; height: 9rem; filter: drop-shadow(0 9px 8px rgb(50 25 5 / .35)) drop-shadow(0 2px 1.5px rgb(40 20 5 / .45)) }
     .ps-bite .ps-ck { position: absolute; inset: 0; -webkit-mask: var(--m, none) 0 0 / 100% 100%; mask: var(--m, none) 0 0 / 100% 100% }
     .ps-crumbs i { position: absolute; width: .5rem; height: .4rem; border-radius: 45% 30% 50% 35%; background: radial-gradient(circle at 35% 30%, var(--cr1, #e2b36e), var(--cr2, #9a6428)); box-shadow: 0 1px 1px rgb(0 0 0 / .25); opacity: 0; animation: ps-fall 1.1s ease-in forwards }
     .ps-crumbs i:nth-child(3n) { width: .3rem; height: .28rem } .ps-crumbs i:nth-child(4n) { width: .65rem; height: .45rem }
     @keyframes ps-fall { 0% { opacity: 1; transform: translate(0, 0) rotate(0) } 100% { opacity: 0; transform: translate(var(--x), 6rem) rotate(260deg) } }
     /* المفرزن 1: علبة كرتون كرافت بنافذة شفافة عليها صقيع، وفيها القطع في أكواب ورقية، وغطاء ينفتح وتقفز منه العجينة */
     .ps-pack { position: relative; width: 13rem; height: 12.5rem; margin-top: 2.5rem; perspective: 30rem; filter: drop-shadow(0 16px 14px rgb(40 20 5 / .38)) }
-    .ps-pack-lid { position: absolute; inset: .2rem .05rem auto; height: 2.2rem; z-index: 3; border-radius: .35rem .35rem .15rem .15rem; background: linear-gradient(rgb(255 255 255 / .16), rgb(40 20 5 / .22)), var(--ps-kraft, #b98e5f) 0 0 / 9rem; box-shadow: inset 0 -2px 0 rgb(40 20 5 / .25); transform-origin: 50% 0; animation: ps-lid 1.1s .7s cubic-bezier(.5, 0, .3, 1) both }
+    .ps-pack-lid { position: absolute; inset: 2rem .05rem auto; height: 2.2rem; z-index: 3; border-radius: .35rem .35rem .15rem .15rem; background: linear-gradient(rgb(255 255 255 / .16), rgb(40 20 5 / .22)), var(--ps-kraft, #b98e5f) 0 0 / 9rem; box-shadow: inset 0 -2px 0 rgb(40 20 5 / .25); transform-origin: 50% 0; animation: ps-lid 1.1s .7s cubic-bezier(.5, 0, .3, 1) both }
     .ps-pack-lid::after { content: ''; position: absolute; left: 42%; right: 42%; bottom: -.35rem; height: .55rem; border-radius: 0 0 .5rem .5rem; background: inherit }
     .ps-pack-body { position: absolute; inset: 2rem 0 0; z-index: 2; border-radius: .35rem; background: linear-gradient(90deg, rgb(40 20 5 / .2), transparent 10%, rgb(255 255 255 / .1) 45%, transparent 70%, rgb(40 20 5 / .24)), var(--ps-kraft, #c49a6a) 0 0 / 9rem; box-shadow: inset 0 0 0 1px rgb(60 30 5 / .25); display: flex; flex-direction: column; align-items: center; overflow: hidden }
     .ps-pack-brand { margin-top: .4rem; color: #3f230c; mix-blend-mode: multiply; font: 700 .8rem/1rem Georgia, 'Times New Roman', serif; letter-spacing: .06em; opacity: .85 }
     .ps-pack-win { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: .15rem; margin-top: .3rem; padding: .35rem .4rem; border-radius: .6rem; background: linear-gradient(#3a2414, #24150b); box-shadow: inset 0 3px 8px rgb(0 0 0 / .7), 0 0 0 2px rgb(60 30 5 / .35), 0 1px 0 3px rgb(255 240 215 / .25) }
     /* الكوب الورقي المضلّع تحت كل قطعة */
     .ps-pack-win .ps-dough { width: 3rem; height: 3rem; border-radius: 50%; background: radial-gradient(circle, #fffdf8 0 52%, transparent 53%), repeating-conic-gradient(#f4efe6 0 7deg, #d9d1c4 7deg 14deg); box-shadow: 0 1px 2px rgb(0 0 0 / .5) }
-    .ps-pack-win .ps-dough img { transform: scale(1.2); animation: ps-shiver 2.4s ease-in-out infinite }
+    .ps-pack-win .ps-dough img { transform: scale(.96); animation: ps-shiver 2.4s ease-in-out infinite }
     .ps-pack-win .ps-dough:nth-child(even) img { animation-delay: .4s }
     /* غشاء النافذة: لمعة وصقيع وبخار بارد */
     .ps-pack-win::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(118deg, rgb(255 255 255 / .42) 0 10%, rgb(255 255 255 / .08) 22%, transparent 34%, transparent 70%, rgb(255 255 255 / .14) 82%, transparent 90%), var(--ps-frost, none) 0 0 / 7rem; box-shadow: inset 0 0 14px rgb(220 238 255 / .55) }
     .ps-pack-tag { position: absolute; bottom: .5rem; inset-inline-end: .5rem; display: grid; place-items: center; min-width: 3.2rem; padding: .35rem .55rem; border-radius: 9999px; background: radial-gradient(circle at 35% 30%, #fff, #f1efe9); color: #3b2414; font-weight: 900; font-size: .78rem; direction: ltr; transform: rotate(-8deg); box-shadow: 0 2px 3px rgb(0 0 0 / .3), inset 0 0 0 2px #2a170b, inset 0 0 0 3.5px #fff }
     .ps-pack-cold { position: absolute; left: 50%; bottom: .2rem; z-index: 1; font-size: .62rem; font-weight: 800; color: #1f3b5a; letter-spacing: .05em; transform: translateX(-50%); mix-blend-mode: multiply; opacity: .75; white-space: nowrap; direction: ltr; unicode-bidi: isolate }
     .ps-pack-out { position: absolute; left: 50%; top: 1.6rem; z-index: 2; display: flex; gap: .1rem; transform: translateX(-50%) }
-    .ps-pack-out .ps-dough { width: 3.4rem; height: 3.4rem; animation: ps-pop .8s cubic-bezier(.3, 1.5, .5, 1) both } .ps-pack-out .ps-dough:nth-child(1) { animation-delay: 1.6s } .ps-pack-out .ps-dough:nth-child(2) { animation-delay: 1.8s } .ps-pack-out .ps-dough:nth-child(3) { animation-delay: 2s }
+    .ps-pack-out .ps-dough { width: 2.7rem; height: 2.7rem; animation: ps-pop .8s cubic-bezier(.3, 1.5, .5, 1) both } .ps-pack-out .ps-dough:nth-child(1) { animation-delay: 1.6s } .ps-pack-out .ps-dough:nth-child(2) { animation-delay: 1.8s } .ps-pack-out .ps-dough:nth-child(3) { animation-delay: 2s }
     .ps-mist { position: absolute; inset: 1rem -1rem auto; height: 5rem; z-index: 4; pointer-events: none; background: radial-gradient(ellipse 40% 50% at 30% 60%, rgb(235 245 255 / .7), transparent 70%), radial-gradient(ellipse 35% 45% at 70% 50%, rgb(235 245 255 / .6), transparent 70%); filter: blur(6px); opacity: 0; animation: ps-mist 2.6s 1.2s ease-out both }
-    @keyframes ps-shiver { 50% { transform: scale(1.2) translateY(-1px) rotate(-3deg) } }
-    @keyframes ps-lid { to { transform: rotateX(118deg) } }
+    @keyframes ps-shiver { 50% { transform: scale(.96) translateY(-1px) rotate(-3deg) } }
+    @keyframes ps-lid { to { transform: rotateX(158deg) } }
     @keyframes ps-pop { from { transform: translateY(4rem) scale(.4); opacity: 0 } 60% { opacity: 1 } to { transform: translateY(-2.6rem) } }
     @keyframes ps-mist { 0% { opacity: 0; transform: translateY(1rem) } 40% { opacity: .9 } 100% { opacity: 0; transform: translateY(-2.5rem) scale(1.3) } }
     /* المفرزن 2: صينية ألمنيوم بحافة ملفوفة، وعليها ورق زبدة مجعّد، والعجينة تنزل قطعة قطعة */
     .ps-pan { padding: .6rem; border-radius: .7rem; background: linear-gradient(135deg, #e4e6e9, #a9aeb4 28%, #eef0f2 52%, #9aa0a7 76%, #d3d6d9); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7), inset 0 0 0 .35rem rgb(255 255 255 / .12), inset 0 -2px 3px rgb(0 0 0 / .3), 0 2px 3px rgb(0 0 0 / .3), 0 22px 24px -12px rgb(40 20 5 / .55); transform: perspective(40rem) rotateX(18deg) }
     .ps-tray { display: grid; grid-template-columns: repeat(var(--cols, 3), 1fr); gap: .35rem .6rem; padding: .6rem .9rem; border-radius: .3rem; background: var(--ps-parch, none) center / cover, #f5eee1; box-shadow: inset 0 2px 6px rgb(0 0 0 / .28), inset 0 0 0 1px rgb(0 0 0 / .08) }
-    .ps-tray .ps-dough { width: 3.6rem; height: 3.6rem; animation: ps-place .55s cubic-bezier(.3, 1.4, .5, 1) both }
+    .ps-tray .ps-dough { width: 2.9rem; height: 2.9rem; animation: ps-place .55s cubic-bezier(.3, 1.4, .5, 1) both }
     @for ($i = 0; $i < 12; $i++) .ps-tray .ps-dough:nth-child({{ $i + 1 }}) { animation-delay: {{ round(0.2 + $i * ($i < 6 ? 0.32 : 0.16), 2) }}s } @endfor
     @keyframes ps-place { from { transform: translateY(-5rem) scale(1.2); opacity: 0 } }
     /* المفرزن 3: فرن بلوحة تحكم بمقابض معدنية مخرّشة وشاشة، وباب زجاج أسود يظهر منه التجويف المضاء وسلك التسخين المتوهج، والعجينة تنتفخ وتحمرّ */
@@ -156,7 +156,7 @@
     .ps-oven-heat { position: absolute; left: 8%; right: 8%; top: .45rem; height: .28rem; border-radius: 9999px; background: repeating-linear-gradient(90deg, #ff7a2a 0 .5rem, #c2300b .5rem .6rem); box-shadow: 0 0 6px 1px rgb(255 100 20 / .9), 0 0 18px 4px rgb(255 80 0 / .45); animation: ps-heat 1.1s ease-in-out infinite alternate }
     .ps-oven-rack { position: absolute; left: 50%; bottom: .1rem; width: 12.5rem; margin-left: -6.25rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .1rem; padding: .3rem .5rem; border-radius: .3rem; background: linear-gradient(#3b3d41, #1c1d20); box-shadow: 0 0 0 2px #55585d, 0 .3rem .4rem rgb(0 0 0 / .6); transform: perspective(16rem) rotateX(48deg); transform-origin: 50% 100% }
     .ps-oven-rack::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(rgb(255 170 80 / .28), transparent 70%) }
-    .ps-oven-rack .ps-dough { width: 3.7rem; height: 3.7rem; margin: -.35rem 0 }
+    .ps-oven-rack .ps-dough { width: 3rem; height: 3rem; margin: 0 .15rem }
     .ps-oven-door::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; background: linear-gradient(162deg, rgb(255 255 255 / .2) 0 12%, rgb(255 255 255 / .04) 24%, transparent 32%), linear-gradient(0deg, rgb(255 255 255 / .06), transparent 25%) }
     .ps-bk .r { animation: ps-bake-r 3.6s .3s ease-in-out both } .ps-bk .b { animation: ps-bake-b 3.6s .3s ease-in-out both }
     @keyframes ps-bake-r { 55% { opacity: 1 } to { opacity: 0; transform: scale(1.22) } }
@@ -165,9 +165,9 @@
     /* المفرزن 4: طبق خزف أبيض بحافة لامعة، والكوكيز المخبوزة عليه والبخار */
     .ps-plate { position: relative; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 0 .05rem; padding: 0 2.4rem; width: 16rem; height: 10rem; border-radius: 50%; background: radial-gradient(ellipse at 50% 50%, #fdfdfc 0 52%, #eceef0 56%, #fbfbfa 61%, #e4e7ea 67%, #f8f9f9 71%, #d8dce0 73%, transparent 74%); box-shadow: 0 2px 2px rgb(0 0 0 / .12), 0 20px 22px -12px rgb(40 20 5 / .5); animation: ps-in .7s cubic-bezier(.3, 1.4, .5, 1) both }
     .ps-plate::before { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse 30% 14% at 30% 16%, rgb(255 255 255 / .95), transparent 70%), radial-gradient(ellipse 20% 10% at 74% 86%, rgb(255 255 255 / .7), transparent 70%) }
-    .ps-plate .ps-dough { width: 3.6rem; height: 3.6rem; margin: -.35rem -.1rem; animation: ps-place .5s cubic-bezier(.3, 1.4, .5, 1) both }
+    .ps-plate .ps-dough { width: 3.5rem; height: 3.5rem; margin: -.2rem .05rem; animation: ps-place .5s cubic-bezier(.3, 1.4, .5, 1) both }
     @for ($i = 0; $i < 6; $i++) .ps-plate .ps-dough:nth-child({{ $i + 1 }}) { animation-delay: {{ 0.3 + $i * 0.15 }}s } @endfor
-    @media (prefers-reduced-motion: reduce) { .ps-scene *, .ps-scene *::before, .ps-scene *::after { animation: none !important } .ps-half-a { transform: translateX(-1.9rem) rotate(-9deg) } .ps-half-b { transform: translateX(1.9rem) rotate(9deg) } .ps-goo .s { transform: none } .ps-bk .r { opacity: 0 } .ps-pack-lid { transform: rotateX(118deg) } .ps-mist { display: none } }
+    @media (prefers-reduced-motion: reduce) { .ps-scene *, .ps-scene *::before, .ps-scene *::after { animation: none !important } .ps-half-a, .ps-half-b { opacity: 0 } .ps-broken { opacity: 1 } .ps-bk .r { opacity: 0 } .ps-pack-lid { transform: rotateX(158deg) } .ps-mist { display: none } }
 </style>
 <template id="psTpl">
     <div class="ps-wrap" role="region" aria-label="{{ __('طريقة التحضير') }}">
@@ -175,17 +175,14 @@
         <button type="button" class="ps-x" data-ps-close aria-label="{{ __('إغلاق') }}"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         <button type="button" class="ps-x" data-ps-full aria-label="{{ __('شاهدها بملء الشاشة') }}"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         <div class="ps-stage" data-ps-stage>
-            {{-- الجاهز: الكوكيز يرسمها السكربت في كل [data-ps-ck] بنكهة الصنف --}}
-            <div class="ps-scene" data-ps="ready-0"><div class="ps-bag"><span class="ps-bag-paper"></span><img class="ps-ck" data-ps-ck="baked" alt=""><div class="ps-bag-body"><span data-ps-brand></span></div></div></div>
+            {{-- الجاهز: صور الكوكيز الحقيقية بنكهة الصنف في كل [data-ps-ph] (b مخبوزة، k مكسورة) --}}
+            <div class="ps-scene" data-ps="ready-0"><div class="ps-bag"><span class="ps-bag-paper"></span><img class="ps-ck" data-ps-ph="b" alt=""><div class="ps-bag-body"><span data-ps-brand></span></div></div></div>
             <div class="ps-scene" data-ps="ready-1"><div class="ps-mw ps-steel" data-ps-mw><span class="ps-ding">{{ __('دنننن!') }}</span>
-                <div class="ps-mw-door"><div class="ps-mw-win"><div class="ps-mw-cav"><div class="ps-mw-turn"><span class="ps-mw-plate"></span><div class="ps-mw-spin z2"><img data-ps-ck="baked" alt=""></div><div class="ps-mw-spin z1"><img data-ps-ck="baked" alt=""></div><div class="ps-mw-spin"><img data-ps-ck="baked" alt=""></div></div></div><span class="ps-steam" style="left:34%;top:10%" hidden data-ps-steam><i></i><i></i><i></i></span></div></div>
+                <div class="ps-mw-door"><div class="ps-mw-win"><div class="ps-mw-cav"><div class="ps-mw-turn"><span class="ps-mw-plate"></span></div><img class="ps-mw-ck" data-ps-ph="b" alt=""></div><span class="ps-steam" style="left:34%;top:10%" hidden data-ps-steam><i></i><i></i><i></i></span></div></div>
                 <div class="ps-mw-panel"><span class="ps-mw-lcd" data-ps-clock>0:00</span><span class="ps-mw-keys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="ps-mw-go"></span></div></div></div>
-            <div class="ps-scene" data-ps="ready-2"><div class="ps-break"><img class="ps-ck ps-half-a" data-ps-ck="half-a" alt=""><img class="ps-ck ps-half-b" data-ps-ck="half-b" alt="">
-                <svg class="ps-goo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="psGoo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--f1, #8a5228)"/><stop offset="1" style="stop-color:var(--f2, #3a1c0a)"/></linearGradient></defs>
-                    <g fill="url(#psGoo)"><path class="s" d="M32 48 C42 56.5 58 56.5 68 48 L68 57 C58 59.5 42 59.5 32 57Z"/><path class="s" d="M33 38 C43 42.5 57 42.5 67 38 L67 40.6 C57 44.2 43 44.2 33 40.6Z" opacity=".85"/><path class="d" d="M48.6 56.5 C48.4 62 47.4 66.5 49.8 69.8 C52.2 66.5 51.4 62 51.2 56.5Z"/></g>
-                    <g fill="none" stroke="#fff" stroke-linecap="round"><path class="s" stroke-width="1" opacity=".55" d="M35 50.6 C44 57.2 56 57.2 65 50.6"/><path class="s" stroke-width=".5" opacity=".5" d="M35 39.3 C44 43.2 56 43.2 65 39.3"/><path class="d" stroke-width=".6" opacity=".5" d="M49.3 58.5 C49.1 62.5 48.8 65.5 49.6 67.5"/></g></svg>
+            <div class="ps-scene" data-ps="ready-2"><div class="ps-break"><img class="ps-ck ps-half-a" data-ps-ph="b" alt=""><img class="ps-ck ps-half-b" data-ps-ph="b" alt=""><img class="ps-ck ps-broken" data-ps-ph="k" alt="">
                 <span class="ps-steam" style="left:38%;top:-1.5rem"><i></i><i></i><i></i></span></div></div>
-            <div class="ps-scene" data-ps="ready-3"><div class="ps-bite" data-ps-bite><img class="ps-ck" data-ps-ck="crumb" alt=""><img class="ps-ck" data-ps-ck="bite" alt=""><span class="ps-crumbs" data-ps-crumbs></span></div></div>
+            <div class="ps-scene" data-ps="ready-3"><div class="ps-bite" data-ps-bite><img class="ps-ck" data-ps-ph="b" alt=""><span class="ps-crumbs" data-ps-crumbs></span></div></div>
             {{-- المفرزن: القطع بنكهاتها يرسمها السكربت في كل [data-ps-dough] --}}
             <div class="ps-scene" data-ps="frozen-0"><div class="ps-pack"><span class="ps-pack-lid"></span><div class="ps-pack-body"><span class="ps-pack-brand" data-ps-brand></span><span class="ps-pack-win" data-ps-dough="win"></span><span class="ps-pack-cold">❄ -18°C</span><span class="ps-pack-tag" data-ps-tag></span></div><span class="ps-pack-out" data-ps-dough="out"></span><span class="ps-mist"></span></div></div>
             <div class="ps-scene" data-ps="frozen-1"><div class="ps-pan"><div class="ps-tray" data-ps-dough="tray"></div></div></div>
@@ -216,69 +213,8 @@
             lotus: {hi: '#ebbb78', mid: '#cf9149', edge: '#ab6c2a', rim: '#7d4a17', in: '#efcf98', chips: [MILK], fill: ['#cf8f40', '#8a5418'], biscoff: true},
         };
         const memo = {}, r1 = n => Math.round(n * 10) / 10;
-        const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-        const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
         const uri = s => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
         const svg = (body, vb = '-60 -60 120 120', wh = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" ${wh}>${body}</svg>`;
-        // منحنى مغلق ناعم يمر بالنقاط
-        const smooth = p => { const n = p.length; let d = `M${r1(p[0][0])} ${r1(p[0][1])}`; for (let i = 0; i < n; i++) { const a = p[(i - 1 + n) % n], b = p[i], c = p[(i + 1) % n], e = p[(i + 2) % n]; d += `C${r1(b[0] + (c[0] - a[0]) / 6)} ${r1(b[1] + (c[1] - a[1]) / 6)} ${r1(c[0] - (e[0] - b[0]) / 6)} ${r1(c[1] - (e[1] - b[1]) / 6)} ${r1(c[0])} ${r1(c[1])}`; } return d + 'Z'; };
-        const poly = p => 'M' + p.map(q => r1(q[0]) + ' ' + r1(q[1])).join('L') + 'Z';
-        const blob = (r, cx, cy, R, n, jit) => Array.from({length: n}, (_, i) => { const a = i / n * 6.2832 + r() * .5, rr = R * (1 + (r() - .5) * jit); return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]; });
-        // الكوكيز: dough عجينة، وfrozen عجينة مثلجة، وbaked مخبوزة، وcrumb لبّها من الداخل، وhalf-a/half-b نصفاها بعد الكسر
-        function cookie(fl, st, seed = 1) {
-            const key = fl + st + seed; if (memo[key]) return memo[key];
-            const P = PAL[fl] || PAL.classic, r = rng(seed * 7919 + fl.length * 131 + 7), half = st.startsWith('half');
-            const baked = st === 'baked' || st === 'bite' || st === 'crumb' || half, crumb = st === 'crumb', R = crumb ? 41 : baked ? 44 : 33, sd = seed * 37 + fl.length;
-            const c = crumb ? {hi: mix(P.in, '#ffffff', .1), mid: P.in, edge: mix(P.in, P.mid, .45), rim: P.mid} : baked ? P : {hi: mix(P.hi, '#ffffff', .3), mid: mix(P.mid, '#ffffff', .12), edge: mix(P.mid, P.edge, .7), rim: mix(P.edge, P.rim, .5)};
-            const ph = [r() * 6.3, r() * 6.3, r() * 6.3];
-            const edge = Array.from({length: 48}, (_, i) => { const a = i / 48 * 6.2832, k = 1 + .035 * Math.sin(2 * a + ph[0]) + .025 * Math.sin(3 * a + ph[1]) + (baked ? .02 : .01) * Math.sin(7 * a + ph[2]) + (r() - .5) * (baked ? .018 : .006); return [Math.cos(a) * R * k, Math.sin(a) * R * k]; });
-            const body = smooth(edge);
-            let defs = `<radialGradient id="g" cx="${baked ? .44 : .38}" cy="${baked ? .42 : .34}" r="${baked ? .62 : .68}"><stop offset="0" stop-color="${c.hi}"/><stop offset=".55" stop-color="${c.mid}"/><stop offset=".86" stop-color="${c.edge}"/><stop offset="1" stop-color="${c.rim}"/></radialGradient>`
-                + `<filter id="t" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="${crumb ? .2 : baked ? .085 : .075}" numOctaves="4" seed="${sd}"/><feDiffuseLighting surfaceScale="${crumb ? 2.6 : baked ? 3 : 2.4}" diffuseConstant="1.18" lighting-color="#fff"><feDistantLight azimuth="235" elevation="${baked ? 48 : 58}"/></feDiffuseLighting><feComposite in2="SourceGraphic" operator="arithmetic" k1="1.2"/><feComposite in2="SourceAlpha" operator="in"/></filter>`
-                + '<filter id="s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".7"/></filter>'
-                + `<clipPath id="c"><path d="${body}"/></clipPath>`;
-            let tex = `<path d="${body}" fill="url(#g)"/>`, top = '';
-            // عروق الماربل داخل العجين
-            if (P.swirl && !crumb) for (let k = 0; k < 3; k++) { let x = -R * 1.1, y = -R * .55 + k * R * .55 + (r() - .5) * 10, d = `M${r1(x)} ${r1(y)}`; while (x < R * 1.1) { const nx = x + 9 + r() * 9, ny = y + (r() - .5) * 22; d += ` Q${r1((x + nx) / 2 + (r() - .5) * 8)} ${r1(y + (r() - .5) * 26)} ${r1(nx)} ${r1(ny)}`; x = nx; y = ny; } tex += `<path d="${d}" stroke="${baked ? P.swirl : mix(P.swirl, '#ffffff', .15)}" stroke-width="${r1(2.5 + r() * 3.5)}" fill="none" stroke-linecap="round" opacity=".8" clip-path="url(#c)" filter="url(#b)"/>`; }
-            // الشقوق: خطوط متعرجة غائرة، بحافة مضيئة من جهة الضوء المقابلة
-            if (baked && !crumb) {
-                const crack = mix(P.rim, '#000000', .35), lit = mix(P.hi, '#ffffff', .35);
-                for (let k = 0, n = 6 + (r() * 4 | 0); k < n; k++) {
-                    let a = r() * 6.28, d = R * (.1 + r() * .5), x = Math.cos(a) * d, y = Math.sin(a) * d, dir = a + (r() < .5 ? 0 : 1.57) + (r() - .5) * .8; const p = [[x, y]];
-                    for (let j = 0, m = 4 + (r() * 4 | 0); j < m; j++) { dir += (r() - .5) * 1.1; x += Math.cos(dir) * (2.5 + r() * 3); y += Math.sin(dir) * (2.5 + r() * 3); if (Math.hypot(x, y) > R * .84) break; p.push([x, y]); }
-                    const d2 = 'M' + p.map(q => r1(q[0]) + ' ' + r1(q[1])).join('L'), w = r1(1 + r() * 1.3);
-                    top += `<path d="${d2}" stroke="${crack}" stroke-width="${w}" opacity=".62" fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#b)"/><path d="${d2}" transform="translate(.8 .9)" stroke="${lit}" stroke-width=".6" opacity=".5" fill="none" stroke-linecap="round"/>`;
-                }
-            }
-            // قطع الشوكولاتة: مضلعات غير منتظمة بظل تحتها ولمعة على حافتها، والمخبوزة ذائبة قليلًا
-            const chips = [], want = crumb ? 5 : baked ? 8 + (r() * 3 | 0) : 5 + (r() * 2 | 0);
-            for (let tries = 0; chips.length < want && tries < 80; tries++) { const a = r() * 6.28, d = Math.sqrt(r()) * R * (baked ? .74 : .66), x = Math.cos(a) * d, y = Math.sin(a) * d, s = (baked ? 3.6 : 3) + r() * (baked ? 3.2 : 2.4); if (chips.every(q => Math.hypot(q[0] - x, q[1] - y) > q[2] + s + 1)) chips.push([x, y, s]); }
-            chips.forEach(([x, y, s], k) => {
-                const col = P.chips[k % P.chips.length], id = 'k' + k, pts = blob(r, x, y, s, 5 + (r() * 3 | 0), .55), d = crumb ? smooth(pts) : poly(pts);
-                defs += `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${mix(col[0], '#ffffff', .12)}"/><stop offset="1" stop-color="${col[1]}"/></linearGradient>`;
-                top += `<path d="${d}" transform="translate(.9 1.3)" fill="#1a0b03" opacity=".45" filter="url(#b)"/><path d="${d}" fill="url(#${id})" stroke="url(#${id})" stroke-width="${baked ? 1.4 : .7}" stroke-linejoin="round"/>`
-                    + `<path d="${d}" transform="translate(${r1(x * .45 - 0.7)} ${r1(y * .45 - 0.8)}) scale(.55)" fill="#fff" opacity="${col === WHITE ? .5 : .2}" filter="url(#b)"/>`;
-            });
-            // إضافات النكهة: مارشملو محمّص وفتات بسكويت للسمورز، وقطع بسكويت لوتس وصوص كراميل، وملح للشوكولاتة
-            if (P.mallow && !crumb) for (let k = 0; k < 2; k++) { const x = (k ? 1 : -1) * R * (.25 + r() * .15), y = (r() - .5) * R * .6, pts = blob(r, x, y, baked ? 9 : 7, 9, .25); defs += `<radialGradient id="m${k}" cx=".42" cy=".38" r=".62"><stop stop-color="#fffdf6"/><stop offset=".5" stop-color="#f7ead2"/><stop offset=".82" stop-color="${baked ? '#d9a35a' : '#efdcba'}"/><stop offset="1" stop-color="${baked ? '#8c5020' : '#d8bf98'}"/></radialGradient>`; top += `<path d="${smooth(pts)}" transform="translate(1 1.6)" fill="#2a1505" opacity=".35" filter="url(#b)"/><path d="${smooth(pts)}" fill="url(#m${k})"/>`; }
-            if (P.biscoff && !crumb) { for (let k = 0; k < 3; k++) { const x = (r() - .5) * R, y = (r() - .5) * R, w = 7 + r() * 4; top += `<g transform="translate(${r1(x)} ${r1(y)}) rotate(${r1(r() * 90)})"><rect x="${r1(-w / 2 + .8)}" y="-2.2" width="${r1(w)}" height="5.4" rx="1" fill="#2a1505" opacity=".35" filter="url(#b)"/><rect x="${r1(-w / 2)}" y="-3" width="${r1(w)}" height="5.4" rx="1" fill="#c78a45"/><rect x="${r1(-w / 2 + 1)}" y="-2" width="${r1(w - 2)}" height="1.2" fill="#e6b277" opacity=".8"/></g>`; }
-                if (baked) top += `<path d="M${-R * .6} ${-R * .2} q6 -9 12 0 t12 0 t12 0 t12 0 t10 0" stroke="#9a5a1c" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".9" clip-path="url(#c)"/><path d="M${-R * .6} ${-R * .2 - .6} q6 -9 12 0 t12 0 t12 0 t12 0 t10 0" stroke="#f2c27c" stroke-width=".6" fill="none" opacity=".7" clip-path="url(#c)"/>`; }
-            if (P.salt && baked && !crumb) for (let k = 0; k < 7; k++) { const x = (r() - .5) * R * 1.2, y = (r() - .5) * R * 1.2; top += `<path d="${poly(blob(r, x, y, 1.1, 4, .5))}" fill="#fff" opacity=".9"/>`; }
-            // الصقيع: نقاط بلورية بيضاء على العجينة المثلجة وغشاء بارد
-            if (st === 'frozen') { defs += `<filter id="f" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="1" seed="${sd}"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 11 -6.6"/><feComposite in2="SourceAlpha" operator="in"/></filter>`; top += `<path d="${body}" fill="#e8f2ff" opacity=".22"/><path d="${body}" fill="#fff" filter="url(#f)"/>`; }
-            if (!baked) top += `<ellipse cx="${-R * .3}" cy="${-R * .35}" rx="${R * .42}" ry="${R * .26}" fill="#fff" opacity="${st === 'frozen' ? .2 : .14}" filter="url(#s)"/>`;
-            // الظل: ظل ناعم ممتد، وظل ملامس حاد تحت الحافة
-            const shadow = half || crumb || st === 'bite' ? '' : `<ellipse cx="4" cy="7" rx="${r1(R * .98)}" ry="${r1(R * .9)}" fill="#2a1505" opacity=".36" filter="url(#s)"/><path d="${body}" transform="translate(1 2.2)" fill="#1a0b03" opacity=".5" filter="url(#b)"/>`;
-            let art = `<g filter="url(#t)">${tex}</g>${top}`;
-            // الكسر: خط متعرج واحد للنصفين، وعلى حافته لب الكوكيز والحشوة
-            if (half) {
-                const h = rng(seed * 131 + 3), line = Array.from({length: 10}, (_, i) => [r1((h() - .5) * 9), r1(-R - 6 + i * (2 * R + 12) / 9)]);
-                const side = st === 'half-a' ? -70 : 70, cut = `M${side} -70L${line.map(q => q.join(' ')).join('L')}L${side} 70Z`, lip = 'M' + line.map(q => q.join(' ')).join('L');
-                defs += `<clipPath id="h"><path d="${cut}"/></clipPath>`;
-                art = `<g clip-path="url(#h)"><g clip-path="url(#c)">${art}<path d="${lip}" stroke="${mix(P.in, P.mid, .25)}" stroke-width="7" fill="none" filter="url(#b)"/><path d="${lip}" stroke="${P.in}" stroke-width="4.5" fill="none"/><path d="${lip}" stroke="${mix(P.in, P.edge, .55)}" stroke-width="1.6" fill="none" stroke-dasharray=".6 2.2 1.2 1.6" stroke-linecap="round" opacity=".8"/><path d="${lip}" stroke="${P.fill[0]}" stroke-width="2.4" fill="none" opacity=".9" stroke-dasharray="10 6 4 9" stroke-linecap="round"/></g></g>`;
-            }
-            return memo[key] = uri(svg(`<defs>${defs}</defs>${shadow}${art}`));
-        }
         // قناع القضمات: آثار أسنان على الحافة، والداخلي أصغر قليلًا فيظهر اللب على حافة كل قضمة
         function bites(n, inner) {
             const key = 'bite' + n + inner; if (memo[key]) return memo[key];
@@ -288,7 +224,7 @@
                 holes += `<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${br}"/>`;
                 for (let t = -54; t <= 54; t += 18) { const b = a + Math.PI + t * Math.PI / 180; holes += `<circle cx="${r1(cx + Math.cos(b) * (br - .6))}" cy="${r1(cy + Math.sin(b) * (br - .6))}" r="${inner ? 2.2 : 2.8}"/>`; }
             });
-            return memo[key] = uri(svg(`<defs><mask id="m"><rect x="-60" y="-60" width="120" height="120" fill="#fff"/><g fill="#000">${holes}</g></mask></defs><rect x="-60" y="-60" width="120" height="120" mask="url(#m)"/>`));
+            return memo[key] = uri(svg(`<defs><mask id="m"><rect x="-60" y="-60" width="120" height="120" fill="#fff"/><g fill="#000">${holes}</g></mask></defs><rect x="-60" y="-60" width="120" height="120" mask="url(#m)"/>`, '-60 -60 120 120', 'preserveAspectRatio="none"'));
         }
         // خامات الخلفية: رخام بعروق، وكرتون كرافت بأليافه، وورق زبدة مجعّد، وصقيع
         function textures() {
@@ -301,10 +237,17 @@
             s.setProperty('--ps-kraft', u(kraft)); s.setProperty('--ps-parch', u(parch)); s.setProperty('--ps-frost', u(frost));
         }
         let ready = false;
-        return { PAL, cookie, bites, init() { if (!ready) { ready = true; textures(); } } };
+        return { PAL, bites, init() { if (!ready) { ready = true; textures(); } } };
     })();
     window.prepStory = (() => {
         const tpl = document.getElementById('psTpl'), dlg = document.getElementById('mStory'), S = @js($ps), brand = @js($brand ?? ''), A = window.psArt;
+        // صور الكوكيز الحقيقية لكل نكهة: b مخبوزة، وd عجينة، وk مكسورة بحشوتها. والنكهة التي لا تصوير لها تأخذ الأقرب بدرجة لون
+        const IMG = @js(asset('images/prep')), PH = {
+            b: {classic: ['b-classic'], red: ['b-red'], matcha: ['b-matcha'], smores: ['b-smores'], marble: ['b-marble'], lotus: ['b-lotus'], choco: ['b-classic', 'choco']},
+            d: {classic: ['d-classic'], red: ['d-red'], matcha: ['d-matcha'], smores: ['d-smores'], marble: ['d-marble'], lotus: ['d-classic', 'lotus'], choco: ['d-classic', 'choco']},
+            k: {classic: ['k-classic'], red: ['k-red'], matcha: ['k-matcha'], smores: ['k-smores'], marble: ['k-marble'], lotus: ['b-lotus'], choco: ['k-classic', 'choco']},
+        };
+        const photo = (k, fl) => { const m = PH[k][fl] || PH[k].classic; return [`${IMG}/${m[0]}.webp`, m[1] ? 'tone-' + m[1] : '']; };
         const W = @js(['next' => __('التالي'), 'again' => __('أعد القصة'), 'min' => __(':n دقيقة'), 'min1' => __('دقيقة واحدة'), 'min2' => __('دقيقتين'),
             'pcs1' => __('حبة واحدة'), 'pcs2' => __('حبتان'), 'pcs3' => __(':n حبات'), 'pcs11' => __(':n حبة'), 'mix' => __('مكس')]);
         const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, DUR = [3.8, 4.6, 4.2, 4.6];
@@ -324,19 +267,19 @@
                 clock = setInterval(() => { if (hold) return; const p = Math.min(1, (performance.now() - t0) / ms); el.textContent = fmt(Math.ceil(from * (1 - p))); if (p >= 1) clearInterval(clock); }, 60);
             }
             function bites(box) {
-                const [inner, topImg] = box.querySelectorAll('.ps-ck'), crumbs = box.querySelector('[data-ps-crumbs]'), u = v => `url("${v}")`;
-                inner.style.setProperty('--m', 'none'); topImg.style.setProperty('--m', 'none');
+                const img = box.querySelector('.ps-ck'), crumbs = box.querySelector('[data-ps-crumbs]');
+                img.style.setProperty('--m', 'none');
                 [1, 2, 3].forEach(n => setTimeout(() => {
                     if (!alive || !box.isConnected) return;
-                    inner.style.setProperty('--m', u(A.bites(n, true))); topImg.style.setProperty('--m', u(A.bites(n, false)));
+                    img.style.setProperty('--m', `url("${A.bites(n, false)}")`);
                     crumbs.innerHTML = Array.from({length: 9}, (_, k) => `<i style="left:${[90, 64, 20][n - 1] + Math.sin(k * 2.3) * 7}%;top:${[30, 90, 80][n - 1] + Math.cos(k * 1.7) * 6}%;--x:${Math.round(Math.sin(k * 4.1) * 40)}px;animation-delay:${k * 35}ms"></i>`).join('');
                 }, reduce ? 0 : 700 + (n - 1) * 1100));
             }
             // قطع العلبة بنكهاتها: النافذة والصينية حتى 6 و12، والفرن والطبق حتى 6، والقافزة من العلبة 3. والفرن فيه العجينة والمخبوزة معًا ليتحول بينهما
             function doughs() {
                 const f = item.prep.flavors?.length ? item.prep.flavors : Array(6).fill('classic'), n = f.length;
-                const one = (fl, i, st) => `<img src="${A.cookie(fl, st, i + 1)}" alt="" decoding="async">`;
-                const draw = (k, w) => Array.from({length: k}, (_, i) => { const fl = f[i % n]; return w === 'rack' ? `<i class="ps-dough ps-bk f-${fl}"><img class="r" src="${A.cookie(fl, 'frozen', i + 1)}" alt=""><img class="b" src="${A.cookie(fl, 'baked', i + 1)}" alt=""></i>` : `<i class="ps-dough f-${fl}">${one(fl, i, w === 'plate' ? 'baked' : 'frozen')}</i>`; }).join('');
+                const img = (k, fl, cls = '') => { const [src, tone] = photo(k, fl); return `<img class="${cls} ${tone}" src="${src}" alt="" decoding="async">`; };
+                const draw = (k, w) => Array.from({length: k}, (_, i) => { const fl = f[i % n]; return w === 'rack' ? `<i class="ps-dough ps-bk f-${fl}">${img('d', fl, 'r')}${img('b', fl, 'b')}</i>` : `<i class="ps-dough f-${fl}">${img(w === 'plate' ? 'b' : 'd', fl)}</i>`; }).join('');
                 const max = {win: 6, out: 3, tray: 12, rack: 6, plate: 6};
                 qa('[data-ps-dough]').forEach(el => { el.innerHTML = draw(Math.min(n, max[el.dataset.psDough]), el.dataset.psDough); });
                 q('.ps-tray').style.setProperty('--cols', Math.min(n, 12) > 6 ? 4 : Math.min(3, n));
@@ -370,7 +313,7 @@
                 A.init();
                 item = p; kind = p.prep.kind === 'frozen' ? 'frozen' : 'ready'; alive = true; flavor = p.prep.flavors?.[0] || 'classic';
                 const pal = A.PAL[flavor] || A.PAL.classic;
-                qa('[data-ps-ck]').forEach(el => { el.src = A.cookie(flavor, el.dataset.psCk, 3); });
+                qa('[data-ps-ph]').forEach(el => { const [src, tone] = photo(el.dataset.psPh, flavor); el.src = src; el.classList.remove('tone-choco', 'tone-lotus'); if (tone) el.classList.add(tone); });
                 wrap.style.setProperty('--f1', pal.fill[0]); wrap.style.setProperty('--f2', pal.fill[1]); wrap.style.setProperty('--cr1', pal.hi); wrap.style.setProperty('--cr2', pal.edge);
                 qa('[data-ps-brand]').forEach(el => { el.textContent = brand; });
                 q('[data-ps-name]').textContent = p.card || p.name;
