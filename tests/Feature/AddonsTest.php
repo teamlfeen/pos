@@ -15,7 +15,7 @@ class AddonsTest extends TestCase
     public function test_disabling_an_addon_hides_its_screens_and_enabling_brings_them_back(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment;
 
         // المنشأة القائمة (addons = null): كل الإضافات مفعّلة
@@ -35,7 +35,7 @@ class AddonsTest extends TestCase
         $this->get(route('products'))->assertOk();
 
         // من لا يملك صلاحية الإعدادات يعود للوحة التحكم ولا يغيّر الإضافات
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->put(route('addons.update', 'hr'), ['on' => 1])->assertForbidden();
 
         // إيقاف الولاء يوقف النقاط في نقطة البيع أيضًا

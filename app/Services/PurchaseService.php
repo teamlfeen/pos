@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\Purchase;
+use App\Models\PurchaseItem;
 use App\Models\PurchaseOrder;
 use App\Models\SerialNumber;
 use App\Models\User;
@@ -188,6 +189,8 @@ class PurchaseService
         return DB::transaction(function () use ($original, $data, $user) {
             $original = Purchase::with('items.product', 'location.branch', 'supplier')->lockForUpdate()->findOrFail($original->id);
             $returned = $original->returnedQuantities();
+            $back = PurchaseItem::whereIn('purchase_id', $original->returns()->select('id'))->whereNotNull('original_item_id')
+                ->groupBy('original_item_id')->selectRaw('original_item_id, SUM(line_total) as line_total, SUM(vat) as vat')->get()->keyBy('original_item_id');
             $lines = [];
             foreach ($original->items as $item) {
                 $qty = round((float) ($data['lines'][$item->id] ?? 0), 3);
@@ -198,10 +201,14 @@ class PurchaseService
                 if ($qty - $left > 0.0005) {
                     throw ValidationException::withMessages(['lines' => __('كمية مردود «:name» أكبر من المتبقي (:left).', ['name' => $item->product->name, 'left' => $left])]);
                 }
-                $net = round($qty * (float) $item->unit_cost, 2);
-                $vat = round($net * (float) $item->vat_rate / 100, 2);
+                // الحصة تراكمية من قيمة السطر وضريبته: مردود السطر كله على دفعات يساوي قيمته بلا فرق تقريب مع المورد
+                $ratio = min(1, (($returned[$item->id] ?? 0) + $qty) / (float) $item->quantity);
+                $before = $back[$item->id] ?? null;
+                $vat = round(round((float) $item->vat * $ratio, 2) - (float) ($before->vat ?? 0), 2);
+                $total = round(round((float) $item->line_total * $ratio, 2) - (float) ($before->line_total ?? 0), 2);
+                $net = round($total - $vat, 2);
                 // الصنف المتتبَّع: القطع المختارة للمردود، وإلا الأقدم من نفس فاتورة الشراء
-                $lines[] = compact('item', 'qty', 'net', 'vat') + ['total' => round($net + $vat, 2), 'serials' => SerialNumber::parse($data['serials'][$item->id] ?? [])];
+                $lines[] = compact('item', 'qty', 'net', 'vat', 'total') + ['serials' => SerialNumber::parse($data['serials'][$item->id] ?? [])];
             }
             if (! $lines) {
                 throw ValidationException::withMessages(['lines' => __('حدد كمية مردود لصنف واحد على الأقل.')]);

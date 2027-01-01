@@ -2,8 +2,12 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\CustomerJoinController;
+use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\Establishment;
+use App\Models\Invoice;
+use App\Models\OnlineStore;
 use App\Models\PrintTemplate;
 use Illuminate\Support\Collection;
 
@@ -20,7 +24,7 @@ class PrintTemplates
     public const INVOICE = 'invoice';
 
     /** مجموعات المستندات في صفحة القوالب */
-    public const GROUPS = ['sales' => 'المبيعات', 'purchases' => 'المشتريات والمخزون', 'finance' => 'السندات والمالية', 'hr' => 'الموارد البشرية', 'services' => 'الصيانة'];
+    public const GROUPS = ['sales' => 'المبيعات', 'purchases' => 'المشتريات والمخزون', 'finance' => 'السندات والمالية', 'hr' => 'الموارد البشرية', 'services' => 'الصيانة والإيجار'];
 
     /**
      * المستندات المطبوعة: [الاسم، المجموعة، أنواع الطباعة]. الفاتورة لها خيارات كاملة (FLAGS والخط والرسالة الختامية)،
@@ -30,6 +34,7 @@ class PrintTemplates
         'invoice' => ['الفاتورة الضريبية', 'sales', ['a4', '80', '58']],
         'quotation' => ['عرض السعر وأمر البيع', 'sales', ['a4']],
         'release_slip' => ['إذن الاستلام', 'sales', ['a4', '80', '58']],
+        'delivery_receipt' => ['سند استلام العميل', 'sales', ['a4', '80', '58']],
         'restaurant_bill' => ['فاتورة الطاولة قبل الدفع', 'sales', ['80', '58']],
         'price_list' => ['قائمة الأسعار', 'sales', ['a4']],
         'purchase_order' => ['أمر الشراء', 'purchases', ['a4']],
@@ -47,6 +52,7 @@ class PrintTemplates
         'eos' => ['مخالصة نهاية الخدمة', 'hr', ['a4']],
         'payslip' => ['قسائم الرواتب', 'hr', ['a4']],
         'work_order' => ['أمر الشغل', 'services', ['a4']],
+        'rental_contract' => ['عقد إيجار المعدات', 'services', ['a4']],
     ];
 
     public const FORMATS = InvoiceTerms::FORMATS;
@@ -84,9 +90,55 @@ class PrintTemplates
             'payments' => ['طرق الدفع ونقاط الولاء', false],
             'qr' => ['رمز الاستجابة السريعة', true],
             'closing' => ['الرسالة الختامية', false],
+            'promo' => ['الرمز الترويجي', false],
             'terms' => ['الشروط والأحكام', false],
         ],
     ];
+
+    /** أقسام إلزاميتها للفاتورة الضريبية فقط (رمز الهيئة والتذييل النظامي): يضيفها غير المسجل في الضريبة أو يزيلها */
+    public const TAX_ONLY = ['a4' => ['legal'], 'thermal' => ['qr']];
+
+    /** المنشأة غير مسجلة في ضريبة القيمة المضافة (بلا رقم ضريبي)، فلا فاتورة ضريبية ولا رمز هيئة (InvoiceView::taxFree) */
+    public static function taxFree(?Establishment $est): bool
+    {
+        return ! filled($est?->vat_number);
+    }
+
+    /** اسم المستند في الواجهة: «الفاتورة» لغير المسجل في الضريبة بدل «الفاتورة الضريبية» */
+    public static function docName(string $doc, ?Establishment $est): string
+    {
+        return $doc === self::INVOICE && self::taxFree($est) ? 'الفاتورة' : self::DOCUMENTS[$doc][0];
+    }
+
+    /**
+     * أقسام المجموعة كما تظهر في نافذة القالب: [المفتاح => [الاسم، إلزامي]]. لغير المسجل في الضريبة يصير رمز الهيئة
+     * والتذييل النظامي اختياريين، واسم المتجر بلا «رقمه الضريبي».
+     *
+     * @return array<string, array{0: string, 1: bool}>
+     */
+    public static function blocks(string $group, bool $taxFree): array
+    {
+        $blocks = self::BLOCKS[$group];
+        if ($taxFree) {
+            foreach (self::TAX_ONLY[$group] as $k) {
+                $blocks[$k][1] = false;
+            }
+            if (isset($blocks['shop'])) {
+                $blocks['shop'][0] = 'اسم المتجر';
+            }
+            if (isset($blocks['qr'])) {
+                $blocks['qr'][0] = 'رمز عرض الفاتورة';
+            }
+        }
+
+        return $blocks;
+    }
+
+    /** القسم ظاهر في الطباعة؟ المخفي في القالب يُتخطّى، إلا الإلزامي للفاتورة الضريبية فيُطبع دائمًا لها */
+    public static function shows(array $tpl, string $block, string $format, bool $taxFree): bool
+    {
+        return ! in_array($block, $tpl['hide'] ?? [], true) || (! $taxFree && in_array($block, self::TAX_ONLY[self::group($format)], true));
+    }
 
     /**
      * الحقول الاختيارية داخل الأقسام: [المفتاح => [الاسم، القسم]]. show_sku وshow_barcode خياران قديمان يُحفظان كما هما،
@@ -95,7 +147,7 @@ class PrintTemplates
     public const FIELDS = [
         'a4' => [
             'supply_date' => ['تاريخ التوريد', 'meta'],
-            'cashier' => ['الكاشير', 'meta'],
+            'cashier' => ['مُصدِر الفاتورة', 'meta'],
             'currency' => ['العملة', 'meta'],
             'seller_cr' => ['السجل التجاري', 'parties'],
             'seller_address' => ['عنوان البائع', 'parties'],
@@ -134,6 +186,37 @@ class PrintTemplates
         'logo,qr,title' => 'الشعار يمينًا، والرمز وسطًا، والعنوان يسارًا',
     ];
 
+    /**
+     * لافتة الإيصال الحراري (TAS-3226): رسالة بارزة فوق الشعار (تهنئة، حملة، عرض…) بعنوان كبير ونص وسطر بارز وصندوق مؤطّر.
+     * النصوص في banner_* بحدودها، والفارغة لا تُطبع، واللافتة كلها لا تُطبع بلا نص.
+     */
+    public const BANNER_TEXTS = ['banner_title' => 120, 'banner_text' => 600, 'banner_tagline' => 160, 'banner_box_title' => 120, 'banner_box_text' => 400];
+
+    /** حجم عنوان اللافتة: معامل حجم الخط */
+    public const BANNER_SIZES = ['md' => 'عادي', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    public const BANNER_SCALE = ['md' => 1.5, 'lg' => 2.1, 'xl' => 2.8];
+
+    /** الإطار حول اللافتة والشعار معها حين يجاورها */
+    /** حجم رمز QR في الإيصال الحراري (TAS-3354)، والافتراضي «كبير» ليُقرأ بسهولة */
+    public const QR_SIZES = ['md' => 'عادي', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    /** عرض الرمز بالملم لكل حجم: «كبير جدًا» يملأ عرض الكتابة (58: ‏48−6، و80: ‏72−6 بلا حواف) */
+    public const QR_MM = ['58' => ['md' => 28, 'lg' => 36, 'xl' => 42], '80' => ['md' => 32, 'lg' => 44, 'xl' => 56]];
+
+    /** عرض رمز QR بالملم لنوع الإيصال وحجمه */
+    public static function qrMm(string $format, ?string $size): int
+    {
+        $sizes = self::QR_MM[$format] ?? self::QR_MM['80'];
+
+        return $sizes[$size] ?? $sizes['lg'];
+    }
+
+    public const BANNER_FRAMES = ['none' => 'بلا إطار', 'solid' => 'خط متصل', 'dashed' => 'خط متقطع', 'double' => 'خط مزدوج'];
+
+    /** مكان اللافتة: أعلى الإيصال فوق الشعار، أو آخره */
+    public const BANNER_PLACES = ['top' => 'أعلى الإيصال', 'bottom' => 'آخر الإيصال'];
+
     /** أقسام A4 ذات الجهتين التي يعكسها القالب: البائع والمشتري، والدفع والإجماليات */
     public const SWAPPABLE = ['parties', 'summary'];
 
@@ -159,12 +242,16 @@ class PrintTemplates
         return $given;
     }
 
-    /** المخفي بعد التحقق: الأقسام غير الإلزامية (عدا الشروط) والحقول الجديدة فقط */
+    /**
+     * المخفي بعد التحقق: الأقسام غير الإلزامية (عدا الشروط) والحقول الجديدة فقط. ويُحفظ إخفاء أقسام الفاتورة الضريبية
+     * (TAX_ONLY) لغير المسجل، ولا يُطبَّق على فاتورة فيها ضريبة (shows).
+     */
     public static function hidden(mixed $hide, string $format): array
     {
         $g = self::group($format);
         $allowed = array_merge(
             array_keys(array_filter(self::BLOCKS[$g], fn ($b, $k) => ! $b[1] && $k !== 'terms', ARRAY_FILTER_USE_BOTH)),
+            self::TAX_ONLY[$g],
             array_diff(array_keys(self::FIELDS[$g]), self::LEGACY_FIELDS),
         );
 
@@ -177,6 +264,7 @@ class PrintTemplates
      */
     public static function fromForm(array $data, string $format): array
     {
+        $data = Letterhead::fromForm($data);
         if (empty($data['layout'])) {
             return $data;
         }
@@ -238,15 +326,72 @@ class PrintTemplates
             'footer_place' => isset(InvoiceTerms::FOOTER_PLACES[$o['footer_place'] ?? '']) ? $o['footer_place'] : array_key_first(InvoiceTerms::FOOTER_PLACES),
             'show_terms' => $bool('show_terms'),
             'show_sku' => $bool('show_sku'),
-            'show_barcode' => $bool('show_barcode'),
+            // باركود رقم الفاتورة: يختاره التاجر، ومخفي افتراضيًا في الإيصال الحراري (TAS-3701)
+            'show_barcode' => filter_var($o['show_barcode'] ?? ! self::isThermal($format), FILTER_VALIDATE_BOOL),
             'font' => isset(self::FONTS[$o['font'] ?? '']) ? $o['font'] : 'md',
+            'qr_size' => isset(self::QR_SIZES[$o['qr_size'] ?? '']) ? $o['qr_size'] : 'lg',
             'closing' => mb_substr(trim((string) ($o['closing'] ?? '')), 0, 300) ?: null,
             'note' => mb_substr(trim((string) ($o['note'] ?? '')), 0, 500) ?: null,
             'order' => self::order($o['order'] ?? [], $format),
-            'hide' => self::hidden($o['hide'] ?? [], $format),
+            // رمز عرض الفاتورة مخفي افتراضيًا لغير المسجل في الضريبة (يضيفه من القالب)، ورمز الهيئة يُطبع للضريبية دائمًا (shows)
+            'hide' => self::hidden($o['hide'] ?? ['qr'], $format),
             'header' => isset(self::HEADERS[$o['header'] ?? '']) ? $o['header'] : array_key_first(self::HEADERS),
             'swap' => $format === 'a4' ? array_values(array_intersect(self::SWAPPABLE, is_string($o['swap'] ?? null) ? explode(',', $o['swap']) : (array) ($o['swap'] ?? []))) : [],
+        ] + self::banner($o, $format) + ($format === 'a4' ? Letterhead::options($o) : []);
+    }
+
+    /** خيارات لافتة الإيصال بعد التحقق (الحراري فقط، وفي A4 فارغة) */
+    public static function banner(array $o, string $format): array
+    {
+        $thermal = self::isThermal($format);
+        $out = [];
+        foreach (self::BANNER_TEXTS as $k => $max) {
+            $out[$k] = $thermal ? (mb_substr(trim(str_replace("\r\n", "\n", (string) ($o[$k] ?? ''))), 0, $max) ?: null) : null;
+        }
+        $pick = fn (array $opts, string $k) => isset($opts[$o[$k] ?? '']) ? $o[$k] : array_key_first($opts);
+
+        return $out + [
+            'banner_size' => $pick(self::BANNER_SIZES, 'banner_size'),
+            'banner_frame' => $pick(self::BANNER_FRAMES, 'banner_frame'),
+            'banner_place' => $pick(self::BANNER_PLACES, 'banner_place'),
+            // الرمز الترويجي (TAS-3701): الرابط الحر http/https فقط
+            'promo_target' => $thermal ? $pick(self::PROMO_TARGETS, 'promo_target') : 'none',
+            'promo_url' => $thermal && preg_match('#^https?://[^\s]+$#i', $url = trim((string) ($o['promo_url'] ?? ''))) ? mb_substr($url, 0, 300) : null,
+            'promo_text' => $thermal ? (mb_substr(trim((string) ($o['promo_text'] ?? '')), 0, 120) ?: null) : null,
         ];
+    }
+
+    /**
+     * الرمز الترويجي في الإيصال الحراري (TAS-3701): رمز QR يختاره التاجر مع نص قصير، منفصل عن رمز هيئة الزكاة.
+     * loyalty = صفحة تسجيل العميل وبطاقة الولاء لصندوق الفاتورة، وstore = المتجر الإلكتروني، وmenu = منيو فرع الفاتورة، وurl = رابط يكتبه التاجر.
+     */
+    public const PROMO_TARGETS = ['none' => 'بلا رمز', 'loyalty' => 'الانضمام لبطاقة الولاء', 'store' => 'المتجر الإلكتروني', 'menu' => 'المنيو الإلكتروني', 'url' => 'رابط آخر'];
+
+    /** النص الافتراضي تحت الرمز لكل وجهة حين يتركه التاجر فارغًا */
+    public const PROMO_HINTS = ['loyalty' => 'امسح الرمز وانضم لبطاقة الولاء', 'store' => 'امسح الرمز وتسوّق من متجرنا الإلكتروني', 'menu' => 'امسح الرمز لتصفح المنيو', 'url' => 'امسح الرمز'];
+
+    /** رابط الرمز الترويجي للفاتورة، وnull = لا يُطبع (بلا وجهة، أو وجهة غير متاحة للمنشأة) */
+    public static function promoUrl(array $tpl, ?Invoice $invoice): ?string
+    {
+        if (! $invoice) {
+            return null;
+        }
+        $est = $invoice->establishment;
+
+        return match ($tpl['promo_target'] ?? 'none') {
+            'loyalty' => ($reg = $invoice->cashRegister ?? CashRegister::whereIn('branch_id', Branch::where('establishment_id', $est?->id)->select('id'))->where('is_active', true)->orderBy('id')->first())
+                ? CustomerJoinController::shortUrl($reg) : null,
+            'store' => ($store = OnlineStore::where('establishment_id', $est?->id)->where('is_active', true)->orderBy('id')->first()) ? $store->url() : null,
+            'menu' => ($branch = $invoice->branch?->exists ? $invoice->branch : Branch::where('establishment_id', $est?->id)->where('is_active', true)->orderBy('id')->first()) ? $branch->menuUrl() : null,
+            'url' => $tpl['promo_url'] ?? null,
+            default => null,
+        };
+    }
+
+    /** في اللافتة نص يُطبع */
+    public static function hasBanner(array $o): bool
+    {
+        return collect(self::BANNER_TEXTS)->keys()->contains(fn ($k) => filled($o[$k] ?? null));
     }
 
     /** قوالب المنشأة مع القياسي أولًا لكل نوع: [format => [['key', 'name', 'options', 'model'], …]] */

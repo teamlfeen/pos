@@ -33,7 +33,7 @@ class RecallTrackingTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->supplier = Party::where('establishment_id', $this->owner->establishment_id)->where('is_supplier', true)->first();
         $this->actingAs($this->owner)->post(route('products.store'), [
@@ -116,7 +116,7 @@ class RecallTrackingTest extends TestCase
         $this->actingAs($this->owner)->getJson(route('recalls.tracking', $plain))->assertOk()->assertJson(['track_batches' => false, 'track_serials' => false, 'batches' => [], 'serials' => []]);
         $dates = Product::where('establishment_id', $this->owner->establishment_id)->where('track_batches', true)->first();
         $this->assertNotEmpty($this->getJson(route('recalls.tracking', $dates))->json('batches'));
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->getJson(route('recalls.tracking', $plain))->assertForbidden();
         $this->actingAs($this->owner)->get(route('recalls.index'))->assertOk()->assertSee('id="rc-track"', false);
     }

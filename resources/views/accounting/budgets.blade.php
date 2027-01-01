@@ -58,9 +58,9 @@
 
     <x-form-dialog id="dlg-budget" :label="__('موازنة')" :action="route('accounting.budgets.store')">
         <div><label class="label" for="bg-year">{{ __('السنة') }}</label><input id="bg-year" name="year" type="number" min="2020" max="2100" value="{{ $year }}" class="input" dir="ltr" required></div>
-        <div><label class="label" for="bg-scope">{{ __('مراكز التكلفة') }}</label><select id="bg-scope" name="scope" class="input">@foreach (Budget::SCOPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label" for="bg-scope">{{ __('مراكز التكلفة') }}</label><select required id="bg-scope" name="scope" class="input">@foreach (Budget::SCOPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div class="sm:col-span-2"><label class="label" for="bg-name">{{ __('الاسم') }}</label><input id="bg-name" name="name" maxlength="120" class="input" placeholder="{{ __('مثلًا: موازنة الأقسام :year', ['year' => $year]) }}"></div>
-        <div><label class="label" for="bg-method">{{ __('التعبئة المبدئية') }}</label><select id="bg-method" name="method" class="input">@foreach (Budget::METHODS as $k => $l)<option value="{{ $k }}" @selected($k === 'average')>{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label" for="bg-method">{{ __('التعبئة المبدئية') }}</label><select required id="bg-method" name="method" class="input">@foreach (Budget::METHODS as $k => $l)<option value="{{ $k }}" @selected($k === 'average')>{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="bg-growth">{{ __('نسبة النمو %') }}</label><input id="bg-growth" name="growth" type="number" step="0.5" min="-90" max="500" value="10" class="input" dir="ltr"></div>
         <div><label class="label" for="bg-control">{{ __('رقابة المصروفات') }}</label><select id="bg-control" name="control" class="input">@foreach (App\Accounting\Budgets::CONTROLS as $k => $l)<option value="{{ $k }}" @selected($k === 'warn')>{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="bg-tol">{{ __('نسبة السماح فوق الموازنة %') }}</label><input id="bg-tol" name="tolerance_pct" type="number" step="0.5" min="0" max="100" value="0" class="input" dir="ltr"></div>

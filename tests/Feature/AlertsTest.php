@@ -16,7 +16,7 @@ class AlertsTest extends TestCase
     public function test_alerts_follow_permissions_and_show_in_header_and_dashboard(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = \App\Models\CashRegister::whereHas('openSession')->first();
         $party = \App\Models\Party::create(['establishment_id' => $owner->establishment_id, 'kind' => 'individual', 'name' => 'عميل', 'code' => 'C-AL', 'is_customer' => true]);
         $product = \App\Models\Product::where('type', 'stock')->where('is_active', true)->first();
@@ -39,7 +39,7 @@ class AlertsTest extends TestCase
         $this->actingAs($owner)->get(route('dashboard'))->assertOk()->assertSee('يحتاج انتباهك')->assertSee('أوامر بيع تأخر تسليمها');
 
         // موظف الصالة (طلب فاتورة فقط) ما يشوف تنبيهات الصندوق والعروض
-        $employee = User::where('email', 'employee@sabeel.test')->first();
+        $employee = User::where('email', 'employee@lfeen.test')->first();
         $this->assertSame([], array_values(array_filter(Alerts::for($employee), fn ($a) => in_array($a['key'], ['orders_late', 'deposits_expired', 'prepaid_ending', 'sessions_long'], true))));
     }
 }

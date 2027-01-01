@@ -14,8 +14,8 @@ class TableColumnsTest extends TestCase
     public function test_hidden_columns_saved_per_user_and_sent_to_pages(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
 
         $this->actingAs($owner)->postJson(route('me.table-columns'), ['table' => 'products', 'hidden' => ['التكلفة', 'الباركود', 'التكلفة']])->assertNoContent();
         $this->postJson(route('me.table-columns'), ['table' => 'customers', 'hidden' => ['البريد']])->assertNoContent();

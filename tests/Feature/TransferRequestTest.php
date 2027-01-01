@@ -38,16 +38,16 @@ class TransferRequestTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->employee = User::where('email', 'employee@sabeel.test')->first();
-        $store = User::where('email', 'store@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->employee = User::where('email', 'employee@lfeen.test')->first();
+        $store = User::where('email', 'store@lfeen.test')->first();
         // أمين مستودع لكل فرع لوحده
         // أرقام السيدر بالترتيب (العداد في MySQL لا يرجع للبداية بين الاختبارات)
         $locations = Location::orderBy('id')->pluck('id');
         [$this->mainShow, $this->jedStore] = [$locations[0], $locations[4]];
         $branches = Branch::where('establishment_id', $store->establishment_id)->orderBy('id')->pluck('id');
         foreach (['jedKeeper' => 2, 'mainKeeper' => 1] as $prop => $n) {
-            $u = User::create(['establishment_id' => $store->establishment_id, 'name' => 'أمين '.$n, 'email' => "keeper{$n}@sabeel.test", 'role' => 'storekeeper', 'role_id' => $store->role_id, 'password' => 'Keeper@123']);
+            $u = User::create(['establishment_id' => $store->establishment_id, 'name' => 'أمين '.$n, 'email' => "keeper{$n}@lfeen.test", 'role' => 'storekeeper', 'role_id' => $store->role_id, 'password' => 'Keeper@123']);
             $u->branches()->attach($branches[$n - 1], ['role' => 'storekeeper']);
             $this->{$prop} = $u;
         }
@@ -145,6 +145,36 @@ class TransferRequestTest extends TestCase
         $this->assertEqualsWithDelta(50, $this->level($this->jedStore, $this->a), 0.001);
     }
 
+    public function test_a_stale_copy_cannot_dispatch_a_request_twice_or_after_cancel(): void
+    {
+        // صرفان متزامنان (نقرتان أو أمينا مخزن) يقرأ كل منهما الطلب «معلّقًا» قبل أن يُحفظ الأول
+        $service = app(\App\Services\TransferRequestService::class);
+        $r = $this->submit();
+        $stale = TransferRequest::find($r->id);
+        $service->dispatch(TransferRequest::find($r->id), $this->jedKeeper);
+        try {
+            $service->dispatch($stale, $this->jedKeeper);
+            $this->fail('الصرف الثاني نجح');
+        } catch (\Illuminate\Validation\ValidationException) {
+        }
+        $this->assertSame(1, StockTransfer::where('notes', 'like', '%'.$r->number.'%')->count());
+        $this->assertEqualsWithDelta(38, $this->level($this->jedStore, $this->a), 0.001);
+
+        // الإلغاء يسبق الصرف: لا تحويل ولا خصم
+        $r2 = $this->submit([['product_id' => $this->b->id, 'quantity' => 3]]);
+        $stale = TransferRequest::find($r2->id);
+        $service->cancel(TransferRequest::find($r2->id), $this->employee);
+        foreach (['dispatch' => fn () => $service->dispatch($stale, $this->jedKeeper), 'reject' => fn () => $service->reject($stale, $this->jedKeeper, 'x')] as $op => $call) {
+            try {
+                $call();
+                $this->fail("$op نجح على طلب ملغي");
+            } catch (\Illuminate\Validation\ValidationException) {
+            }
+        }
+        $this->assertSame('cancelled', $r2->fresh()->status);
+        $this->assertEqualsWithDelta(46, $this->level($this->jedStore, $this->b), 0.001);
+    }
+
     public function test_app_dispatch_reject_and_receive_with_rejected_quantity(): void
     {
         $r = $this->submit();
@@ -199,7 +229,7 @@ class TransferRequestTest extends TestCase
         // قائمة التجهيز للطلب المعلّق، ومن خارج الفروع ما يشوفه
         $p = $this->submit();
         $this->actingAs($this->jedKeeper)->get(route('transfer-requests.print', $p))->assertOk()->assertSee('قائمة تجهيز')->assertSee('المتوفر بالمصدر');
-        $other = User::create(['establishment_id' => $this->employee->establishment_id, 'name' => 'آخر', 'email' => 'other@sabeel.test', 'role' => 'cashier', 'role_id' => $this->employee->role_id, 'password' => 'Other@123']);
+        $other = User::create(['establishment_id' => $this->employee->establishment_id, 'name' => 'آخر', 'email' => 'other@lfeen.test', 'role' => 'cashier', 'role_id' => $this->employee->role_id, 'password' => 'Other@123']);
         $this->actingAs($other)->get(route('transfer-requests.print', $p))->assertNotFound();
     }
 

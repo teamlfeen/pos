@@ -32,7 +32,8 @@ return [
     |
     */
 
-    'lifetime' => (int) env('SESSION_LIFETIME', 120),
+    // يوم كامل (BUG-3860): جهاز الكاشير يبقى مفتوحًا طوال الليل، و«تذكرني» (90 يومًا) يغطي ما بعده
+    'lifetime' => (int) env('SESSION_LIFETIME', 1440),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 

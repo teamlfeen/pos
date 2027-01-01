@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\Invoice;
+use Mpdf\Config\ConfigVariables;
+use Mpdf\Config\FontVariables;
 use Mpdf\Mpdf;
 
 /** PDF بخط عربي سليم (mPDF يشبك الحروف ويدعم RTL) */
@@ -24,7 +26,11 @@ class InvoicePdf
             $html = view('invoices.a4', $data)->render();
         }
 
-        return self::output($config, $html, $data['title'].' '.$invoice->number);
+        // ختم «مرتجعة» المائل الشفاف كما في الطباعة (طلب حسن 03/12)
+        // علامة mPDF المائية لا تشكّل العربية (تعكس الاتجاه فقط)، فالنص بأشكال الحروف المتصلة: «مرتجعة» و«مرتجعة جزئيا»
+        $mark = ['full' => "\u{FEE3}\u{FEAE}\u{FE97}\u{FEA0}\u{FECC}\u{FE94}", 'partial' => "\u{FEE3}\u{FEAE}\u{FE97}\u{FEA0}\u{FECC}\u{FE94} \u{FE9F}\u{FEB0}\u{FE8B}\u{FEF4}\u{FE8E}"][$invoice->returnState()] ?? null;
+
+        return self::output($config, $html, $data['title'].' '.$invoice->number, $mark);
     }
 
     /** مستند HTML جاهز (عرض سعر، أمر بيع…) إلى PDF A4 بنفس الخط والإعدادات */
@@ -43,8 +49,8 @@ class InvoicePdf
      */
     public static function config(): array
     {
-        $defaults = (new \Mpdf\Config\ConfigVariables)->getDefaults();
-        $fonts = (new \Mpdf\Config\FontVariables)->getDefaults();
+        $defaults = (new ConfigVariables)->getDefaults();
+        $fonts = (new FontVariables)->getDefaults();
 
         return [
             'mode' => 'utf-8',
@@ -60,7 +66,7 @@ class InvoicePdf
         ];
     }
 
-    private static function output(array $config, string $html, string $title): string
+    private static function output(array $config, string $html, string $title, ?string $watermark = null): string
     {
         if (! is_dir($config['tempDir'])) {
             mkdir($config['tempDir'], 0775, true);
@@ -70,6 +76,11 @@ class InvoicePdf
         try {
             $mpdf = new Mpdf($config);
             $mpdf->SetTitle($title);
+            if ($watermark) {
+                $mpdf->SetWatermarkText($watermark, 0.12);
+                $mpdf->showWatermarkText = true;
+                $mpdf->watermark_font = 'dejavusans';
+            }
             $mpdf->WriteHTML($html);
 
             return $mpdf->Output('', 'S');

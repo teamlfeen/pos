@@ -6,6 +6,7 @@ use App\Accounting\Ledger;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\CustomField;
+use App\Models\Employee;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\Party;
@@ -16,6 +17,7 @@ use App\Reports\Purchases\SupplierPerformance;
 use App\Reports\ReportContext;
 use App\Services\Aging;
 use App\Services\Birthdays;
+use App\Services\GymMemberships;
 use App\Services\PartyAddressService;
 use App\Services\PartyPhones;
 use App\Services\PartyStatement;
@@ -23,6 +25,8 @@ use App\Services\PartyVoucherService;
 use App\Support\Alerts;
 use App\Support\DateRange;
 use App\Support\InvoicePdf;
+use App\Support\NationalAddress;
+use App\Support\ProductImage;
 use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +34,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -45,6 +51,7 @@ class PartyController extends Controller
     /** العملاء (تحت المبيعات): المديونيات وحد الائتمان والمبيعات */
     public function customers(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
+        $this->authorizePage($request);
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
         $sales = fn ($q) => $q->where('kind', 'sale')->where('status', 'issued');
@@ -114,6 +121,7 @@ class PartyController extends Controller
     /** الموردين (تحت المشتريات): المستحقات والمشتريات */
     public function suppliers(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
+        $this->authorizePage($request);
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
         $cf = CustomField::filters($estId, 'supplier', Party::where('establishment_id', $estId)->where('is_supplier', true));
@@ -191,12 +199,18 @@ class PartyController extends Controller
             'rows' => $rows,
             'registers' => CashRegister::with('branch', 'openSession', 'terminals')->forUser($user)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
+            // محل الخياطة: مقاسات العميل وأوامر التفصيل
+            'tailoring' => $tailoring = $party->is_customer && ($user->can('sell') || $user->can('request-invoice')) && \App\Support\Tailoring::on($user->establishment),
+            'templates' => $tailoring ? \App\Support\Tailoring::templates($user->establishment) : [],
+            'measurements' => $tailoring ? \App\Models\CustomerMeasurement::where('party_id', $party->id)->latest('updated_at')->latest('id')->get() : collect(),
+            'tailorOrders' => $tailoring ? \App\Models\WorkOrder::where('party_id', $party->id)->where('kind', 'tailoring')->whereIn('branch_id', $user->branchIds())->latest('id')->limit(20)->get() : collect(),
         ]);
     }
 
     /** إنشاء رابط الكشف العام أو تبديله (الرابط القديم يبطل) */
     public function shareStatement(Request $request, Party $party): RedirectResponse
     {
+        $this->authorizePage($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $renew = (bool) $party->statement_token;
         $party->issueStatementToken();
@@ -234,15 +248,20 @@ class PartyController extends Controller
         $party = Party::with('establishment')->where('statement_token', $token)->firstOrFail();
         $tz = config('app.display_timezone');
         $from = rescue(fn () => $request->filled('from') ? Carbon::createFromFormat('Y-m-d', (string) $request->query('from'), $tz)->startOfDay() : null, null, false);
-        $aging = Aging::forParty($party);
 
+        return self::statementData($party, $from);
+    }
+
+    /** بيانات كشف الحساب العام (الصفحة وPDF ومرفق البريد) */
+    public static function statementData(Party $party, ?Carbon $from = null): array
+    {
         return [
             'party' => $party,
             'est' => $party->establishment,
             'rows' => PartyStatement::rows($party, true, $from?->copy()->tz(config('app.timezone'))),
             'from' => $from,
-            'aging' => $aging,
-            'token' => $token,
+            'aging' => Aging::forParty($party),
+            'token' => $party->statement_token,
             'contact' => Branch::where('establishment_id', $party->establishment_id)->whereNotNull('phone')->orderBy('id')->value('phone'),
             'forPdf' => false,
         ];
@@ -250,6 +269,7 @@ class PartyController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->authorizePage($request);
         $data = $this->validated($request);
         $owner = $this->phoneOwner($request, $data);
         $primary = $data['primary'] ?? [];
@@ -263,6 +283,7 @@ class PartyController extends Controller
             return $party;
         });
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
+        $this->savePhoto($request, $party);
         if ((float) $party->opening_balance) {
             Ledger::queue($party);
         }
@@ -271,15 +292,47 @@ class PartyController extends Controller
     }
 
     /**
+     * عميل المنشأة بالرقم الضريبي فقط: ملفه عندنا، أو يُنشأ من دليل المنصة بالاسم والسجل والعنوان الوطني (CompanyDirectory).
+     * 404 = غير موجود في الدليل، فتكمل الواجهة بياناته يدويًا مرة واحدة.
+     */
+    public function byVat(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') || $request->user()->can('customers'), 403);
+        $vat = preg_replace('/\D/', '', strtr((string) $request->input('vat'), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
+        if (! \App\Services\CompanyDirectory::valid($vat)) {
+            return response()->json(['message' => __('الرقم الضريبي 15 رقمًا يبدأ وينتهي بـ 3.')], 422);
+        }
+        $estId = $request->user()->establishment_id;
+        $party = \App\Services\CompanyDirectory::local($estId, $vat);
+        $source = 'local';
+        if (! $party) {
+            $company = \App\Services\CompanyDirectory::find($vat, $estId);
+            if (! $company) {
+                return response()->json(['message' => __('لم نجد بيانات هذه المنشأة. أكمل اسمها وعنوانها الوطني مرة واحدة، وتُستخدم بعدها بالرقم الضريبي فقط.'), 'vat' => $vat], 404);
+            }
+            $party = \App\Services\CompanyDirectory::import($estId, $vat, $company);
+            $source = 'directory';
+        }
+
+        return response()->json(['source' => $source, 'party' => $party->only(['id', 'kind', 'name', 'phone', 'vat_number', 'cr_number']) + [
+            'label' => $party->name.($party->kind === 'company' ? ' ('.__('شركة').')' : ''), 'gaps' => \App\Services\Tax::buyerGaps($party),
+        ]]);
+    }
+
+    /**
      * إضافة سريعة من نافذة «ابحث عن عميل/مورد» داخل أي شاشة: يرجّع الطرف الجديد JSON ليُختار مباشرة.
      * الجوال المسجل مسبقًا يرجّع 422 مع الطرف الموجود عشان الواجهة تعرض «اختره بدلًا من التكرار».
      */
     public function quick(Request $request): JsonResponse
     {
+        $this->authorizeQuick($request);
         $estId = $request->user()->establishment_id;
         $type = $request->input('type') === 'supplier' ? 'supplier' : 'customer';
         $request->merge(['is_customer' => $type === 'customer', 'is_supplier' => $type === 'supplier']);
         $data = $this->validated($request);
+        if (! $request->user()->canAction('parties.create')) {
+            unset($data['opening_balance'], $data['opening_balance_on']); // الرصيد الافتتاحي قيد محاسبي: لمن يملك إدارة العملاء والموردين فقط
+        }
         $owner = PartyPhones::owner($estId, $data['phone'] ?? null);
         if ($owner && ! $request->boolean('move_phone')) {
             return $this->phoneTaken($owner);
@@ -303,19 +356,30 @@ class PartyController extends Controller
     }
 
     /** بيانات الطرف لنافذة التعديل السريع (من نافذة الاختيار) */
+    /** العنوان الوطني لموقع مختار في نافذة الخريطة (العنوان المختصر والرقم الإضافي لا تعرفهما خرائط Google) — TAS-2791 */
+    public function addressLookup(Request $request): JsonResponse
+    {
+        $data = $request->validate(['lat' => ['required', 'numeric', 'between:16,33'], 'lng' => ['required', 'numeric', 'between:34,56']]);
+
+        return response()->json(['address' => \App\Support\SplAddress::lookup((float) $data['lat'], (float) $data['lng'], app()->getLocale())]);
+    }
+
     public function quickShow(Request $request, Party $party): JsonResponse
     {
+        $this->authorizeQuick($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
 
-        return response()->json(['party' => $party->only(['id', 'kind', 'name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes'])]);
+        return response()->json(['party' => $party->only(['id', 'kind', 'name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes']) + ['address' => (object) ($party->address ?? [])]]);
     }
 
     /**
-     * تعديل سريع من نافذة الاختيار: البيانات الأساسية فقط (الباقي من صفحة الطرف).
+     * تعديل سريع من نافذة الاختيار: البيانات الأساسية والعنوان الوطني للشركة (الباقي من صفحة الطرف).
+     * العنوان الوطني (parties.address) هو العنوان الضريبي في الفاتورة، ولا يُخلط بعناوين التوصيل (TAS-3405).
      * الجوال المسجل لطرف آخر يرجّع 422، ومع move_phone يُنقل إليه ويُسجَّل النقل في ملاحظات الطرف الآخر.
      */
     public function quickUpdate(Request $request, Party $party): JsonResponse
     {
+        $this->authorizeQuick($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $request->merge(['phone' => PartyPhones::normalize($request->input('phone'))]);
         $data = $request->validate([
@@ -327,14 +391,17 @@ class PartyController extends Controller
             'vat_number' => ['nullable', 'digits:15'],
             'cr_number' => ['nullable', 'string', 'max:20'],
             'notes' => ['nullable', 'string', 'max:5000'],
-        ], [
+        ] + NationalAddress::rules(), NationalAddress::messages() + [
             'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
             'national_id.regex' => __('رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.'),
         ]);
         if ($data['kind'] === 'individual') {
-            $data['vat_number'] = $data['cr_number'] = null;
+            $data['vat_number'] = $data['cr_number'] = $data['address'] = null;
         } else {
             $data['national_id'] = null;
+            if ($request->has('address')) {
+                $data['address'] = NationalAddress::clean($data['address'] ?? null);
+            }
         }
         $owner = PartyPhones::owner($party->establishment_id, $data['phone'], $party->id);
         if ($owner && ! $request->boolean('move_phone')) {
@@ -378,11 +445,14 @@ class PartyController extends Controller
             'id' => $p->id, 'name' => $p->name, 'phone' => $p->phone, 'code' => $p->code, 'vat_number' => $p->vat_number, 'kind' => $p->kind,
             'is_customer' => (bool) $p->is_customer, 'is_supplier' => (bool) $p->is_supplier,
             'label' => $p->name.($p->phone ? ' · '.$p->phone : ''),
+            // نواقص الفاتورة الضريبية للشركة (data-gaps في نقطة البيع) تتحدث بعد الإضافة أو التعديل
+            'gaps_text' => $p->kind === 'company' ? implode(__('، و'), \App\Services\Tax::buyerGaps($p)) : '',
         ];
     }
 
     public function update(Request $request, Party $party): RedirectResponse
     {
+        $this->authorizePage($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $data = $this->validated($request, $party);
         $owner = $this->phoneOwner($request, $data, $party);
@@ -403,6 +473,7 @@ class PartyController extends Controller
             }
         });
         app(PartyAddressService::class)->savePrimary($party, $this->primaryKind($request, $party), $primary);
+        $this->savePhoto($request, $party);
 
         return back()->with('status', __('تم تحديث «:name».', ['name' => $party->name]));
     }
@@ -434,6 +505,31 @@ class PartyController extends Controller
         };
     }
 
+    /** صورة وجه العضو (TAS-3620): ملف خاص مربع 600px، والقديمة تُحذف */
+    private function savePhoto(Request $request, Party $party): void
+    {
+        if (! $request->boolean('member') || ! GymMemberships::club($request->user()->establishment) || (! $request->hasFile('photo') && ! $request->boolean('remove_photo'))) {
+            return;
+        }
+        if ($party->photo) {
+            Storage::disk('local')->delete($party->photo);
+        }
+        $path = null;
+        if ($request->hasFile('photo')) {
+            $path = 'members/'.$party->establishment_id.'/'.Str::lower(Str::random(16)).'.webp';
+            Storage::disk('local')->put($path, ProductImage::encode($request->file('photo'), 600));
+        }
+        $party->forceFill(['photo' => $path])->save();
+    }
+
+    /** الصورة لموظفي المنشأة فقط (الاستقبال والملف) */
+    public function photo(Request $request, Party $party)
+    {
+        abort_unless($party->establishment_id === $request->user()->establishment_id && $party->photo && Storage::disk('local')->exists($party->photo), 404);
+
+        return response()->file(Storage::disk('local')->path($party->photo), ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=86400']);
+    }
+
     private function validated(Request $request, ?Party $party = null): array
     {
         $estId = $request->user()->establishment_id;
@@ -448,6 +544,11 @@ class PartyController extends Controller
         if ($request->filled('iban')) {
             $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
         }
+        // عضو النادي (TAS-3620): فرد دائمًا، بلا عنوان، وله الجنسية والصورة والفرع والحالة
+        $member = $request->boolean('member') && GymMemberships::club($request->user()->establishment);
+        if ($member) {
+            $request->merge(['kind' => 'individual']);
+        }
         $custom = $request->has('custom') ? CustomField::for($estId, $request->input('role') === 'supplier' ? 'supplier' : 'customer') : collect();
         $data = $request->validate([
             'custom' => ['nullable', 'array'],
@@ -460,12 +561,6 @@ class PartyController extends Controller
             'vat_number' => ['nullable', 'digits:15'], // اختياري حتى للشركة؛ الفاتورة الضريبية (B2B) تشترطه عند البيع
             'cr_number' => ['nullable', 'string', 'max:20'],
             'iban' => ['nullable', 'regex:/^SA\d{22}$/'],
-            'address.city' => ['nullable', 'string', 'max:100'],
-            'address.district' => ['nullable', 'string', 'max:100'],
-            'address.street' => ['nullable', 'string', 'max:150'],
-            'address.building' => ['nullable', 'string', 'max:20'],
-            'address.postal_code' => ['nullable', 'digits:5'],
-            'address.additional_number' => ['nullable', 'digits:4'],
             'birth_date' => ['nullable', 'date', 'before:today'],
             'national_id' => ['nullable', 'regex:/^[12]\d{9}$/'],
             'opening_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
@@ -476,14 +571,28 @@ class PartyController extends Controller
             'customer_group_id' => ['nullable', 'integer', Rule::exists('customer_groups', 'id')->where('establishment_id', $estId)],
             'price_list_id' => ['nullable', 'integer', Rule::exists('price_lists', 'id')->where('establishment_id', $estId)],
             'notes' => ['nullable', 'string', 'max:5000'], // يزيد بسجل نقل الجوال
-        ] + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r)])->all(), CustomField::messages($custom) + [
+        ] + ($member ? [
+            'nationality' => ['nullable', Rule::in(array_keys(Employee::NATIONALITIES))],
+            'branch_id' => ['nullable', 'integer', Rule::in($request->user()->branchIds()->all())],
+            'is_lead' => ['nullable', 'boolean'],
+            'photo' => ['nullable', 'image', 'max:8192'],
+            'remove_photo' => ['nullable', 'boolean'],
+        ] : []) + NationalAddress::rules() + CustomField::rules($custom) + collect(PartyAddressService::rules())->except('is_default')->mapWithKeys(fn ($r, $k) => ["primary.$k" => array_map(fn ($x) => $x === 'required' ? 'nullable' : (is_string($x) && str_starts_with($x, 'required_with:') ? 'required_with:primary.'.substr($x, 14) : $x), $r)])->all(), NationalAddress::messages() + CustomField::messages($custom) + [
             'primary.phone.regex' => __('يجب أن يكون جوال العنوان رقمًا سعوديًا (05xxxxxxxx).'),
+            'primary.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
+            'primary.lat.required_with' => __('حدّد الموقع على الخريطة من جديد.'), 'primary.lng.required_with' => __('حدّد الموقع على الخريطة من جديد.'),
             'phone.regex' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).'),
             'national_id.regex' => __('رقم الهوية/الإقامة 10 أرقام يبدأ بـ 1 أو 2.'),
             'iban.regex' => __('الآيبان السعودي يبدأ بـ SA ويليه 22 رقمًا.'),
-        ]);
+        ], PartyAddressService::attributes('primary'));
         $data['is_customer'] = $request->boolean('is_customer');
         $data['is_supplier'] = $request->boolean('is_supplier');
+        if ($member) {
+            $data['identity'] = array_filter(['nationality' => $data['nationality'] ?? null] + (array) ($party?->identity ?? []), fn ($v) => $v !== null) ?: null;
+            $data['branch_id'] ??= null;
+            $data['is_lead'] = $request->boolean('is_lead');
+            unset($data['nationality'], $data['photo'], $data['remove_photo']);
+        }
         if (! $party || $request->has('credit_limit')) {
             $data['credit_limit'] ??= 0; // نافذة المورد ما فيها حد ائتمان، فالتعديل منها ما يصفّره
         }
@@ -492,6 +601,9 @@ class PartyController extends Controller
             $data['vat_number'] = $data['cr_number'] = $data['address'] = null;
         } else {
             $data['birth_date'] = $data['national_id'] = null;
+            if (array_key_exists('address', $data)) {
+                $data['address'] = NationalAddress::clean($data['address']);
+            }
         }
         // الرصيد الافتتاحي: المبلغ + الجهة (عليه لنا = موجب، له علينا = سالب)
         if ($request->has('opening_amount')) {
@@ -508,5 +620,18 @@ class PartyController extends Controller
         }
 
         return $data;
+    }
+
+    /** الإضافة السريعة من نوافذ البيع والطلبات (TAS-3072): مفتوحة لمن يبيع أو يطلب الفواتير أو يشتري، لا لكل الأدوار */
+    private function authorizeQuick(Request $request): void
+    {
+        $user = $request->user();
+        abort_unless($user->canAction('parties.create') || collect(['sell', 'quote', 'return', 'request-invoice', 'purchase', 'request-purchase', 'collect', 'deliver'])->contains(fn ($p) => $user->can($p)), 403);
+    }
+
+    /** صفحة العملاء والموردين وإجراءاتها حسب سجل الصلاحيات، في الكونترولر أيضًا لا في الوسيط وحده (TAS-3072) */
+    private function authorizePage(Request $request): void
+    {
+        abort_unless($request->user()->canRoute((string) $request->route()?->getName(), $request->method()), 403);
     }
 }

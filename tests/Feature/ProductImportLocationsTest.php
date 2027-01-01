@@ -27,7 +27,7 @@ class ProductImportLocationsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function csv(array $rows): UploadedFile
@@ -107,7 +107,7 @@ class ProductImportLocationsTest extends TestCase
         foreach (['description', 'is_sellable', 'is_purchasable', 'stock_managed', 'is_weighed', 'track_batches', 'track_serials', 'cost', 'brand'] as $f) {
             $this->assertContains($f, $import->mapping());
         }
-        $this->get(route('imports.show', $import))->assertOk()->assertSee('أعمدة المواقع في الملف')->assertSee('الموقع «4»')->assertSee('بلا إدارة مخزون');
+        $this->get(route('imports.show', $import))->assertOk()->assertSee('أعمدة المواقع في الملف')->assertSee('الموقع «4»')->assertSee('بلا إدارة مخزون')->assertSee('كمية غير محدودة');
 
         $this->put(route('imports.update', $import), ['mode' => 'create', 'mapping' => $import->mapping(), 'location_id' => $a->id,
             'group_locations' => ['1' => $a->id, '2' => $b->id]])->assertRedirect();
@@ -125,6 +125,8 @@ class ProductImportLocationsTest extends TestCase
 
         $bag = Product::where('establishment_id', $est)->where('sku', 'AZDOME-CAMRA')->firstOrFail();
         $this->assertSame([false, false, 'stock', 2.0], [$bag->is_sellable, $bag->is_purchasable, $bag->type, (float) $bag->cost]);
+        // بلا إدارة مخزون في النظام السابق = كمية غير محدودة (TAS-3771)، والمُدار يبقى برصيده
+        $this->assertSame([true, false, false, true], [$bag->unlimited_stock, $bag->isStocked(), $p->unlimited_stock, $p->isStocked()]);
         $this->assertSame('O', TaxRate::find($bag->tax_rate_id)->category);
         $this->assertSame(0, $bag->barcodes()->count());
         $this->assertNull($bag->onlineItem); // سعر أونلاين صفر = يُباع بسعر المحل

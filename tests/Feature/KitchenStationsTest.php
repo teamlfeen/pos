@@ -32,7 +32,7 @@ class KitchenStationsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم الأقسام', 'owner_name' => 'سالم', 'email' => 'st@food.test', 'phone' => '0501112266',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
         ])->assertRedirect();
@@ -111,7 +111,9 @@ class KitchenStationsTest extends TestCase
         $this->assertSame(['سلطة'], $feed('main')->flatMap(fn ($t) => array_column($t['items'], 'name'))->all());
         $this->assertCount(3, $feed(''));
         $this->assertSame('المشروبات', $feed('')->firstWhere('kitchen_station_id', $bar->id)['station']);
-        $this->actingAs($this->owner)->get(route('kitchen.index', ['station' => $bar->id]))->assertOk()->assertSee('kStation', false);
+        // مدة الانتظار بالساعات والأيام بعد الساعة لا بالدقائق فقط (BUG-4956)
+        $this->actingAs($this->owner)->get(route('kitchen.index', ['station' => $bar->id]))->assertOk()->assertSee('kStation', false)
+            ->assertSee('${age(t.at)}', false)->assertSee("['ثانية', 'ثانيتان', 'ثوانٍ', 'ثانية', 'sec', 'sec']", false)->assertSee("['يوم', 'يومان', 'أيام', 'يومًا', 'day', 'days']", false)->assertDontSee("\${m} \${__('د')}", false);
         $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $tickets[1]))->assertOk()->assertSee('المشروبات');
     }
 
@@ -127,7 +129,7 @@ class KitchenStationsTest extends TestCase
         $this->send(['G1'])->assertCreated();
         $this->assertNull($this->tickets()->latest('id')->first()->kitchen_station_id);
 
-        $other = User::where('email', 'admin@sabeel.test')->first();
+        $other = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($other)->delete(route('restaurant.stations.destroy', $grill))->assertNotFound();
         $this->actingAs($this->owner)->delete(route('restaurant.stations.destroy', $grill))->assertRedirect();
         $this->assertNull($this->p['G1']->category->fresh()->kitchen_station_id);

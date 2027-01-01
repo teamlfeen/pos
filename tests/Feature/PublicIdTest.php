@@ -25,7 +25,7 @@ class PublicIdTest extends TestCase
 
     public function test_detail_links_use_the_random_id_and_reject_sequential_numbers(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $owner = User::where('email', 'admin@lfeen.test')->firstOrFail();
         $main = Branch::where('code', 'MAIN')->firstOrFail();
         $emp = Employee::create([
             'establishment_id' => $owner->establishment_id, 'branch_id' => $main->id, 'code' => 'EMP-P1', 'name' => 'سالم الروابط',
@@ -63,7 +63,7 @@ class PublicIdTest extends TestCase
 
     public function test_app_api_paths_take_the_key_and_reject_numbers(): void
     {
-        $token = $this->postJson('/api/v1/auth/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123', 'device_name' => 'test'])->json('token');
+        $token = $this->postJson('/api/v1/auth/login', ['email' => 'admin@lfeen.test', 'password' => 'Admin@123', 'device_name' => 'test'])->json('token');
         $auth = ['Authorization' => 'Bearer '.$token];
         $party = Party::where('is_customer', true)->firstOrFail();
 

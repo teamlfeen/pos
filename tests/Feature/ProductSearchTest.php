@@ -22,7 +22,7 @@ class ProductSearchTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('sku', '!=', 'DELIVERY')->whereNull('parent_id')->firstOrFail();
         $this->product->update([
             'name' => 'مشغل أغاني للسيارة', 'name_en' => 'Car MP3 Player', 'sku' => 'CAR-MP3-PLAYER',

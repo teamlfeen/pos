@@ -28,7 +28,7 @@ class StockPlanningTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->loc = Location::orderBy('id')->first();
         [$this->a, $this->b] = Product::where('type', 'stock')->where('has_variants', false)->where('track_batches', false)->whereDoesntHave('units')->take(2)->get()->all();
         DB::table('stock_movements')->where('location_id', $this->loc->id)->whereIn('product_id', [$this->a->id, $this->b->id])->delete();
@@ -112,6 +112,6 @@ class StockPlanningTest extends TestCase
         $this->assertEquals(0, $lvl($this->b)); // ما انباع ← ما يتغير
         $this->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id])->assertSessionHas('status', 'حدود الطلب مضبوطة مسبقًا — لا يوجد تغيير.');
 
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id])->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->post(route('stock-planning.reorder-levels'), ['location' => $this->loc->id])->assertForbidden();
     }
 }

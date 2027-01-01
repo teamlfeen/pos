@@ -32,7 +32,7 @@ class AppFontTest extends TestCase
     public function test_app_and_print_pages_use_cairo(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->first();
         $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->first();
         DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->update(['quantity' => 50]);

@@ -35,10 +35,10 @@ class WaiterApiTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم الاختبار', 'owner_name' => 'سالم', 'email' => 'chef@food.test', 'phone' => '0501112244',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
-        ])->assertRedirect(route('subscription.show'));
+        ])->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'chef@food.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
@@ -70,7 +70,12 @@ class WaiterApiTest extends TestCase
     public function test_waiter_sees_tables_and_the_menu_with_modifiers(): void
     {
         Sanctum::actingAs($this->waiter);
-        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', true);
+        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', true)
+            ->assertJsonPath('data.0.services', ['dine_in', 'takeaway', 'pickup', 'delivery']);
+        // الفرع السحابي (طلب حسن 20/12): أنواع الطلب كما في الويب — التوصيل فقط ما لم يُفعّل الاستلام
+        $this->register->branch->forceFill(['site_type' => 'cloud'])->save();
+        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.services', ['delivery']);
+        $this->register->branch->forceFill(['site_type' => 'store'])->save();
         $this->getJson('/api/v1/restaurant?register_id='.$this->register->id)->assertOk()
             ->assertJsonPath('data.enabled', true)->assertJsonCount(10, 'data.tables')->assertJsonPath('data.tables.0.order_id', null);
         $burger = collect($this->getJson('/api/v1/products?register_id='.$this->register->id)->assertOk()->json('data'))->firstWhere('id', $this->burger->id);
@@ -111,12 +116,33 @@ class WaiterApiTest extends TestCase
         $this->postJson('/api/v1/restaurant/orders/'.$order->public_id.'/cancel')->assertForbidden();
     }
 
+    public function test_tablet_cashier_sells_a_takeaway_order_and_gets_its_number_and_kitchen_ticket(): void
+    {
+        // الكاشير اللوحي للمقهى (TAS-3624): البيع المباشر يفتح طلب السفري ويغلقه، ويرجع رقمه للنداء ومفتاح تذكرة المطبخ لطابعة الجهاز
+        Sanctum::actingAs($this->owner);
+        $this->postJson('/api/v1/registers/'.$this->register->id.'/session', ['opening_cash' => 0])->assertCreated();
+        $line = ['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل', 'modifiers' => [$this->option('كبير')]];
+        $sale = $this->postJson('/api/v1/pos/sales', [
+            'cash_register_id' => $this->register->id, 'client_uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'items' => [$line], 'restaurant' => ['service' => 'takeaway', 'items' => [$line]],
+            'payments' => [['method' => 'cash', 'amount' => 100]],
+        ])->assertCreated();
+
+        $this->assertEquals(70, $sale->json('total'));
+        $order = RestaurantOrder::where('branch_id', $this->register->branch_id)->sole();
+        $this->assertSame(['paid', 'takeaway'], [$order->status, $order->service]);
+        $sale->assertJsonPath('restaurant.number', $order->number)->assertJsonPath('restaurant.service', 'takeaway');
+        $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->sole();
+        $this->assertSame([$ticket->public_id], $sale->json('kitchen_keys'));
+        $this->getJson('/api/v1/print/kitchen/'.$ticket->public_id)->assertOk()->assertJsonPath('data.dots', 384);
+    }
+
     public function test_retail_registers_have_no_waiter_mode(): void
     {
-        $employee = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $employee = User::where('email', 'cashier@lfeen.test')->firstOrFail();
         $register = CashRegister::forUser($employee)->firstOrFail();
         Sanctum::actingAs($employee);
-        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', false);
+        $this->getJson('/api/v1/registers')->assertOk()->assertJsonPath('data.0.restaurant', false)->assertJsonPath('data.0.services', []);
         $this->getJson('/api/v1/restaurant?register_id='.$register->id)->assertOk()->assertJsonPath('data.enabled', false);
         $this->postJson('/api/v1/restaurant/orders', ['cash_register_id' => $register->id, 'service' => 'takeaway', 'items' => [['product_id' => Product::where('establishment_id', $employee->establishment_id)->value('id'), 'quantity' => 1]]])->assertStatus(422);
         // طلب مطعم من منشأة أخرى غير موجود

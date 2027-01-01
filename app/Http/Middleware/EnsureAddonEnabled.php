@@ -14,7 +14,8 @@ class EnsureAddonEnabled
     {
         $user = $request->user();
         if ($user && $request->isMethod('GET') && ! $request->expectsJson() && $user->establishment_id) {
-            $key = Addons::forRoute($request->route()?->getName());
+            $route = $request->route()?->getName();
+            $key = Addons::sharedOn($user->establishment, $route) ? null : Addons::forRoute($route);
             if ($key && ! Addons::on($user->establishment, $key)) {
                 return $user->can('settings')
                     ? redirect()->route('addons.index', ['q' => __(Addons::ALL[$key][0])])->with('error', __('«:name» إضافة غير مفعّلة — فعّلها من هنا.', ['name' => __(Addons::ALL[$key][0])]))

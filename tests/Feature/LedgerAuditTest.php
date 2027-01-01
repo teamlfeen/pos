@@ -17,7 +17,7 @@ class LedgerAuditTest extends TestCase
     public function test_seeded_books_reconcile_and_a_mismatch_is_reported(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment_id;
 
         $checks = collect(LedgerAudit::run($est))->keyBy('key');
@@ -41,9 +41,9 @@ class LedgerAuditTest extends TestCase
     public function test_daily_check_saves_result_notifies_once_and_clears_after_fix(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $est = $owner->establishment;
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
 
         $this->artisan('accounting:check', ['establishment' => $est->id, '--save' => true])->assertExitCode(0);
         $this->assertSame([], $est->fresh()->settings['ledger_audit']['failed']);

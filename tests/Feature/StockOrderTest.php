@@ -23,7 +23,7 @@ class StockOrderTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->warehouse = Location::where('type', 'warehouse')->firstOrFail();
     }
 
@@ -101,7 +101,7 @@ class StockOrderTest extends TestCase
         $this->actingAs($this->owner)->get(route('stock-orders.index', ['type' => 'waste']))
             ->assertOk()->assertSee('قيمة الإتلاف')->assertSee('سبب الإتلاف');
         $this->get(route('products'))->assertOk()->assertSee('مصنّع · 2 مكوّن');
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('stock-orders.index'))->assertForbidden();
     }
 }

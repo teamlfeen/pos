@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Models\Branch;
 use App\Models\CashMovement;
+use App\Models\InsuranceClaimLine;
 use App\Models\Invoice;
 use App\Models\Party;
 use App\Models\Purchase;
 use App\Models\PurchaseOrderAdvance;
+use App\Support\StoreDomain;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -25,10 +27,20 @@ class PartyStatement
         $rows = collect()
             ->merge(Invoice::where('party_id', $party->id)->where('status', 'issued')->whereIn('kind', Invoice::SALES_KINDS)->get()->map(fn ($i) => [
                 'date' => $i->issued_at, 'doc' => $i->number, 'branch' => $branches[$i->branch_id] ?? null,
-                'url' => $public ? ($i->public_token ? \App\Support\StoreDomain::route('invoices.public', $i->public_token) : null) : route('invoices.show', $i),
+                'url' => $public ? ($i->public_token ? StoreDomain::route('invoices.public', $i->public_token) : null) : route('invoices.show', $i),
                 'desc' => $i->kind === 'sale' ? __('فاتورة بيع') : __('إشعار دائن'),
                 'debit' => $i->kind === 'sale' ? (float) $i->total : 0, 'credit' => $i->kind === 'sale' ? (float) $i->paid : (float) $i->total - (float) $i->paid,
             ]))
+            // شركة التأمين الطبي (TAS-2979): حصتها من فواتير المرضى مدينة، والمرفوض من مطالباتها دائن
+            ->merge(InsuranceClaimLine::with('invoice', 'party', 'claim')
+                ->whereHas('company', fn ($q) => $q->where('party_id', $party->id))->get()->flatMap(fn ($l) => array_filter([[
+                    'date' => $l->created_at, 'doc' => $l->invoice->number, 'branch' => null,
+                    'url' => $public ? null : route('invoices.show', $l->invoice), 'desc' => __('حصة التأمين — :patient', ['patient' => $l->party->name]),
+                    'debit' => (float) $l->amount, 'credit' => 0,
+                ], (float) $l->rejected > 0 ? [
+                    'date' => $l->claim?->responded_at ?? $l->updated_at, 'doc' => $l->claim?->number, 'branch' => null, 'url' => null,
+                    'desc' => __('مرفوض من المطالبة — :reason', ['reason' => $l->reject_reason]), 'debit' => 0, 'credit' => (float) $l->rejected,
+                ] : null])))
             ->merge(Purchase::where('party_id', $party->id)->get()->map(fn ($p) => [
                 'date' => $p->created_at, 'doc' => $p->number, 'branch' => $branches[$p->branch_id] ?? null, 'url' => null, 'desc' => $p->isReturn() ? __('مردود مشتريات') : __('فاتورة مشتريات'),
                 // المردود عكس الفاتورة: يقل المستحق للمورد، والمسترد نقدًا منه يلغي أثره

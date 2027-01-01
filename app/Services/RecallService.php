@@ -219,7 +219,7 @@ class RecallService
         return strtr($tpl, [
             '{name}' => $c->party?->name ?? 'عميلنا العزيز', '{product}' => $recall->product->name,
             '{invoice}' => $c->invoice->number, '{action}' => ProductRecall::ACTIONS[$recall->action] ?? '',
-            '{store}' => $recall->product->establishment?->name ?? '',
+            '{store}' => $recall->product->establishment?->displayBrand() ?? '',
         ]);
     }
 

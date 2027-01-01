@@ -33,16 +33,26 @@ class DataImporter
             'sku' => ['رمز الصنف', ['الرمز', 'sku', 'product sku', 'code', 'كود', 'رقم الصنف', 'item code'], false, 'CH-20W'],
             'barcode' => ['الباركود', ['barcode', 'باركود', 'ean', 'upc', 'gtin'], false, '6281234567890'],
             'category' => ['التصنيف', ['category', 'الفئة', 'القسم', 'المجموعة'], false, 'إكسسوارات'],
+            // تصنيفات إضافية مفصولة بـ | (TAS-3751): يظهر الصنف فيها أيضًا
+            'extra_categories' => ['تصنيفات إضافية', ['additional categories', 'extra categories', 'التصنيفات الإضافية'], false, ''],
             'brand' => ['الماركة', ['brand', 'العلامة التجارية', 'الماركه', 'manufacturer', 'الشركة المصنعة'], false, 'Anker'],
             'description' => ['الوصف', ['description', 'وصف', 'وصف الصنف', 'details'], false, ''],
+            // روابط الصور مفصولة بـ | (TAS-3771): الأولى صورة الصنف والباقي المعرض، تُنزَّل في الخلفية
+            'images' => ['روابط الصور', ['image', 'images', 'image url', 'image urls', 'image src', 'product images', 'صورة', 'الصورة', 'الصور', 'صور المنتج', 'رابط الصورة', 'روابط الصور'], false, 'https://example.com/1.jpg | https://example.com/2.jpg'],
             'type' => ['النوع', ['type', 'نوع الصنف'], false, 'مخزني'],
             'unit' => ['الوحدة', ['unit', 'وحدة القياس', 'uom'], false, 'حبة'],
             'price' => ['سعر البيع', ['السعر', 'price', 'sale price', 'selling price', 'retail price', 'سعر'], true, '79'],
             'wholesale_price' => ['سعر الجملة', ['wholesale price', 'wholesale', 'سعر الجمله'], false, '70'],
+            // السعر قبل الخصم (TAS-3771): مشطوب في المتجر حين يكون أكبر من سعر البيع
+            'compare_price' => ['السعر قبل الخصم', ['compare price', 'compare at price', 'compare-at price', 'regular price', 'original price', 'price before discount', 'السعر الأصلي', 'السعر الاصلي', 'السعر قبل التخفيض', 'السعر قبل الخصم'], false, '99'],
             'online_price' => ['سعر الأونلاين', ['online price', 'online', 'سعر الاونلاين', 'سعر المتجر الإلكتروني', 'سعر المتجر الالكتروني'], false, '85'],
             'cost' => ['التكلفة', ['cost', 'سعر الشراء', 'سعر التكلفة', 'cost price', 'purchase price'], false, '45'],
             'tax' => ['الضريبة', ['tax', 'vat', 'نوع الضريبة', 'نسبة الضريبة', 'tax code'], false, '15'],
             'supplier' => ['المورد', ['supplier', 'vendor', 'المورد المفضل'], false, ''],
+            'weight' => ['الوزن (كجم)', ['weight', 'weight (kg)', 'الوزن', 'وزن المنتج', 'الوزن بالكيلو'], false, '0.5'], // وزن الشحن (TAS-3774)
+            // الشحن الدولي (TAS-3759): رمز التنسيق من 6 إلى 12 رقمًا، وبلد المنشأ برمزه أو باسمه بالعربية أو الإنجليزية
+            'hs_code' => ['رمز التنسيق الجمركي', ['hs code', 'hs_code', 'hscode', 'customs code', 'tariff code', 'رمز جمركي', 'الرمز الجمركي', 'البند الجمركي'], false, '851762'],
+            'origin_country' => ['بلد المنشأ', ['origin', 'country of origin', 'origin country', 'origin_country', 'بلد الصنع', 'المنشأ'], false, 'CN'],
             'reorder_level' => ['حد الطلب', ['reorder level', 'min stock', 'الحد الأدنى', 'حد إعادة الطلب'], false, '5'],
             'quantity' => ['الكمية الافتتاحية', ['الكمية', 'quantity', 'qty', 'stock', 'الرصيد', 'on hand'], false, '20'],
             'is_active' => ['مفعّل', ['active', 'status', 'الحالة', 'is active'], false, 'نعم'],
@@ -113,7 +123,7 @@ class DataImporter
     public static function defaultable(string $type, ?int $estId = null): array
     {
         $choices = [
-            'type' => ['مخزني' => 'مخزني', 'خدمة' => 'خدمة', 'يُحضَّر عند البيع' => 'يُحضَّر عند البيع'],
+            'type' => ['مخزني' => 'مخزني', 'يُحضَّر عندنا بمخزون' => 'يُحضَّر عندنا بمخزون', 'خدمة' => 'خدمة', 'يُحضَّر عند البيع' => 'يُحضَّر عند البيع'],
             'kind' => ['فرد' => 'فرد', 'شركة' => 'شركة'],
             'gender' => \App\Models\Employee::GENDERS,
             'nationality' => \App\Models\Employee::NATIONALITIES,
@@ -208,17 +218,24 @@ class DataImporter
     {
         self::fields($type);
         $sheet = Spreadsheet::read($file->getRealPath(), $file->getClientOriginalName());
+
+        return $this->fromRows($user, $type, $file->getClientOriginalName(), $sheet['headers'], $sheet['rows']);
+    }
+
+    /** استيراد من صفوف جاهزة (ملف، أو منتجات متجر خارجي مثل سلة، TAS-3771) بالمعاينة والتنفيذ نفسيهما */
+    public function fromRows(User $user, string $type, string $name, array $headers, array $rows, string $mode = 'create'): DataImport
+    {
         $estId = $user->establishment_id;
         $locations = $type === 'products' ? Location::whereIn('branch_id', $user->branchIds())->orderBy('branch_id')->orderBy('id')->get() : collect();
         $location = $locations->first()?->id;
-        $groups = $type === 'products' ? self::locationGroups($sheet['headers']) : [];
+        $groups = $type === 'products' ? self::locationGroups($headers) : [];
 
         return DataImport::create([
-            'establishment_id' => $estId, 'user_id' => $user->id, 'type' => $type,
+            'establishment_id' => $estId, 'user_id' => $user->id, 'type' => $type, 'mode' => $mode,
             'number' => 'IMP-'.str_pad((string) (DataImport::where('establishment_id', $estId)->count() + 1), 5, '0', STR_PAD_LEFT),
-            'file_name' => mb_substr($file->getClientOriginalName(), 0, 190),
-            'headers' => $sheet['headers'], 'rows' => $sheet['rows'], 'total_rows' => count($sheet['rows']),
-            'options' => ['mapping' => self::autoMap($type, $sheet['headers'], $estId, $sheet['rows']), 'location_id' => $location]
+            'file_name' => mb_substr($name, 0, 190),
+            'headers' => $headers, 'rows' => $rows, 'total_rows' => count($rows),
+            'options' => ['mapping' => self::autoMap($type, $headers, $estId, $rows), 'location_id' => $location]
                 + ($groups ? ['locations' => self::autoGroupLocations($groups, $locations)] : []),
         ]);
     }
@@ -476,9 +493,8 @@ class DataImporter
         }
         $col = array_search('stock_managed', $import->mapping(), true);
         $unmanaged = $col === false ? 0 : collect($import->rows)->filter(fn ($r) => self::bool((string) ($r[$col] ?? '')) === false)->count();
-        $est = \App\Models\Establishment::find($import->establishment_id);
-        if ($unmanaged && ! ($est?->settings['allow_negative_stock'] ?? false)) {
-            $out[] = __(':n صنفًا بلا إدارة مخزون في النظام السابق. تُضاف أصنافًا مخزنية حتى يمكن شراؤها وجردها، ولن تُباع قبل إدخال رصيدها. لبيعها الآن فعّل «السماح بالبيع بدون رصيد» من إعدادات المنشأة، أو أدخل الرصيد بالجرد أو المشتريات.', ['n' => $unmanaged]);
+        if ($unmanaged) {
+            $out[] = __(':n صنفًا بلا إدارة مخزون في النظام السابق تُضاف بـ«كمية غير محدودة»: تُباع في نقطة البيع والمتجر دون رصيد. لمتابعة رصيد أي منها ألغِ الخيار من نافذة الصنف ثم أدخل رصيده بالجرد أو المشتريات.', ['n' => $unmanaged]);
         }
 
         return $out;
@@ -540,7 +556,9 @@ class DataImporter
         $estId = $import->establishment_id;
         if ($import->type === 'products') {
             return [
-                'products' => Product::withTemplates()->where('establishment_id', $estId)->get(['id', 'public_id', 'sku', 'name', 'has_variants'])->keyBy(fn ($p) => mb_strtolower($p->sku)),
+                'products' => $all = Product::withTemplates()->where('establishment_id', $estId)->get(['id', 'public_id', 'sku', 'name', 'has_variants'])->keyBy(fn ($p) => mb_strtolower($p->sku)),
+                // المطابقة بالاسم حين لا رمز في الملف (TAS-3771، منتجات سلة بلا SKU): الاسم الفريد فقط، والمكرر لا يُخمَّن
+                'names' => $all->groupBy(fn ($p) => self::norm($p->name))->filter(fn ($g) => $g->count() === 1)->map->first(),
                 'barcodes' => DB::table('product_barcodes')->where('establishment_id', $estId)->pluck('product_id', 'barcode')
                     ->union(DB::table('product_units')->join('products', 'products.id', '=', 'product_units.product_id')->where('products.establishment_id', $estId)->whereNotNull('product_units.barcode')->pluck('product_units.product_id', 'product_units.barcode')),
                 'categories' => Category::where('establishment_id', $estId)->get(['id', 'public_id', 'name'])->keyBy(fn ($c) => mb_strtolower(trim($c->name))),
@@ -593,6 +611,10 @@ class DataImporter
                 }
             }
         }
+        $byName = false;
+        if (! $existing && $sku === '' && $name !== '' && ($existing = $ctx['names'][self::norm($name)] ?? null)) {
+            $byName = true;
+        }
         $isUpdate = (bool) $existing;
         $base = ['label' => $name ?: ($existing->name ?? ''), 'key' => $sku ?: ($codes->first() ?? null), 'id' => $existing?->id];
         if ($isUpdate && $import->mode !== 'upsert') {
@@ -621,22 +643,55 @@ class DataImporter
         if (($raw['description'] ?? '') !== '') {
             $data['description'] = mb_substr($raw['description'], 0, 5000);
         }
-        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'online_price' => 'سعر الأونلاين', 'cost' => 'التكلفة', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
+        foreach (['price' => 'سعر البيع', 'wholesale_price' => 'سعر الجملة', 'online_price' => 'سعر الأونلاين', 'compare_price' => 'السعر قبل الخصم', 'cost' => 'التكلفة', 'weight' => 'الوزن', 'reorder_level' => 'حد الطلب', 'quantity' => 'الكمية'] as $f => $label) {
             if (($raw[$f] ?? '') === '') {
                 continue;
             }
             $n = self::number($raw[$f]);
-            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'online_price', 'reorder_level'], true)) {
+            if (($n === null || $n < 0 || $n > 9999999) && in_array($f, ['cost', 'wholesale_price', 'online_price', 'compare_price', 'weight', 'reorder_level'], true)) {
                 $warn[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا — لم يُستورد.'; // حقل ثانوي: يُضاف الصنف بدونه
             } elseif ($n === null || $n < 0 || $n > 9999999) {
                 $msg[] = $label.' «'.$raw[$f].'» ليس رقمًا صحيحًا.';
+            } elseif ($f === 'weight' && ($n <= 0 || $n > 1000)) {
+                $warn[] = $label.' «'.$raw[$f].'» خارج المدى (أكبر من 0 وحتى 1000 كجم) — لم يُستورد.';
             } else {
-                $data[$f] = $n;
+                $data[$f] = $f === 'weight' ? round($n, 3) : $n;
+            }
+        }
+        if (($raw['hs_code'] ?? '') !== '') {
+            if (\App\Shipping\HsCodes::valid($raw['hs_code'])) {
+                $data['hs_code'] = \App\Shipping\HsCodes::normalize($raw['hs_code']);
+            } else {
+                $warn[] = 'رمز التنسيق الجمركي «'.$raw['hs_code'].'» ليس من 6 إلى 12 رقمًا — لم يُستورد.';
+            }
+        }
+        if (($raw['origin_country'] ?? '') !== '') {
+            if ($c = \App\Support\WorldCountries::resolve($raw['origin_country'])) {
+                $data['origin_country'] = $c;
+            } else {
+                $warn[] = 'بلد المنشأ «'.$raw['origin_country'].'» غير معروف — لم يُستورد.';
             }
         }
         $groups = $raw['_groups'] ?? [];
         if ($groups) {
             $this->groupPrices($groups, $raw, $ctx, $data, $warn);
+        }
+        if (isset($data['compare_price'], $data['price']) && $data['compare_price'] > 0 && $data['compare_price'] <= $data['price']) {
+            $warn[] = 'السعر قبل الخصم «'.$raw['compare_price'].'» ليس أكبر من سعر البيع — لن يظهر مشطوبًا.';
+        }
+        if (($raw['images'] ?? '') !== '') {
+            $urls = collect(preg_split('/\s*[|\n]\s*|\s+(?=https?:)|,\s*(?=https?:)/u', trim($raw['images']), -1, PREG_SPLIT_NO_EMPTY))->map(fn ($u) => trim($u))->unique()->values();
+            $bad = $urls->reject(fn ($u) => preg_match('~^https://[^\s]+$~i', $u));
+            if ($bad->isNotEmpty()) {
+                $warn[] = 'روابط صور غير صالحة (المقبول https فقط) لم تُستورد: '.$bad->take(2)->join('، ').($bad->count() > 2 ? '…' : '');
+            }
+            $urls = $urls->diff($bad)->take(1 + \App\Support\ProductImage::MAX_GALLERY)->values();
+            if ($urls->isNotEmpty() && $existing?->image_path) {
+                $warn[] = 'للصنف صورة — تُضاف الروابط إلى معرضه ولا تستبدلها.';
+            }
+            if ($urls->isNotEmpty()) {
+                $data['images'] = $urls->all();
+            }
         }
         if (! $isUpdate && ! isset($data['price']) && ! in_array('سعر البيع «'.($raw['price'] ?? '').'» ليس رقمًا صحيحًا.', $msg, true)) {
             $msg[] = 'سعر البيع مطلوب.';
@@ -645,12 +700,18 @@ class DataImporter
             $t = mb_strtolower($raw['type']);
             $data['type'] = match (true) {
                 in_array($t, ['خدمة', 'خدمه', 'service', 'خدمي'], true) => 'service',
-                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['يحضر عند البيع', 'محضر', 'made', 'prepared', 'made to order'], true) => 'made',
+                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['يحضر عند البيع', 'يحضر عندنا', 'محضر', 'made', 'prepared', 'made to order', 'made in-house'], true) => 'made',
+                // «يُحضَّر عندنا بمخزون» (TAS-3602): مخزني in_house، وهو قبل «يُحضَّر عندنا» بلا مخزون
+                in_array(preg_replace('/[\x{064B}-\x{0652}]/u', '', $t), ['يحضر عندنا بمخزون', 'يحضر عندنا · بمخزون', 'نحضره ونخزنه', 'انتاج', 'إنتاج', 'produced', 'made in-house · stocked', 'in-house', 'in house'], true) => 'produced',
                 in_array($t, ['مخزني', 'مخزنى', 'stock', 'منتج', 'product', 'سلعة', 'inventory', 'simple', 'standard', 'بسيط'], true) => 'stock',
                 default => null,
             };
             if (! $data['type']) {
                 $msg[] = 'النوع «'.$raw['type'].'» غير معروف (مخزني أو خدمة).';
+            }
+            $data['in_house'] = $data['type'] === 'produced';
+            if ($data['type'] === 'produced') {
+                $data['type'] = 'stock';
             }
         }
         if (($raw['unit'] ?? '') !== '') {
@@ -662,6 +723,10 @@ class DataImporter
             if (! $c) {
                 $warn[] = 'تصنيف جديد «'.trim($raw['category']).'» بينضاف.';
             }
+        }
+        if (($raw['extra_categories'] ?? '') !== '') {
+            $data['extra_categories'] = collect(preg_split('/\s*[|،,]\s*/u', trim($raw['extra_categories'])))->filter()->take(20)
+                ->map(fn ($n) => $ctx['categories']->get(mb_strtolower($n))?->id ?? mb_substr($n, 0, 100))->unique()->values()->all();
         }
         if (($raw['brand'] ?? '') !== '') {
             $data['brand'] = mb_substr(trim($raw['brand']), 0, 100);
@@ -682,6 +747,18 @@ class DataImporter
             if (($b = self::bool($raw[$f] ?? '')) !== null) {
                 $data[$f] = $b;
             }
+        }
+        // بلا إدارة مخزون في النظام السابق = «كمية غير محدودة» للجاهز (TAS-3771): يُباع دون رصيد
+        if (($managed = self::bool($raw['stock_managed'] ?? '')) !== null) {
+            $data['unlimited_stock'] = ! $managed;
+        }
+        // ما تصنعه المنشأة لا مورّد له ولا يُشترى (TAS-3602)
+        if (($data['in_house'] ?? false) || ($data['type'] ?? null) === 'made') {
+            if (isset($data['preferred_supplier_id'])) {
+                $warn[] = 'الصنف يُحضَّر عندك فلا مورّد له — تُرك المورّد.';
+            }
+            unset($data['preferred_supplier_id']);
+            $data['is_purchasable'] = false;
         }
         // الموزون يُباع بالكيلو
         if (($data['is_weighed'] ?? false) && ($raw['unit'] ?? '') === '' && ! $isUpdate) {
@@ -735,6 +812,10 @@ class DataImporter
             }
         }
         $unique = array_merge($sku !== '' ? ['sku:'.mb_strtolower($sku)] : [], $codes->map(fn ($b) => 'bc:'.$b)->all());
+
+        if ($byName) {
+            $warn[] = 'طوبق بالاسم مع الصنف الموجود ('.$existing->sku.') لأن الصف بلا رمز.';
+        }
 
         return $base + ['action' => $msg ? 'error' : ($isUpdate ? 'update' : 'create'), 'messages' => $msg, 'warnings' => $warn, 'data' => $data, 'unique' => $unique];
     }
@@ -804,9 +885,12 @@ class DataImporter
         if (isset($d['category']) && ! is_int($d['category'])) {
             $d['category'] = Category::firstOrCreate(['establishment_id' => $estId, 'name' => $d['category']])->id;
         }
-        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
+        $attrs = collect($d)->only(['name', 'name_en', 'description', 'sku', 'type', 'unit', 'price', 'compare_price', 'cost', 'weight', 'hs_code', 'origin_country', 'tax_rate_id', 'preferred_supplier_id', 'in_house', 'is_active', 'is_sellable', 'is_purchasable', 'is_weighed', 'track_batches', 'track_serials'])->all();
         if (! empty($d['branch_prices'])) {
             $attrs['branch_pricing'] = true;
+        }
+        if (isset($d['unlimited_stock'])) {
+            $attrs['unlimited_stock'] = $d['unlimited_stock'] && ($d['type'] ?? 'stock') === 'stock' && empty($d['in_house']);
         }
         if (isset($d['brand'])) {
             $attrs['brand_id'] = \App\Models\Brand::resolve($estId, $d['brand']);
@@ -820,6 +904,10 @@ class DataImporter
         } else {
             $attrs['sku'] ??= $this->nextSku($estId);
             $product = Product::create($attrs + ['establishment_id' => $estId, 'type' => 'stock', 'unit' => 'حبة', 'cost' => 0, 'is_active' => true]);
+        }
+        if (! empty($d['extra_categories'])) {
+            $ids = array_map(fn ($c) => is_int($c) ? $c : Category::firstOrCreate(['establishment_id' => $estId, 'name' => $c])->id, $d['extra_categories']);
+            $product->extraCategories()->sync(array_values(array_diff(array_unique($ids), [(int) $product->category_id])));
         }
         if (! empty($d['custom'])) {
             $product->update(['custom_fields' => array_replace($product->custom_fields ?? [], $d['custom'])]);
@@ -835,6 +923,9 @@ class DataImporter
         }
         if (isset($d['online_price'])) {
             PriceLists::setOnline($product, (float) $d['online_price'] ?: null);
+        }
+        if (! empty($d['images'])) {
+            \App\Jobs\ImportProductImages::dispatch($product->id, $d['images'])->afterCommit(); // بعد حفظ الصنف، فلا يبطئ الاستيراد
         }
         if ($product->type === 'stock') {
             foreach ($d['stock'] ?? [] as $locId => $qty) {

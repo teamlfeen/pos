@@ -35,7 +35,7 @@ class OnlineOrders extends Report
 
         return OnlineOrder::with('store:id,public_id,name', 'invoice:id,public_id,number')->withSum('items as qty', 'quantity')
             ->where('establishment_id', $ctx->estId)->whereIn('branch_id', $ctx->branchIds)
-            ->whereBetween('created_at', $ctx->range->between())
+            ->whereBetween('created_at', $ctx->range->between())->whereNotIn('status', OnlineOrder::UNPAID)
             ->when($ctx->str('order_status', array_keys(OnlineOrder::STATUSES)), fn ($q, $v) => $q->where('status', $v))
             ->orderBy('created_at')->get()
             ->map(fn (OnlineOrder $o) => [

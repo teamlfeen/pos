@@ -10,12 +10,13 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ __('حساب الطلب رقم :n', ['n' => $order->number]) }}</title>
 <style>
-    @page { size: {{ $w }}mm auto; margin: 0; }
+    @page { size: {{ $w == 58 ? 48 : 72 }}mm 297mm; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e4e4e7; font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #000; }
     .r { width: {{ $w == 58 ? 48 : 72 }}mm; margin: 0 auto; background: #fff; padding: 1.5mm 3mm 3.5mm; font-size: {{ $w == 58 ? 10.5 : 12 }}px; }
@@ -31,12 +32,12 @@
     .grand td { font-size: 1.3em; font-weight: bold; border-top: 1px solid #000; padding-top: 4px; }
     .tag { display: inline-block; border: 1.5px solid #000; border-radius: 4px; padding: 1px 8px; font-weight: bold; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
 </head>
 <body>
-<div class="toolbar">
+<div class="toolbar" dir="{{ \App\Support\Locales::dir() }}">
     <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
     <a href="{{ request()->fullUrlWithQuery(['width' => 58, 'autoprint' => 0]) }}">{{ __('58 ملم') }}</a><a href="{{ request()->fullUrlWithQuery(['width' => 80, 'autoprint' => 0]) }}">{{ __('80 ملم') }}</a>
 </div>
@@ -54,7 +55,8 @@
         @php $dl = $order->contact() ?? []; @endphp
         @if ($order->party || ! empty($dl['name']))<tr><td>{{ __('العميل') }}</td><td style="text-align:left">{{ $dl['name'] ?? $order->party->name }}</td></tr>@endif
         @if (! empty($dl['phone']))<tr><td>{{ __('الجوال') }}</td><td class="n">{{ $dl['phone'] }}</td></tr>@endif
-        @if (! empty($dl['address']))<tr><td>{{ __('العنوان') }}</td><td style="text-align:left">{{ $dl['address'] }}</td></tr>@endif
+        @if (! empty($dl['gift']))<tr><td>{{ __('هدية إلى') }}</td><td style="text-align:left">{{ $dl['gift']['name'] }}@if (! empty($dl['gift']['phone'])) <span dir="ltr">{{ $dl['gift']['phone'] }}</span>@endif</td></tr>@endif
+        @if (! empty($dl['address']))<tr><td>{{ __('العنوان') }}</td><td style="text-align:left"><x-na-pin :print="true" /> {{ $dl['address'] }}@if (! empty($dl['landmark'])) — {{ $dl['landmark'] }}@endif</td></tr>@endif
         @if (! empty($dl['time']))<tr><td>{{ __('وقت الاستلام') }}</td><td class="n">{{ $dl['time'] }}</td></tr>@endif
     </table>
     <hr>
@@ -76,11 +78,22 @@
         @if ($paid > 0.004)<tr><td class="sm">{{ __('دُفع من الطلب سابقًا') }}</td><td class="n sm">{!! $amt($paid) !!}</td></tr>@endif
         @if ($guests > 1)<tr><td>{{ __('نصيب الشخص (:n)', ['n' => $guests]) }}</td><td class="n">{!! $amt(ceil($due / $guests * 100) / 100) !!}</td></tr>@endif
     </table>
+    @if ($pager ?? null)
+        <hr>
+        {{-- بطاقة الطلب بدل البيجر (TAS-3936): يمسح الزبون الرمز ويضيف الطلب إلى محفظته فيصله إشعار حين يجهز --}}
+        <div class="c" data-order-pager>
+            <div class="b">{{ __('طلبك رقم') }}</div>
+            <div class="b" style="font-size:2.4em;line-height:1.1" dir="ltr">#{{ $pager['number'] }}</div>
+            <img src="{{ $pager['qr'] }}" style="width:{{ $w == 58 ? 26 : 30 }}mm;height:{{ $w == 58 ? 26 : 30 }}mm;margin-top:2px" alt="QR">
+            <div class="sm">{{ __('امسح الرمز وأضف الطلب إلى محفظة جوالك، ليصلك تنبيه حين يجهز') }}</div>
+        </div>
+    @endif
     <hr>
     <div class="c sm">{{ $est->vat_number ? __('تُصدر الفاتورة الضريبية عند الدفع.') : __('تُصدر الفاتورة عند الدفع.') }}</div>
     <div class="c b" style="margin-top:4px">{{ $terms['closing'] }}</div>
     @include('partials.print-brand', ['doc' => 'restaurant_bill', 'part' => 'bottom', 'fmt' => $w])
 </div>
-@if (request()->boolean('autoprint'))<script>addEventListener('load', () => setTimeout(() => window.print(), 200))</script>@endif
+@include('partials.thermal-page', ['mm' => $w == 58 ? 48 : 72])
+@if (request()->boolean('autoprint'))<script>addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()))</script>@endif
 </body>
 </html>

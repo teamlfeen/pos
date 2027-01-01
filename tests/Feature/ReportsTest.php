@@ -22,7 +22,7 @@ class ReportsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_every_report_renders_and_exports(): void
@@ -40,7 +40,7 @@ class ReportsTest extends TestCase
     /** فاتورتين ومرتجع جزئي عشان التقارير يكون فيها بيانات */
     private function makeSales(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->first();
         $products = \App\Models\Product::where('type', 'stock')->take(2)->get();
         \Illuminate\Support\Facades\DB::table('stock_levels')->where('location_id', $register->location_id)->update(['quantity' => 50]);
@@ -100,7 +100,7 @@ class ReportsTest extends TestCase
 
     public function test_reports_need_permission(): void
     {
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('reports.index'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('reports.index'))->assertForbidden();
     }
 
     public function test_sales_by_parent_product_groups_variants_with_their_best_seller(): void

@@ -81,7 +81,11 @@ class PurchaseOrderController extends Controller
             $rows = StockPlanning::suggestions($request->user()->establishment_id, $loc->id, $days, $target);
             $request->attributes->set('plan_note', __('الكميات مقترحة حسب بيع آخر :days يوم لتغطي :target يوم، بعد خصم المتوفر والمطلوب في أوامر مفتوحة — راجعها قبل الإرسال.', ['days' => $days, 'target' => $target]));
         }
-        if ($request->filled('from') && ($src = PurchaseOrder::with('items')->where('establishment_id', $request->user()->establishment_id)->find($request->integer('from')))) {
+        // من قائمة الخامة أو الصنف (⋮ «أمر شراء»): سطر واحد بوحدة الشراء الافتراضية
+        if ($request->filled('product') && ($p = Product::with('units')->where('establishment_id', $request->user()->establishment_id)->where('is_purchasable', true)->find($request->integer('product')))) {
+            $rows = [['product_id' => $p->id, 'unit_id' => $p->units->firstWhere('is_default_purchase', true)?->id, 'quantity' => 1]];
+        }
+        if ($request->filled('from') && ($src =PurchaseOrder::with('items')->where('establishment_id', $request->user()->establishment_id)->find($request->integer('from')))) {
             $po->fill($src->only(['party_id', 'supplier_branch_id', 'location_id', 'payment_terms', 'notes', 'terms']));
             $rows = $src->items->map(fn ($i) => ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost, 'description' => $i->description])->all();
         }
@@ -270,7 +274,7 @@ class PurchaseOrderController extends Controller
     {
         $this->own($request, $purchaseOrder);
 
-        return view('purchase-orders.a4', $this->docData($purchaseOrder) + ['pdfUrl' => route('purchase-orders.pdf', $purchaseOrder), 'backUrl' => route('purchase-orders.show', $purchaseOrder)]);
+        return view('purchase-orders.a4', self::docData($purchaseOrder) + ['pdfUrl' => route('purchase-orders.pdf', $purchaseOrder), 'backUrl' => route('purchase-orders.show', $purchaseOrder)]);
     }
 
     public function pdf(Request $request, PurchaseOrder $purchaseOrder): Response
@@ -288,7 +292,7 @@ class PurchaseOrderController extends Controller
             $po->forceFill(['supplier_seen_at' => now()])->save();
         }
 
-        return view('purchase-orders.a4', $this->docData($po) + ['pdfUrl' => \App\Support\StoreDomain::route('purchase-orders.public.pdf', $token)]);
+        return view('purchase-orders.a4', self::docData($po) + ['pdfUrl' => \App\Support\StoreDomain::route('purchase-orders.public.pdf', $token), 'public' => true]);
     }
 
     public function publicPdf(string $token): Response
@@ -296,7 +300,7 @@ class PurchaseOrderController extends Controller
         return $this->pdfResponse(PurchaseOrder::where('public_token', $token)->whereNotIn('status', ['draft', 'cancelled'])->firstOrFail());
     }
 
-    private function docData(PurchaseOrder $po, bool $forPdf = false): array
+    public static function docData(PurchaseOrder $po, bool $forPdf = false): array
     {
         $po->loadMissing('items', 'supplier', 'location.branch', 'user', 'branch.establishment');
 
@@ -308,7 +312,7 @@ class PurchaseOrderController extends Controller
 
     private function pdfResponse(PurchaseOrder $po): Response
     {
-        $data = $this->docData($po, true);
+        $data = self::docData($po, true);
 
         return response(InvoicePdf::fromHtml(view('purchase-orders.a4', $data)->render(), __('أمر شراء :number', ['number' => $po->number])), 200, [
             'Content-Type' => 'application/pdf',

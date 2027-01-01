@@ -51,4 +51,4 @@ php artisan migrate:fresh --seed   # يعيد البيانات التجريبي�
 php artisan serve --port=8090      # ثم افتح http://127.0.0.1:8090
 php artisan test
 ```
-حسابات تجريبية: admin@sabeel.test / Admin@123 (مالك) · cashier@sabeel.test / Cashier@123 (كاشير).
+حسابات تجريبية: admin@lfeen.test / Admin@123 (مالك) · cashier@lfeen.test / Cashier@123 (كاشير).

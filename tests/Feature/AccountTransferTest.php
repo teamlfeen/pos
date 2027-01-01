@@ -23,7 +23,7 @@ class AccountTransferTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function banks(): array
@@ -104,7 +104,7 @@ class AccountTransferTest extends TestCase
     public function test_staff_without_cash_permission_cannot_transfer(): void
     {
         [$a, $b] = $this->banks();
-        $user = User::where('email', 'employee@sabeel.test')->first(); // موظف التطبيق: طلب فواتير فقط
+        $user = User::where('email', 'employee@lfeen.test')->first(); // موظف التطبيق: طلب فواتير فقط
         $this->assertFalse($user->can('manage-cash'));
         $this->actingAs($user)->get(route('account-transfers.index'))->assertForbidden();
         $this->post(route('account-transfers.store'), ['from_account_id' => $a->id, 'to_account_id' => $b->id, 'amount' => 1])->assertForbidden();

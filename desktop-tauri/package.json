@@ -1,0 +1,19 @@
+{
+  "name": "lfeen-pos-tauri",
+  "productName": "LFEEN POS",
+  "version": "2.0.0",
+  "private": true,
+  "description": "LFEEN POS for Windows and macOS on Tauri 2 (TAS-3610)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "test": "cargo test --workspace",
+    "build:mac": "tauri build --bundles app,dmg --target universal-apple-darwin",
+    "build:mac:local": "tauri build --bundles app,dmg",
+    "build:win": "tauri build --bundles nsis,msi",
+    "sign": "node scripts/sign-update.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

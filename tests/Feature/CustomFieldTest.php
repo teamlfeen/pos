@@ -22,7 +22,7 @@ class CustomFieldTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         // البداية بدون حقول السيدر التجريبية
         CustomField::query()->delete();
         Product::withTemplates()->update(['custom_fields' => null]);
@@ -94,7 +94,7 @@ class CustomFieldTest extends TestCase
         $this->assertNull($shirt->fresh()->custom_fields);
         $this->assertSame(0, CustomField::count());
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('custom-fields.index'))->assertForbidden();
     }
 

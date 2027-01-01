@@ -27,7 +27,7 @@
                         <td @class(['text-end font-semibold tabular-nums', 'text-rose-600 dark:text-rose-400' => $p->kind === 'purchase_return'])><bdi dir="ltr">{{ $p->kind === 'purchase_return' ? '-' : '' }}{{ number_format((float) $p->total, 2) }}</bdi></td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">{{ __('لا توجد مشتريات مطابقة للتصفية.') }}</td></tr>
+                    <x-empty-row cols="6">{{ __('لا توجد مشتريات بعد') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -114,6 +114,8 @@
             // وحدات الصنف: الأساسية + علبة/كرتون، وتكلفة الوحدة المختارة
             const fillUnits = () => {
                 const p = pProducts.find(x => x.id === +ps.value);
+                // لا أصناف مخزنية قابلة للشراء بعد (منشأة جديدة أو مطعم بلا خامات): يبقى السطر فارغًا حتى يُضاف صنف من القائمة
+                if (!p) { us.innerHTML = ''; cost.value = ''; return; }
                 us.innerHTML = `<option value="" data-cost="${p.cost}">${p.unit}</option>` + p.units.map(u => `<option value="${u.id}" data-cost="${u.cost}" ${u.default ? 'selected' : ''}>${u.name.replace(/</g, '&lt;')} · ${u.factor} ${p.unit}</option>`).join('');
                 us.classList.toggle('opacity-60', !p.units.length);
                 // الصنف المتتبَّع: رقم الدفعة وتاريخ الانتهاء إلزامي، والمرقم تسلسليًا: الدفعة اختيارية (للاستدعاء بالدفعة)
@@ -131,7 +133,7 @@
             const countSerials = () => {
                 const box = row.querySelector('[data-serials]');
                 if (box.hidden) return;
-                const factor = +(pProducts.find(x => x.id === +ps.value).units.find(u => u.id === +us.value)?.factor || 1);
+                const factor = +(pProducts.find(x => x.id === +ps.value)?.units.find(u => u.id === +us.value)?.factor || 1);
                 const need = Math.round((+row.querySelector('[name$="[quantity]"]').value || 0) * factor);
                 const list = [...new Set(box.querySelector('textarea').value.split(/[\s,;،]+/).map(s => s.trim().toUpperCase()).filter(Boolean))];
                 const out = box.querySelector('[data-serial-count]');

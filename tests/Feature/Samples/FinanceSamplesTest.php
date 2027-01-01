@@ -20,7 +20,7 @@ class FinanceSamplesTest extends TestCase
         'voucher' => 'RV-2026-000045',
         'deposit' => 'DEP-2026-000012',
         'account_transfer' => 'TRF-2026-000007',
-        'statement' => 'INV-2026-000117',
+        'statement' => '1-000117',
         'journal_entry' => 'JV-2026-000231',
         'z_report' => 'سُلّم النقد إلى المدير',
     ];
@@ -36,7 +36,7 @@ class FinanceSamplesTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->est = $this->owner->establishment;
     }
 

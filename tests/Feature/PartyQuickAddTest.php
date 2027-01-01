@@ -15,7 +15,7 @@ class PartyQuickAddTest extends TestCase
     public function test_quick_add_from_picker_creates_customer_or_supplier_and_blocks_duplicate_phone(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
 
         $r = $this->actingAs($owner)->postJson(route('parties.quick'), ['type' => 'customer', 'kind' => 'individual', 'name' => 'سالم الجديد', 'phone' => '+966501112233'])
             ->assertCreated()->assertJsonPath('party.name', 'سالم الجديد')->assertJsonPath('party.phone', '0501112233')->assertJsonPath('party.label', 'سالم الجديد · 0501112233');
@@ -41,7 +41,7 @@ class PartyQuickAddTest extends TestCase
     public function test_quick_add_saves_advanced_data_and_drops_vat_for_individuals(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
 
         // الفرد: الرقم الضريبي يُتجاهل، والبيانات المتقدمة (البريد والهوية والعنوان والملاحظات) تُحفظ، والعنوان يصير الافتراضي
         $r = $this->actingAs($owner)->postJson(route('parties.quick'), [

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\Product;
 use App\Support\HijriSeasons;
 use Carbon\CarbonImmutable;
@@ -289,7 +290,7 @@ class Seasonality
         $order = array_flip(array_keys(self::ACTIONS));
 
         return Product::where('establishment_id', $estId)->whereNull('parent_id')->whereIn('id', array_keys($series))
-            ->when($categoryId, fn ($q, $v) => $q->where('category_id', $v))
+            ->when($categoryId, fn ($q, $v) => $q->whereIn('category_id', Category::subtree((int) $v)))
             ->when($search, fn ($q, $s) => $q->where(fn ($q) => $q->where('name', 'like', "%{$s}%")->orWhere('sku', 'like', "%{$s}%")))
             ->get(['id', 'public_id', 'name', 'sku', 'unit', 'category_id'])
             ->map(function (Product $p) use ($series, $stock) {

@@ -27,7 +27,7 @@ class PurchasePaymentModeTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->supplier = Party::where('establishment_id', $this->owner->establishment_id)->where('is_supplier', true)->first();
         $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('is_purchasable', true)->first();
         $this->actingAs($this->owner);
@@ -47,6 +47,15 @@ class PurchasePaymentModeTest extends TestCase
     public function test_form_offers_cash_transfer_and_pay_later(): void
     {
         $this->get(route('purchases.index'))->assertOk()->assertSee('name="pay_mode"', false)->assertSee('ادفع لاحقًا');
+    }
+
+    /** منشأة بلا أصناف مخزنية قابلة للشراء (مطعم جديد): الصفحة تفتح وسطر الشراء لا يقرأ صنفًا غير موجود */
+    public function test_page_opens_without_purchasable_products(): void
+    {
+        Product::where('establishment_id', $this->owner->establishment_id)->update(['is_purchasable' => false]);
+        $this->get(route('purchases.index'))->assertOk()
+            ->assertSee('const pProducts = []', false)
+            ->assertSee("if (!p) { us.innerHTML = ''; cost.value = ''; return; }", false);
     }
 
     public function test_pay_later_ignores_any_amounts_and_keeps_everything_on_credit(): void

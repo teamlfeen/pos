@@ -1,5 +1,5 @@
 @php use App\Support\Money; @endphp
-<x-layouts.app :title="__('المحاسبة')" :subtitle="__('تُسجَّل القيود تلقائيًا من البيع والمرتجعات والمشتريات وحركات الصندوق والرواتب والمخزون — ويمكنك إضافة قيود يدوية.')">
+<x-layouts.app :title="__('المحاسبة')" :subtitle="\App\Platform\PosControls::words(__('تُسجَّل القيود تلقائيًا من البيع والمرتجعات والمشتريات وحركات الصندوق والرواتب والمخزون — ويمكنك إضافة قيود يدوية.'), __('تُسجَّل القيود تلقائيًا من البيع والمرتجعات والمشتريات والمقبوضات والمصروفات والرواتب والمخزون — ويمكنك إضافة قيود يدوية.'))">
     <x-slot:actions>
         <a href="{{ route('accounting.journal', ['new' => 1]) }}" class="btn btn-primary">{{ __('+ قيد يدوي') }}</a>
         @if (auth()->user()->isOwner())
@@ -83,7 +83,7 @@
                             <td class="text-end font-semibold">{{ Money::show($e->total) }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-6 text-center text-slate-500">{{ __('لا توجد قيود بعد.') }}</td></tr>
+                        <x-empty-row cols="4">{{ __('لا توجد قيود بعد.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>

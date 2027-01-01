@@ -30,8 +30,8 @@ class PromotionTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         DB::table('stock_levels')->update(['quantity' => 500]);
         Promotion::query()->delete();
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
         $this->product = Product::where('type', 'stock')->whereDoesntHave('units')->whereDoesntHave('branchPrices')->first();
     }
@@ -115,7 +115,7 @@ class PromotionTest extends TestCase
     public function test_staff_app_estimate_includes_promotion(): void
     {
         $this->promo(['name' => 'خصم التطبيق', 'value' => 50]);
-        $token = $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'Employee@123', 'device_name' => 'x'])->json('token');
+        $token = $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'Employee@123', 'device_name' => 'x'])->json('token');
         $data = $this->postJson('/api/v1/invoice-requests', ['cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 2]]], ['Authorization' => 'Bearer '.$token])
             ->assertCreated()->json('data');
         $this->assertSame('خصم التطبيق', $data['items'][0]['promotion']);
@@ -143,5 +143,27 @@ class PromotionTest extends TestCase
         $this->assertFalse($promo->fresh()->is_active);
 
         $this->actingAs($this->cashier)->get(route('promotions.index'))->assertForbidden();
+    }
+
+    /** خصم الكمية بشرائح (TAS-3953): أعلى شريحة بلغتها كمية السطر، ويُحفظ من الشاشة مرتبًا */
+    public function test_quantity_tiers_apply_the_highest_reached_tier(): void
+    {
+        $this->actingAs($this->owner)->post(route('promotions.store'), [
+            'name' => 'خصم العدد', 'type' => 'qty_tiers', 'scope' => 'products', 'product_ids' => [$this->product->id],
+            'tiers' => [['min' => 5, 'percent' => 15], ['min' => 3, 'percent' => 10], ['min' => '', 'percent' => '']], 'is_active' => 1,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $promo = Promotion::first();
+        $this->assertEquals([['min' => 3.0, 'percent' => 10.0, 'price' => null], ['min' => 5.0, 'percent' => 15.0, 'price' => null]], $promo->tiers);
+        $this->assertNull($promo->min_qty);
+        $this->get(route('promotions.index'))->assertSee('خصم 10% من 3 وحدات، 15% من 5 وحدات');
+        $this->assertSame('qty_tiers', collect($this->get(route('pos', ['register' => $this->register->id]))->viewData('promotions'))->first()['type']);
+
+        $p = $this->price();
+        $line = fn (int $qty) => (float) $this->sell([['product_id' => $this->product->id, 'quantity' => $qty]])->items->first()->promotion_discount;
+        $this->assertEqualsWithDelta(0, $line(2), 0.001);
+        $this->assertEqualsWithDelta(round(3 * $p * 0.10, 2), $line(3), 0.001);
+        $this->assertEqualsWithDelta(round(6 * $p * 0.15, 2), $line(6), 0.001);
+
+        $this->actingAs($this->owner)->put(route('promotions.update', $promo), ['name' => 'بلا شرائح', 'type' => 'qty_tiers', 'scope' => 'all', 'tiers' => [['min' => '', 'percent' => '']]])->assertSessionHasErrors('tiers');
     }
 }

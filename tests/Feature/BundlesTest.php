@@ -31,7 +31,7 @@ class BundlesTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         foreach ([['A', 'شاحن', 20, 50], ['B', 'كيبل', 5, 25]] as [$sku, $name, $cost, $price]) {
             $this->actingAs($this->owner)->post(route('products.store'), ['name' => $name.' اختبار', 'sku' => 'K-'.$sku, 'type' => 'stock', 'unit' => 'حبة', 'price' => $price, 'cost' => $cost, 'is_active' => 1])->assertSessionHasNoErrors();

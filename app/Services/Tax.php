@@ -20,7 +20,7 @@ class Tax
 
     public static function forSale(Product $product, Establishment $est): array
     {
-        return $est->vat_number ? self::resolve($product, $est) : self::outOfScope('المنشأة غير مسجلة في ضريبة القيمة المضافة');
+        return $est->chargesVat() ? self::resolve($product, $est) : self::outOfScope('المنشأة غير مسجلة في ضريبة القيمة المضافة');
     }
 
     public static function forPurchase(Product $product, Establishment $est, Party $supplier, ?float $override = null): array

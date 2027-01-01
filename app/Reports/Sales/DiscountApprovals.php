@@ -2,6 +2,7 @@
 
 namespace App\Reports\Sales;
 
+use App\Platform\PosControls;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use Illuminate\Support\Collection;
@@ -16,7 +17,7 @@ class DiscountApprovals extends Report
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return __('كل خصم وافق عليه مدير برمزه: الكاشير والمدير والنسبة والفاتورة، والموافقات التي لم تُستخدم.'); }
+    public static function description(): string { return PosControls::words(__('كل خصم وافق عليه مدير برمزه: الكاشير والمدير والنسبة والفاتورة، والموافقات التي لم تُستخدم.'), __('كل خصم وافق عليه مدير برمزه: الموظف والمدير والنسبة والفاتورة، والموافقات التي لم تُستخدم.')); }
 
     public function filters(): array { return ['range', 'branch', 'cashier']; }
 

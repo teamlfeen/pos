@@ -28,7 +28,7 @@ class AttendancePeriodsTest extends TestCase
         parent::setUp();
         $this->at('2026-11-25 08:00'); // الأربعاء
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->branch = Branch::where('code', 'MAIN')->first();
         $this->hr = app(HrService::class);
     }
@@ -158,7 +158,7 @@ class AttendancePeriodsTest extends TestCase
 
     public function test_app_checks_in_again_after_checking_out(): void
     {
-        $user = User::where('email', 'employee@sabeel.test')->first();
+        $user = User::where('email', 'employee@lfeen.test')->first();
         $token = $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'Employee@123', 'device_name' => 'test'])->json('token');
         $auth = ['Authorization' => 'Bearer '.$token];
         $this->employee(['user_id' => $user->id]);

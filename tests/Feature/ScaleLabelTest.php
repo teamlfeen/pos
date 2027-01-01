@@ -27,7 +27,7 @@ class ScaleLabelTest extends TestCase
     public function test_pack_label_has_scale_barcode_weight_and_total_and_shelf_label_shows_per_kg(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $tomato = Product::where('establishment_id', $owner->establishment_id)->where('scale_code', '1024')->firstOrFail();
         $s = ScaleBarcode::settings($owner->establishment);
         $this->assertTrue($s['enabled']);

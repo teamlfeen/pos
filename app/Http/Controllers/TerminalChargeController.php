@@ -28,7 +28,11 @@ class TerminalChargeController extends Controller
             return back()->withErrors(['amount' => __('الجهاز غير مربوط بالصندوق؛ سجّل العملية يدويًا من حركة الصندوق.')]);
         }
 
-        if (app(TerminalManager::class)->runsInBrowser($terminal)) {
+        if (app(TerminalManager::class)->runsOnApp($terminal)) {
+            return back()->withErrors(['amount' => __('هذا الجهاز يقبل الدفع من تطبيق الموظف على الجوال فقط.')]);
+        }
+
+        if (app(TerminalManager::class)->bridged($terminal)) {
             return back()->withErrors(['amount' => __('هذا الجهاز على شبكة المحل ويتصل به المتصفح؛ أعد تحميل الصفحة وحاول مرة أخرى.')]);
         }
 

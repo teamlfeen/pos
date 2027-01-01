@@ -24,15 +24,10 @@ class PartyPaymentMethod extends Model
         'card' => [],
     ];
 
-    /** رمز البنك في الآيبان السعودي (الخانتان 5 و6) */
-    public const SA_BANKS = [
-        '05' => 'مصرف الإنماء', '10' => 'البنك الأهلي السعودي', '15' => 'بنك البلاد', '20' => 'بنك الرياض', '30' => 'البنك العربي الوطني',
-        '45' => 'البنك السعودي الأول', '55' => 'البنك السعودي الفرنسي', '60' => 'بنك الجزيرة', '65' => 'البنك السعودي للاستثمار', '80' => 'مصرف الراجحي',
-    ];
-
+    /** اسم البنك من رمزه في الآيبان السعودي (الخانتان 5 و6)، والقائمة في App\Support\Banks (TAS-3357) */
     public static function bankFromIban(?string $iban): ?string
     {
-        return $iban && preg_match('/^SA\d{2}(\d{2})/', $iban, $m) ? (self::SA_BANKS[$m[1]] ?? null) : null;
+        return \App\Support\Banks::fromIban($iban)['name'] ?? null;
     }
 
     protected $guarded = ['id'];

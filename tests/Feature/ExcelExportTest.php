@@ -24,7 +24,7 @@ class ExcelExportTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     /** يقرا ملف xlsx الراجع بنفس قارئ الاستيراد */
@@ -46,7 +46,7 @@ class ExcelExportTest extends TestCase
         DB::table('stock_levels')->update(['quantity' => 500]);
         $product = Product::where('type', 'stock')->whereDoesntHave('units')->first();
         foreach ([1, 2] as $qty) {
-            $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->postJson(route('pos.store'), [
+            $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->postJson(route('pos.store'), [
                 'cash_register_id' => CashRegister::whereHas('openSession')->first()->id,
                 'items' => [['product_id' => $product->id, 'quantity' => $qty]], 'payments' => [['method' => 'cash', 'amount' => 99999]],
             ])->assertCreated();
@@ -63,7 +63,7 @@ class ExcelExportTest extends TestCase
         $this->assertSame('الرقم', $invoices['headers'][0]);
         $this->assertCount(2, $invoices['rows']);
         $this->assertSame(Invoice::latest('id')->first()->number, $invoices['rows'][0][0]);
-        $this->assertEqualsWithDelta((float) Invoice::latest('id')->first()->total, (float) $invoices['rows'][0][11], 0.001);
+        $this->assertEqualsWithDelta((float) Invoice::latest('id')->first()->total, (float) $invoices['rows'][0][array_search('الإجمالي', $invoices['headers'], true)], 0.001); // عمود «المصدر» لمن يبيع بأكثر من قناة (TAS-3922)
         $this->assertSame(['بيع'], array_values(array_unique(array_column($invoices['rows'], 2))));
 
         $this->sheet($this->get(route('purchases.index', ['export' => 'xlsx', 'from' => '2000-01-01', 'to' => now()->toDateString()])));

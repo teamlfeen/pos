@@ -18,6 +18,21 @@
         @endif
     </x-slot:actions>
 
+    {{-- الحجز بسيارة أو أكثر وخدمات بمدد وسعة يعمل في «حجز المواعيد» (TAS-3146)، وهذه الصفحة للحجز البسيط بسيارة واحدة --}}
+    @php
+        $apptOn = \App\Support\Addons::on(auth()->user()->establishment, 'appointments');
+    @endphp
+    @if ($apptOn || \App\Support\AddonFit::allowed(auth()->user()->establishment, 'appointments'))
+        <div class="card mb-4 flex flex-wrap items-center justify-between gap-3 text-sm" data-appointments-upgrade>
+            <span>{{ $apptOn ? __('حجز سيارة أو أكثر بخدمات لها مدد وسعة، وتحويل الموعد إلى أوامر شغل، في «حجز المواعيد».') : __('لحجز سيارة أو أكثر بخدمات لها مدد وسعة يومية، وتحويل الموعد إلى أوامر شغل، فعّل إضافة «حجز المواعيد».') }}</span>
+            @if ($apptOn)
+                <a href="{{ route('appointments.index') }}" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('فتح حجز المواعيد') }}</a>
+            @elsecan('settings')
+                <a href="{{ route('addons.index') }}" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('الإضافات') }}</a>
+            @endif
+        </div>
+    @endif
+
     @if (! $center)
         <div class="card py-12 text-center">
             <div class="text-lg font-bold">{{ __('لا يوجد مركز صيانة بعد') }}</div>
@@ -105,7 +120,7 @@
                 <select id="ap-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('عميل غير مسجل (اكتب اسمه وجواله)') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
             <div data-ap-walkin><label class="label" for="ap-name">{{ __('اسم العميل') }}</label><input id="ap-name" name="customer_name" class="input" maxlength="120"></div>
             <div data-ap-walkin><label class="label" for="ap-phone">{{ __('جوال العميل') }}</label><input id="ap-phone" name="customer_phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
-            <div class="sm:col-span-2"><label class="label" for="ap-item">{{ $center->service_kind === 'vehicle' ? __('المركبة') : ($center->service_kind === 'device' ? __('الجهاز') : __('الجهاز / المركبة')) }}</label><input id="ap-item" name="item" class="input" maxlength="150"></div>
+            <div class="sm:col-span-2"><label class="label" for="ap-item">{{ match ($center->service_kind) { 'vehicle' => __('المركبة'), 'device' => __('الجهاز'), 'tailoring' => __('القطعة'), default => __('الجهاز / المركبة') } }}</label><input id="ap-item" name="item" class="input" maxlength="150"></div>
             <div class="sm:col-span-2"><label class="label" for="ap-note">{{ __('المطلوب') }}</label><input id="ap-note" name="note" class="input" maxlength="500"></div>
         </x-form-dialog>
 

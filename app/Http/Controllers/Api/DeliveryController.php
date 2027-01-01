@@ -74,6 +74,28 @@ class DeliveryController extends Controller
         return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,public_id,name,phone', 'branch:id,public_id,name', 'invoice:id,public_id,number,public_token'))]);
     }
 
+    /**
+     * توقيع العميل على سند الاستلام عند المندوب (TAS-2757): بعد التسليم وحين يكون للفاتورة سند.
+     * signature صورة PNG بصيغة data URI، أو photo صورة السند الورقي الموقّع.
+     */
+    public function receipt(Request $request, OnlineOrder $order): JsonResponse
+    {
+        $this->own($request, $order);
+        $receipt = $order->invoice_id ? \App\Models\DeliveryReceipt::where('invoice_id', $order->invoice_id)->first() : null;
+        abort_unless($receipt, 422, __('لا يوجد سند استلام لهذا الطلب.'));
+        abort_if($receipt->isSigned(), 422, __('وُقّع سند الاستلام من قبل.'));
+        $data = $request->validate([
+            'recipient_name' => ['required', 'string', 'max:120'],
+            'recipient_id_number' => ['nullable', 'string', 'max:30'],
+            'recipient_phone' => ['nullable', 'string', 'max:20'],
+            'signature' => ['nullable', 'string', 'required_without:photo'],
+            'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:8192'],
+        ]);
+        \App\Services\DeliveryReceipts::sign($receipt, $data, $data['signature'] ?? null, $request->file('photo'), $request->user());
+
+        return response()->json(['data' => $this->payload($order->fresh()->load('items', 'store:id,public_id,name,phone', 'branch:id,public_id,name', 'invoice:id,public_id,number,public_token'))]);
+    }
+
     /** المندوب وصل عند العميل: يتسجل الوقت (يظهر للعميل في التتبع) ويرجع رابط واتساب برسالة جاهزة */
     public function arrived(Request $request, OnlineOrder $order): JsonResponse
     {
@@ -103,6 +125,9 @@ class DeliveryController extends Controller
             'assigned_at' => $o->assigned_at?->toIso8601String(), 'out_at' => $o->out_at?->toIso8601String(),
             'eta_at' => $o->out_at && $o->eta_minutes ? $o->out_at->copy()->addMinutes($o->eta_minutes)->toIso8601String() : null,
             'delivered_at' => $o->delivered_at?->toIso8601String(), 'arrived_at' => $o->arrived_at?->toIso8601String(),
+            // سند استلام العميل إن وُجد: يوقّعه العميل بعد التسليم (POST deliveries/{id}/receipt)
+            'receipt' => ($r = $o->invoice_id ? \App\Models\DeliveryReceipt::where('invoice_id', $o->invoice_id)->first(['id', 'number', 'signed_at', 'recipient_name']) : null)
+                ? ['number' => $r->number, 'signed' => $r->isSigned(), 'signed_at' => $r->signed_at?->toIso8601String(), 'recipient_name' => $r->recipient_name] : null,
             'late' => $o->isLate(),
             'can_arrive' => $o->status === 'out_for_delivery' && ! $o->arrived_at,
             'collected_method' => $o->collected_method, 'collected_amount' => $o->collected_amount !== null ? (float) $o->collected_amount : null,

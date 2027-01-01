@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Delivery\DeliveryApps;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -23,14 +24,17 @@ class SoldOutItem extends Model
 
     public static function mark(Branch $branch, int $productId, bool $out, ?User $user = null): void
     {
+        $until = Carbon::now(config('app.display_timezone'))->endOfDay()->tz(config('app.timezone'));
         if (! $out) {
             self::query()->where(['branch_id' => $branch->id, 'product_id' => $productId])->delete();
-
-            return;
+        } else {
+            self::query()->updateOrCreate(['branch_id' => $branch->id, 'product_id' => $productId], [
+                'establishment_id' => $branch->establishment_id, 'user_id' => $user?->id, 'until' => $until,
+            ]);
         }
-        self::query()->updateOrCreate(['branch_id' => $branch->id, 'product_id' => $productId], [
-            'establishment_id' => $branch->establishment_id, 'user_id' => $user?->id,
-            'until' => Carbon::now(config('app.display_timezone'))->endOfDay()->tz(config('app.timezone')),
-        ]);
+        // ويتوقف (أو يعود) في كل تطبيقات التوصيل المربوطة بالفرع (TAS-3065)
+        if (DeliveryChannel::query()->where(['branch_id' => $branch->id, 'is_active' => true])->exists()) {
+            app(DeliveryApps::class)->soldOut($branch, $productId, $out, $until);
+        }
     }
 }

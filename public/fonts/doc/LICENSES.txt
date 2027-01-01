@@ -1,0 +1,4 @@
+Fonts for document filling (TAS-4065), served to the editor and embedded by mPDF:
+- arimo.ttf, tinos.ttf — Arimo and Tinos by Steve Matteson (Google Fonts), Apache License 2.0. Metric-compatible with Arial and Times New Roman.
+- plexarabic.ttf — IBM Plex Sans Arabic (IBM, Google Fonts), SIL Open Font License 1.1.
+- xbriyaz.ttf — XB Riyaz (IRMUG XB fonts, shipped with mPDF), GPL with font exception.

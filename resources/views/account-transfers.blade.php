@@ -3,7 +3,7 @@
     $label = fn ($a) => $a->name.' — '.__(FinancialAccount::LABELS[$a->type]).($a->branch ? ' · '.$a->branch->code : '');
     $grouped = $accounts->where('is_active', true)->whereNotIn('type', array_keys(FinancialAccount::CHEQUE_TYPES))->groupBy('type');
 @endphp
-<x-layouts.app :title="__('التحويل بين الحسابات')" :subtitle="__('إيداع نقدية الصندوق في البنك، أو تزويد الصندوق بالفكة، أو التحويل بين البنوك والمحافظ — بسند مرقّم قابل للطباعة.')">
+<x-layouts.app :title="__('التحويل بين الحسابات')" :subtitle="\App\Platform\PosControls::words(__('إيداع نقدية الصندوق في البنك، أو تزويد الصندوق بالفكة، أو التحويل بين البنوك والمحافظ — بسند مرقّم قابل للطباعة.'), __('إيداع النقدية في البنك، أو التحويل بين البنوك والمحافظ — بسند مرقّم قابل للطباعة.'))">
     <x-slot:actions><button type="button" class="btn btn-primary" onclick="openForm('dlg-transfer', {transfer_date: '{{ now(config('app.display_timezone'))->toDateString() }}'})">+ {{ __('تحويل جديد') }}</button></x-slot:actions>
 
     {{-- أرصدة الحسابات: ضغطة على الحساب تفلتر تحويلاته --}}
@@ -50,7 +50,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="11" class="py-8 text-center text-slate-500">{{ __('لا توجد تحويلات في هذه الفترة.') }}</td></tr>
+                <x-empty-row cols="11">{{ __('لا توجد تحويلات في هذه الفترة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -65,7 +65,7 @@
         <div><label class="label">{{ __('التاريخ') }}</label><input name="transfer_date" type="date" class="input" max="{{ now(config('app.display_timezone'))->toDateString() }}" value="{{ old('transfer_date') }}"></div>
         <div><label class="label">{{ __('رقم العملية / المرجع') }}</label><input name="reference" class="input" dir="auto" maxlength="100" value="{{ old('reference') }}"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('ملاحظات') }}</label><input name="notes" class="input" maxlength="500" placeholder="{{ __('مثال: إيداع مبيعات يوم الخميس') }}" value="{{ old('notes') }}"></div>
-        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('يُسجَّل التحويل حركتين بنفس رقم السند (صادرة من المصدر وواردة إلى المستلم). وإذا كان الحساب نقدية صندوق عليه وردية مفتوحة، يدخل في حساب نقد الوردية.') }}</p>
+        <p class="sm:col-span-2 text-xs text-slate-500">{{ \App\Platform\PosControls::words(__('يُسجَّل التحويل حركتين بنفس رقم السند (صادرة من المصدر وواردة إلى المستلم). وإذا كان الحساب نقدية صندوق عليه وردية مفتوحة، يدخل في حساب نقد الوردية.'), __('يُسجَّل التحويل حركتين بنفس رقم السند (صادرة من المصدر وواردة إلى المستلم).')) }}</p>
     </x-form-dialog>
     <x-form-dialog id="dlg-cancel" :label="__('إلغاء سند')" :action="'#'">
         <div class="sm:col-span-2 text-sm">{{ __('السند:') }} <b id="cancelNo"></b><p class="mt-1 text-xs text-slate-500">{{ __('الإلغاء يعكس الحركتين (والرسوم) بحركات مقابلة، والسند يبقى في السجل.') }}</p></div>

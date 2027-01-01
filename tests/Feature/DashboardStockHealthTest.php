@@ -16,7 +16,7 @@ class DashboardStockHealthTest extends TestCase
     public function test_dashboard_stock_health_card_shows_items_running_out_and_dead_stock(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $loc = DB::table('locations')->whereIn('branch_id', $owner->branchIds())->value('id');
         [$fast, $slow] = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('has_variants', false)->where('is_active', true)->take(2)->get()->all();
         DB::table('stock_movements')->whereIn('product_id', [$fast->id, $slow->id])->delete();

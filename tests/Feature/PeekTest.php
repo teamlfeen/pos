@@ -22,7 +22,7 @@ class PeekTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_party_peek_shows_balance_and_open_documents(): void
@@ -63,7 +63,7 @@ class PeekTest extends TestCase
         $this->actingAs($this->owner)->get(route('products.show', $p))->assertRedirect(route('products', ['q' => $p->sku]));
         $this->actingAs($this->owner)->get(route('products'))->assertSee('data-peek="'.route('products.show', $p).'"', false);
 
-        $other = User::where('email', 'restaurant@sabeel.test')->first();
+        $other = User::where('email', 'restaurant@lfeen.test')->first();
         $this->actingAs($other)->get(route('products.show', $p), ['X-Peek' => '1'])->assertNotFound();
     }
 

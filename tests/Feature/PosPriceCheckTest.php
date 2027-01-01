@@ -22,7 +22,7 @@ class PosPriceCheckTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_pos_has_price_check_dialog_and_shortcut(): void

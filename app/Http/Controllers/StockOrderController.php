@@ -36,7 +36,8 @@ class StockOrderController extends Controller
             'type' => $type,
             'range' => $range,
             'locations' => $locations,
-            'products' => Product::where('establishment_id', $estId)->where('type', 'stock')->withCount('components')->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'cost', 'unit']),
+            'products' => Product::where('establishment_id', $estId)->where('type', 'stock')->withCount('components')->orderBy('name')->get(['id', 'public_id', 'name', 'sku', 'cost', 'unit', 'portions', 'batch_unit'])
+                ->map(fn ($p) => $p->setAttribute('unit', __(Product::unitLabel($p->unit)))),
         ]);
     }
 
@@ -52,6 +53,7 @@ class StockOrderController extends Controller
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
             'items.*.unit_cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'items.*.unit' => ['nullable', Rule::in(['batch'])], // الوحدة الكاملة للمُحضَّر المقسَّم (TAS-4024)
         ]);
         $order = $service->create($data['type'], $data, $request->user());
 

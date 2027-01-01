@@ -37,7 +37,7 @@ class ProductModifiersTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم الإضافات', 'owner_name' => 'سالم', 'email' => 'mods@food.test', 'phone' => '0501112255',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
         ])->assertRedirect();
@@ -104,7 +104,7 @@ class ProductModifiersTest extends TestCase
         $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), ['name' => 'x', 'options' => [['name' => 'أ'], ['name' => 'أ']]])->assertSessionHasErrors('options');
 
         // منشأة أخرى لا تعدّل المجموعة
-        $other = User::where('email', 'admin@sabeel.test')->first();
+        $other = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($other)->delete(route('restaurant.modifiers.destroy', $this->size))->assertNotFound();
         $this->actingAs($this->owner)->delete(route('restaurant.modifiers.destroy', $this->extras))->assertRedirect();
         $this->assertNull(ModifierGroup::find($this->extras->id));
@@ -219,5 +219,42 @@ class ProductModifiersTest extends TestCase
         $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), $body(['product_id' => $other->id, 'quantity' => '1']))->assertSessionHasErrors('options'); // من منشأة أخرى
         $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), $body(['product_id' => $this->product('R2')->id, 'quantity' => '0.5']))->assertSessionHasNoErrors();
         $this->assertEquals(0.5, (float) ModifierOption::where('product_id', $this->product('R2')->id)->value('quantity'));
+    }
+
+    public function test_an_option_replaces_a_recipe_ingredient_instead_of_adding_to_it(): void
+    {
+        // TAS-3963: لاتيه بوصفة (18 غ بن و180 مل حليب طازج)، و«حليب الشوفان» يحل محل الطازج بكميته في الوصفة
+        $raw = function (string $sku, string $name, string $unit, float $cost) {
+            $this->actingAs($this->owner)->post(route('products.store'), ['name' => $name, 'sku' => $sku, 'type' => 'stock', 'unit' => $unit, 'price' => 0, 'cost' => $cost, 'is_active' => 1, 'is_sellable' => 0])->assertSessionHasNoErrors();
+            $p = $this->product($sku);
+            app(\App\Services\StockService::class)->move($this->register->location_id, $p, 2000, 'manual_fill', null, $this->owner, $cost);
+
+            return $p;
+        };
+        [$beans, $milk, $oat] = [$raw('M1', 'حبوب إسبريسو', 'جرام', 0.12), $raw('M2', 'حليب طازج', 'مل', 0.006), $raw('M3', 'حليب الشوفان', 'مل', 0.014)];
+        $latte = Product::create(['establishment_id' => $this->owner->establishment_id, 'sku' => 'L1', 'name' => 'لاتيه', 'type' => 'made', 'price' => 18, 'cost' => 0, 'is_active' => true, 'is_sellable' => true]);
+        $latte->components()->attach([$beans->id => ['quantity' => 18], $milk->id => ['quantity' => 180]]);
+        $this->actingAs($this->owner)->post(route('restaurant.modifiers.store'), [
+            'name' => 'الحليب', 'required' => '1', 'max_select' => '1',
+            'options' => [['name' => 'طازج', 'price' => '', 'is_default' => '1'], ['name' => 'شوفان', 'price' => '3', 'product_id' => $oat->id, 'quantity' => '', 'replaces_id' => $milk->id]],
+            'products' => [$latte->id],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($milk->id, ModifierOption::whereKey($this->opt('شوفان'))->value('replaces_id'));
+
+        $r = $this->sell([
+            ['product_id' => $latte->id, 'quantity' => 2, 'modifiers' => [$this->opt('شوفان')]],
+            ['product_id' => $latte->id, 'quantity' => 1, 'modifiers' => [$this->opt('طازج')]],
+        ])->assertCreated();
+        $this->assertEquals([2000 - 54, 2000 - 180, 2000 - 360], [$this->level($beans), $this->level($milk), $this->level($oat)]);
+        $items = Invoice::with('items')->findOrFail($r->json('id'))->items;
+        $this->assertEquals(round(18 * 0.12 + 180 * 0.014, 4), round((float) $items[0]->unit_cost, 4)); // البن والشوفان، بلا الطازج
+        $this->assertEquals(round(18 * 0.12 + 180 * 0.006, 4), round((float) $items[1]->unit_cost, 4));
+
+        // البديل بلا خامة يخصمها، أو بخامة الوصفة نفسها: يُرفض
+        $group = ModifierGroup::where('name', 'الحليب')->firstOrFail();
+        $put = fn (array $o) => $this->actingAs($this->owner)->put(route('restaurant.modifiers.update', $group), ['name' => 'الحليب', 'required' => '1', 'max_select' => '1', 'is_active' => '1',
+            'options' => [['name' => 'طازج', 'is_default' => '1'], ['name' => 'شوفان'] + $o], 'products' => [$latte->id]]);
+        $put(['replaces_id' => $milk->id])->assertSessionHasErrors('options');
+        $put(['product_id' => $milk->id, 'replaces_id' => $milk->id])->assertSessionHasErrors('options');
     }
 }

@@ -30,7 +30,7 @@
                     <td class="text-center"><span @class(['badge whitespace-nowrap', 'badge-warn' => $r->isOpen(), 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' => ! $r->isOpen()])>{{ $r->isOpen() ? __('مفتوح') : __('مغلق') }}</span>@if ($r->isOpen() && $r->block_sales)<div class="mt-1 text-[11px] text-rose-600 dark:text-rose-400">{{ __('البيع موقوف') }}</div>@endif</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ __('لا توجد استدعاءات.') }}@if ($canEdit) {{ __('أنشئ استدعاءً عندما يبلّغك المورد أو الوكيل بعيب في صنف.') }}@endif</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد استدعاءات.') }}@if ($canEdit) {{ __('أنشئ استدعاءً عندما يبلّغك المورد أو الوكيل بعيب في صنف.') }}@endif</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -49,8 +49,8 @@
             <div><label class="label">{{ __('مبيع من تاريخ') }}</label><input type="date" name="sold_from" class="input"></div>
             <div><label class="label">{{ __('إلى تاريخ') }}</label><input type="date" name="sold_to" class="input"></div>
             <div class="fd-sec">{{ __('السبب والإجراء') }}</div>
-            <div><label class="label">{{ __('السبب') }}</label><select name="reason" class="input">@foreach (\App\Models\ProductRecall::REASONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-            <div><label class="label">{{ __('الإجراء للعميل') }}</label><select name="action" class="input">@foreach (\App\Models\ProductRecall::ACTIONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('السبب') }}</label><select required name="reason" class="input">@foreach (\App\Models\ProductRecall::REASONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('الإجراء للعميل') }}</label><select required name="action" class="input">@foreach (\App\Models\ProductRecall::ACTIONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label class="label">{{ __('وصف العيب') }}</label><textarea name="description" rows="2" class="input" placeholder="{{ __('مثال: ارتفاع حرارة البطارية أثناء الشحن') }}"></textarea></div>
             <div><label class="label">{{ __('الوكيل / المورد المسؤول') }}</label><select name="warranty_agent_id" class="input"><option value="">—</option>@foreach ($agents as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
             <div class="sm:col-span-2"><label class="label">{{ __('رسالة العميل') }}</label><textarea name="message" rows="4" class="input"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('المتغيرات:') }} {name} {product} {invoice} {action} {store}</p></div>

@@ -29,7 +29,7 @@ class PartyStatementLinkTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $this->client = Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'company', 'code' => 'C-STL', 'name' => 'شركة الكشف', 'address' => ['city' => 'الرياض', 'district' => 'الملز', 'street' => 'شارع الستين', 'building' => '4512', 'postal_code' => '12611'],  'vat_number' => '311111111100003',
             'phone' => '0551112244', 'is_customer' => true, 'payment_terms_days' => 15]);
@@ -121,7 +121,7 @@ class PartyStatementLinkTest extends TestCase
         $inv->update(['issued_at' => now()->subDays(40), 'due_date' => now()->subDays(25)->toDateString()]);
         $this->creditSale(60);
 
-        Sanctum::actingAs(User::where('email', 'cashier@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'cashier@lfeen.test')->first());
         $this->getJson('/api/v1/customers?'.http_build_query(['q' => 'الكشف']))->assertOk()->assertJsonPath('data.0.balance', 180);
         $res = $this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->assertOk()
             ->assertJsonPath('data.balance', 180)->assertJsonPath('data.overdue', 120)->assertJsonPath('data.payment_terms_days', 15)
@@ -137,7 +137,7 @@ class PartyStatementLinkTest extends TestCase
         $this->assertSame($link['statement_url'], $this->postJson('/api/v1/customers/'.$this->client->public_id.'/statement-link')->json('data.statement_url'));
         $this->assertNotSame($link['statement_url'], $this->postJson('/api/v1/customers/'.$this->client->public_id.'/statement-link', ['renew' => true])->json('data.statement_url'));
 
-        Sanctum::actingAs(User::where('email', 'employee@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'employee@lfeen.test')->first());
         $this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->assertForbidden();
     }
 }

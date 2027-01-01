@@ -1,0 +1,3 @@
+{{-- دائرة أيقونة التواصل بلون المنصة الرسمي (TAS-3059): $icon، و$size للدائرة، و$iconClass للشعار. الوسائل العامة بلون محايد --}}
+@php $bg = \App\Support\SocialBrand::style($icon); @endphp
+<span @class(['social-badge grid shrink-0 place-items-center rounded-full shadow-sm ring-1 ring-black/5 dark:ring-white/15', $size ?? 'size-9', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => ! $bg]) @if ($bg) style="{{ $bg }}" @endif data-brand="{{ $icon }}">@include('store.social-icon', ['icon' => $icon, 'class' => $iconClass ?? 'size-[55%]', 'svgStyle' => \App\Support\SocialBrand::iconStyle($icon)])</span>

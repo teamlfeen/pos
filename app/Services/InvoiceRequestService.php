@@ -48,7 +48,8 @@ class InvoiceRequestService
                 'unit_id' => ! empty($i['unit_id']) ? (int) $i['unit_id'] : null,
                 'quantity' => (float) $i['quantity'],
                 'discount' => isset($i['discount']) ? (float) $i['discount'] : 0,
-            ] + ($withPrices && isset($i['price']) ? ['price' => (float) $i['price']] : []), $data['items']),
+            ] + ($withPrices && isset($i['price']) ? ['price' => (float) $i['price']] : [])
+              + ($withPrices && filled($i['desc'] ?? null) ? ['desc' => mb_substr((string) $i['desc'], 0, 600)] : []), $data['items']), // وصف السطر (أجرة أمر الشغل: الفحص والملاحظات)
             'notes' => $data['notes'] ?? null,
         ]);
     }
@@ -68,7 +69,8 @@ class InvoiceRequestService
                 'items' => array_map(fn ($i) => isset($overrides['serials'][(int) $i['product_id']]) ? $i + ['serials' => $overrides['serials'][(int) $i['product_id']]] : $i, $locked->items),
                 'payments' => $payments,
                 'notes' => $work ? null : $locked->notes, // أمر الشغل يظهر سطرًا رئيسيًا فلا يتكرر في الملاحظة
-            ], $cashier, ['invoice_request_id' => $locked->id] + ($work ? ['meta' => ['work_order' => $work->invoiceMeta()]] : []));
+                // تأكيد الكاشير للبيع بأقل من التكلفة (TAS-3219)، كما في البيع المباشر
+            ] + (array_key_exists('below_cost_ok', $overrides) ? ['below_cost_ok' => (bool) $overrides['below_cost_ok']] : []), $cashier, ['invoice_request_id' => $locked->id] + ($work ? ['meta' => ['work_order' => $work->invoiceMeta()]] : []));
 
             $locked->update(['status' => 'accepted', 'processed_by' => $cashier->id, 'processed_at' => now(), 'invoice_id' => $invoice->id]);
             StaffUpdate::send($locked->requester, $cashier, new StaffUpdate('invoice_request.accepted', 'تم تحصيل طلب الفاتورة '.$locked->number,
@@ -80,10 +82,7 @@ class InvoiceRequestService
 
     public function reject(InvoiceRequest $request, string $reason, User $cashier): InvoiceRequest
     {
-        if ($request->status !== 'pending') {
-            throw ValidationException::withMessages(['request' => __('الطلب تمت معالجته مسبقًا.')]);
-        }
-        $request->update(['status' => 'rejected', 'processed_by' => $cashier->id, 'processed_at' => now(), 'reject_reason' => $reason]);
+        $request = $this->pending($request, __('الطلب تمت معالجته مسبقًا.'), fn ($r) => $r->update(['status' => 'rejected', 'processed_by' => $cashier->id, 'processed_at' => now(), 'reject_reason' => $reason]));
         StaffUpdate::send($request->requester, $cashier, new StaffUpdate('invoice_request.rejected', 'رُفض طلب الفاتورة '.$request->number, 'السبب: '.$reason.' — '.$cashier->name, 'invoice_request', $request->id, 'bad'));
 
         return $request;
@@ -91,11 +90,24 @@ class InvoiceRequestService
 
     public function cancel(InvoiceRequest $request, User $user): InvoiceRequest
     {
-        if ($request->status !== 'pending' || $request->requested_by !== $user->id) {
+        if ($request->requested_by !== $user->id) {
             throw ValidationException::withMessages(['request' => __('لا يمكن إلغاء هذا الطلب.')]);
         }
-        $request->update(['status' => 'cancelled', 'processed_at' => now()]);
 
-        return $request;
+        return $this->pending($request, __('لا يمكن إلغاء هذا الطلب.'), fn ($r) => $r->update(['status' => 'cancelled', 'processed_at' => now()]));
+    }
+
+    /** الرفض والإلغاء يقفلان الطلب ويعيدان فحصه، فلا يكتبان فوق طلب حصّله الكاشير في اللحظة نفسها وصدرت فاتورته */
+    private function pending(InvoiceRequest $request, string $message, \Closure $change): InvoiceRequest
+    {
+        return DB::transaction(function () use ($request, $message, $change) {
+            $locked = InvoiceRequest::whereKey($request->id)->lockForUpdate()->first();
+            if ($locked->status !== 'pending') {
+                throw ValidationException::withMessages(['request' => $message]);
+            }
+            $change($locked);
+
+            return $locked;
+        });
     }
 }

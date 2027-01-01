@@ -57,7 +57,17 @@ class StockOrderService
             foreach ($items as $i) {
                 $product = $products[$i['product_id']];
                 $qty = (float) $i['quantity'];
+                // بالوحدة الكاملة للمُحضَّر المقسَّم (TAS-4024): كيكتان = 16 قطعة في الرصيد، والتكلفة المكتوبة للكيكة تُقسم على القطع
+                if ($batch = ($i['unit'] ?? null) === 'batch' && $product->portions) {
+                    $qty *= $product->portions;
+                    if (isset($i['unit_cost']) && $i['unit_cost'] !== '') {
+                        $i['unit_cost'] = (float) $i['unit_cost'] / $product->portions;
+                    }
+                }
                 $line = ['product_id' => $product->id, 'name' => $product->name, 'quantity' => $qty];
+                if ($batch) {
+                    $line['batch'] = ['quantity' => (float) $i['quantity'], 'unit' => $product->batch_unit, 'portion' => Product::unitLabel($product->unit)];
+                }
 
                 if ($type === 'fill') {
                     $cost = isset($i['unit_cost']) && $i['unit_cost'] !== '' ? (float) $i['unit_cost'] : (float) $product->cost;
@@ -71,9 +81,11 @@ class StockOrderService
                     $cost = 0;
                     $line['components'] = [];
                     foreach ($product->components as $c) {
-                        $need = round($qty * (float) $c->pivot->quantity, 4);
+                        // الكمية بلا تقريب من الوصفة الكاملة: 16 قطعة من كيكة وصفتها 1 كجم دقيق لكل 8 = 2 كجم بالضبط
+                        $per = $product->perUnit($c);
+                        $need = round($qty * $per, 4);
                         $this->stock->move($location->id, $c, -$need, 'production_use', $order, $user);
-                        $cost += (float) $c->cost * (float) $c->pivot->quantity;
+                        $cost += (float) $c->cost * $per;
                         $line['components'][] = ['product_id' => $c->id, 'name' => $c->name, 'quantity' => $need];
                     }
                     $this->stock->move($location->id, $product, $qty, 'production', $order, $user, $cost);

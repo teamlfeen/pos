@@ -110,8 +110,11 @@ class PriceList extends Model
                 return ['price' => $value($r, $factor, $base), 'source' => 'item'];
             }
         }
-        if ($product->category_id && ($r = $pick($items->where('category_id', $product->category_id)->whereNull('product_id'), $qty * $factor))) {
-            return ['price' => $this->adjusted($base, (float) $r->adjust_pct), 'source' => 'category'];
+        // قاعدة التصنيف: الأقرب في سلسلة أسلافه (التصنيف نفسه ثم أبوه…)، فقاعدة التصنيف الأب تشمل فروعه (TAS-2798)
+        foreach ($product->categoryTreeIds() as $catId) { // ثم التصنيفات الإضافية وأسلافها (TAS-3751)
+            if ($r = $pick($items->where('category_id', $catId)->whereNull('product_id'), $qty * $factor)) {
+                return ['price' => $this->adjusted($base, (float) $r->adjust_pct), 'source' => 'category'];
+            }
         }
         if ($this->adjust_pct != 0) {
             return ['price' => $this->adjusted($base, $this->adjust_pct), 'source' => 'list'];

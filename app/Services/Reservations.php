@@ -18,10 +18,10 @@ class Reservations
             ->when($exceptQuotationId, fn ($w, $id) => $w->where('q.id', '!=', $id))
             ->groupBy('i.product_id')->selectRaw('i.product_id, SUM((i.quantity - i.delivered_quantity) * i.unit_factor) qty')
             ->pluck('qty', 'product_id');
-        // طلبات المتجر الإلكتروني: من القبول لين تنفوتر أو تنلغي
+        // طلبات المتجر الإلكتروني: من الحجز حتى تُفوتر أو تُلغى
         $online = DB::table('online_order_items as i')->join('online_orders as o', 'o.id', '=', 'i.online_order_id')
-            // طلب المتجر الخارجي (زد/سلة) بيع هناك، فيحجز من وصوله؛ طلب متجرنا يحجز بعد القبول
-            ->where(fn ($w) => $w->whereIn('o.status', \App\Models\OnlineOrder::HOLDING)->orWhere(fn ($n) => $n->where('o.status', 'new')->whereNotNull('o.source')))
+            // طلب المتجر الخارجي (زد/سلة) بيع هناك، فيحجز من وصوله؛ وطلب متجرنا يحجز من وصوله إن كان المتجر يحجز عند الطلب (holds_stock)، وإلا بعد القبول
+            ->where(fn ($w) => $w->whereIn('o.status', \App\Models\OnlineOrder::HOLDING)->orWhere(fn ($n) => $n->where('o.status', 'new')->where(fn ($h) => $h->whereNotNull('o.source')->orWhere('o.holds_stock', true))))
             ->whereNull('o.invoice_id')->where('o.location_id', $locationId)
             ->when($productIds !== null, fn ($w) => $w->whereIn('i.product_id', $productIds))
             ->when($exceptOnlineOrderId, fn ($w, $id) => $w->where('o.id', '!=', $id))

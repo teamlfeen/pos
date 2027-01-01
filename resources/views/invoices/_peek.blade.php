@@ -68,6 +68,7 @@
             </div>
         </section>
     @endif
+    @foreach (\App\Services\FreeItems::lines($invoice) as $f)<div class="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"><span class="text-slate-500">{{ __('مجانًا:') }}</span> @if ($f['for']){{ $f['for'] }}: @endif{{ implode('، ', $f['items']) }}</div>@endforeach
     @if ($invoice->notes)<div class="whitespace-pre-line rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"><span class="text-slate-500">{{ __('ملاحظة:') }}</span> {{ $invoice->notes }}</div>@endif
 
     <x-slot:actions>

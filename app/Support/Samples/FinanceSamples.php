@@ -17,6 +17,7 @@ use App\Models\LedgerAccount;
 use App\Models\Party;
 use App\Models\RegisterSession;
 use App\Models\User;
+use App\Support\Barcode;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -73,8 +74,8 @@ class FinanceSamples
             'public_id' => self::id(), 'voucher_number' => 'RV-2026-000045', 'voucher_token' => Str::random(40), 'direction' => 'in',
             'method' => 'cash', 'amount' => 1250, 'reference' => null, 'description' => __('سداد فواتير شهر نوفمبر'),
             'allocations' => [
-                ['number' => 'INV-2026-000098', 'date' => $date(40), 'due' => $date(10), 'open' => 850, 'applied' => 850],
-                ['number' => 'INV-2026-000117', 'date' => $date(12), 'due' => $date(-18), 'open' => 600, 'applied' => 300],
+                ['number' => '1-000098', 'date' => $date(40), 'due' => $date(10), 'open' => 850, 'applied' => 850],
+                ['number' => '1-000117', 'date' => $date(12), 'due' => $date(-18), 'open' => 600, 'applied' => 300],
             ],
             'cancelled_at' => null,
         ]);
@@ -100,9 +101,9 @@ class FinanceSamples
         $d->created_at = now()->subDays(5);
         $use = (new CustomerDepositUse)->forceFill(['kind' => 'invoice', 'amount' => 400, 'vat' => round(400 * $rate / (100 + $rate), 2), 'note' => null]);
         $use->created_at = now()->subDay();
-        $use->setRelation('invoice', (new Invoice)->forceFill(['number' => 'INV-2026-000123']))->setRelation('creditNote', null)->setRelation('user', $user);
+        $use->setRelation('invoice', (new Invoice)->forceFill(['number' => '1-000123']))->setRelation('creditNote', null)->setRelation('user', $user);
         $d->setRelation('party', self::party())->setRelation('branch', $branch)->setRelation('user', $user)
-            ->setRelation('invoice', $rate > 0 ? (new Invoice)->forceFill(['number' => 'INV-2026-000119']) : null)
+            ->setRelation('invoice', $rate > 0 ? (new Invoice)->forceFill(['number' => '1-000119']) : null)
             ->setRelation('uses', collect([$use]));
         $receipt = (new CashMovement)->forceFill(['method' => 'cash', 'reference' => null]);
         $receipt->setRelation('terminal', null)->setRelation('financialAccount', null);
@@ -133,13 +134,13 @@ class FinanceSamples
         $day = fn (int $days) => now($tz)->subDays($days)->startOfDay()->tz(config('app.timezone'));
         $rows = collect([
             ['date' => $day(45), 'doc' => '—', 'url' => null, 'desc' => __('رصيد افتتاحي'), 'debit' => 0, 'credit' => 0, 'balance' => 500.0, 'opening' => true],
-            ['date' => $day(40), 'doc' => 'INV-2026-000098', 'url' => null, 'desc' => __('فاتورة مبيعات آجلة'), 'debit' => 850.0, 'credit' => 0, 'balance' => 1350.0],
-            ['date' => $day(12), 'doc' => 'INV-2026-000117', 'url' => null, 'desc' => __('فاتورة مبيعات آجلة'), 'debit' => 1000.0, 'credit' => 0, 'balance' => 2350.0],
+            ['date' => $day(40), 'doc' => '1-000098', 'url' => null, 'desc' => __('فاتورة مبيعات آجلة'), 'debit' => 850.0, 'credit' => 0, 'balance' => 1350.0],
+            ['date' => $day(12), 'doc' => '1-000117', 'url' => null, 'desc' => __('فاتورة مبيعات آجلة'), 'debit' => 1000.0, 'credit' => 0, 'balance' => 2350.0],
             ['date' => $day(3), 'doc' => 'RV-2026-000045', 'url' => null, 'desc' => __('سند قبض نقدًا'), 'debit' => 0, 'credit' => 1100.0, 'balance' => 1250.0],
         ]);
         $aging = ['overdue' => 250.0, 'docs' => [
-            ['number' => 'INV-2026-000098', 'date' => now($tz)->subDays(40)->format('Y-m-d'), 'due' => now($tz)->subDays(10)->format('Y-m-d'), 'open' => 250.0, 'days' => 10],
-            ['number' => 'INV-2026-000117', 'date' => now($tz)->subDays(12)->format('Y-m-d'), 'due' => now($tz)->addDays(18)->format('Y-m-d'), 'open' => 1000.0, 'days' => -18],
+            ['number' => '1-000098', 'date' => now($tz)->subDays(40)->format('Y-m-d'), 'due' => now($tz)->subDays(10)->format('Y-m-d'), 'open' => 250.0, 'days' => 10],
+            ['number' => '1-000117', 'date' => now($tz)->subDays(12)->format('Y-m-d'), 'due' => now($tz)->addDays(18)->format('Y-m-d'), 'open' => 1000.0, 'days' => -18],
         ]];
 
         return view('parties.public-statement', [
@@ -188,6 +189,12 @@ class FinanceSamples
                 'card' => ['in' => 2185.00, 'out' => 0.0, 'net' => 2185.00],
                 'transfer' => ['in' => 300.00, 'out' => 0.0, 'net' => 300.00],
             ],
+            'payments' => [
+                ['key' => 'cash:', 'method' => 'cash', 'label' => __('نقد'), 'sales' => 1365.00, 'refunds' => 115.00, 'net' => 1250.00, 'count' => 15],
+                ['key' => 'card:', 'method' => 'card', 'label' => __('مدى'), 'sales' => 2185.00, 'refunds' => 0.0, 'net' => 2185.00, 'count' => 27],
+                ['key' => 'transfer:', 'method' => 'transfer', 'label' => __('تابي'), 'sales' => 300.00, 'refunds' => 0.0, 'net' => 300.00, 'count' => 1],
+            ],
+            'movements' => [['category' => 'expense', 'label' => __('مصروف'), 'in' => 0.0, 'out' => 35.0, 'count' => 1]],
             'terminals' => [['id' => null, 'terminal' => __('جهاز الشبكة 1'), 'tid' => '60012345', 'in' => 2185.00, 'out' => 0.0, 'count' => 27]],
             'opening_cash' => 500.0, 'expected_cash' => 1750.0, 'difference' => -5.0,
             'denominations' => [
@@ -198,6 +205,7 @@ class FinanceSamples
         $back = route('print-templates.index', ['doc' => 'z_report']);
 
         return view('sessions.z-report', ['session' => $session, 'est' => $est, 'forPdf' => false, 'summary' => $summary,
-            'width' => $format === '58' ? 58 : 80, 'pdfUrl' => $back, 'backUrl' => $back]);
+            'width' => $format === '58' ? 58 : 80, 'pdfUrl' => $back, 'backUrl' => $back,
+            'number' => 'Z-POS1-00128', 'barcode' => Barcode::code128DataUri('Z-POS1-00128', 40)]);
     }
 }

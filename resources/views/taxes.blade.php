@@ -24,6 +24,20 @@
         </form>
     </div>
 
+    @if ($registered)
+        {{-- العربون: سند قبض فقط والفاتورة الضريبية عند البيع، أو فاتورة دفعة مقدمة عند القبض (TAS-3032) --}}
+        <form method="POST" action="{{ route('taxes.prepayments') }}" class="card mb-4 !p-4" id="prepayments" data-prepayment-invoice="{{ $est->prepayment_invoice ? 1 : 0 }}">
+            @csrf @method('PUT')
+            <div class="text-xs font-medium text-slate-500">{{ __('الدفعات المقدمة (العربون)') }}</div>
+            <div class="mt-2 grid gap-2 lg:grid-cols-2">
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="prepayment_invoice" value="0" class="mt-1" @checked(! $est->prepayment_invoice) onchange="this.form.submit()">
+                    <span><b>{{ __('سند قبض فقط، والفاتورة الضريبية عند البيع') }}</b><span class="block text-xs text-slate-500">{{ __('يُصدر للعربون سند قبض بلا ضريبة ولا رمز QR. وعند البيع تصدر فاتورة ضريبية بكامل المبلغ وضريبته، ويُخصم العربون منها كطريقة دفع.') }}</span></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="prepayment_invoice" value="1" class="mt-1" @checked($est->prepayment_invoice) onchange="this.form.submit()">
+                    <span><b>{{ __('فاتورة ضريبية للدفعة المقدمة عند القبض') }}</b><span class="block text-xs text-slate-500">{{ __('تصدر فاتورة دفعة مقدمة تُبلَّغ للهيئة، وتُستحق ضريبتها وقت القبض، ثم تخصمها الفاتورة النهائية. اخترها إن طلبها محاسبك.') }}</span></span></label>
+            </div>
+        </form>
+    @endif
+
     <div class="mb-3 flex items-center justify-between">
         <p class="text-sm text-slate-500">{{ __('كل صنف يأخذ نوع ضريبته (أو الافتراضي). وتُحفظ الفئة وسبب الإعفاء على سطر الفاتورة وتُرسل إلى الهيئة كما هي، وتظهر في الإقرار الضريبي.') }}</p>
     </div>
@@ -55,7 +69,7 @@
     <x-form-dialog id="dlg-tax" :label="__('نوع ضريبة')" :action="route('taxes.store')">
         <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required placeholder="{{ __('مثلًا: نسبة صفرية — أدوية') }}"></div>
         <div><label class="label">{{ __('الفئة') }}</label>
-            <select name="category" class="input" data-on-open onchange="taxCategory(this)">@foreach (TaxRate::CATEGORIES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+            <select required name="category" class="input" data-on-open onchange="taxCategory(this)">@foreach (TaxRate::CATEGORIES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
         </div>
         <div data-rate><label class="label">{{ __('النسبة %') }}</label><input name="rate" type="number" step="0.01" min="0" max="100" class="input" dir="ltr"></div>
         <div data-reason class="sm:col-span-2"><label class="label">{{ __('سبب الإعفاء المعتمد من الهيئة') }}</label>

@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Activity;
+use App\Models\Establishment;
+use App\Platform\PosControls;
 use App\Models\Role;
 
 /**
@@ -37,12 +40,12 @@ class Permissions
         'destroy' => 'delete', 'remove' => 'delete', 'revoke' => 'delete',
         'approve' => 'approve', 'reject' => 'approve', 'accept' => 'approve', 'decide' => 'approve', 'confirm' => 'approve', 'settle' => 'approve', 'reverse' => 'approve', 'reopen' => 'approve', 'receive' => 'approve', 'release-deliver' => 'approve', 'activate' => 'approve',
         'cancel' => 'cancel', 'cancel-request' => 'cancel', 'withdraw-cancel' => 'cancel',
-        'print' => 'print', 'pdf' => 'print', 'voucher' => 'print', 'label' => 'print', 'print-list' => 'print', 'test-print' => 'print', 'release-slip' => 'print', 'slips' => 'print', 'zatca-xml' => 'print', 'qr' => 'print', 'get' => 'print',
+        'print' => 'print', 'pdf' => 'print', 'voucher' => 'print', 'label' => 'print', 'print-list' => 'print', 'test-print' => 'print', 'release-slip' => 'print', 'slips' => 'print', 'zatca-xml' => 'print', 'qr' => 'print', 'get' => 'print', 'email' => 'print',
         'export' => 'export', 'template' => 'export', 'sample' => 'export', 'errors' => 'export',
     ];
 
     /** مسارات متاحة لكل مستخدم داخل حسابه (لوحة التحكم، والملف الشخصي، والإشعارات…) */
-    public const OPEN = ['dashboard', 'logout', 'me', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password'];
+    public const OPEN = ['dashboard', 'logout', 'me', 'community', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'referrals', 'password', 'payment-attachments', 'onboarding', 'print-jobs', 'parties.quick', 'desktop-link', 'desktop-app', 'icons'];
 
     /**
      * القسم ← [التسمية، الصفحات]. الصفحة ← [التسمية، بادئات المسارات، الصلاحيات القديمة (أيٌّ منها؛ null = كل الأدوار)،
@@ -60,27 +63,60 @@ class Permissions
             'quotations' => ['عروض الأسعار وأوامر البيع', ['quotations', 'pos.orders'], ['quote', 'sell']],
             'deposits' => ['العربون والدفعات المقدمة', ['deposits'], ['sell', 'manage-cash']],
             'gift-cards' => ['بطاقات الهدايا والقسائم', ['gift-cards'], ['sell', 'manage-cash', 'settings']],
-            'kitchen' => ['شاشة المطبخ', ['kitchen', 'restaurant.tickets', 'restaurant.sold-out'], ['kitchen', 'sell']],
-            'restaurant-orders' => ['طلبات المطعم', ['restaurant.orders', 'restaurant.requests'], ['sell']],
+            'kitchen' => ['شاشة المطبخ', ['kitchen', 'restaurant.tickets', 'restaurant.sold-out', 'order-labels'], ['kitchen', 'sell']],
+            'restaurant-orders' => ['طلبات المطعم', ['restaurant.orders', 'restaurant.requests', 'restaurant.changes'], ['sell']],
+            'delivery-orders' => ['طلبات تطبيقات التوصيل', ['restaurant.delivery'], ['sell']],
         ]],
         'orders' => ['الطلبات', [
             'online-orders' => ['طلبات المتجر الإلكتروني', ['online-orders'], ['sell', 'manage-cash'], [
                 'deliver' => 'توصيل الطلبات (مندوب: التسليم والتحصيل)',
             ]],
+            'menu-orders' => ['طلبات المنيو', ['menu-orders'], ['sell']],
             'invoice-requests' => ['طلبات الفواتير', ['invoice-requests'], ['request-invoice', 'sell']],
             'transfer-requests' => ['طلبات التحويل', ['transfer-requests'], ['stock', 'request-purchase']],
             'purchase-requests' => ['طلبات الشراء الداخلية', ['purchase-requests'], ['request-purchase', 'purchase'], [], ['approve' => 'purchase']],
         ]],
         'customers' => ['العملاء والعروض', [
-            'parties' => ['العملاء والموردون', ['customers', 'suppliers', 'parties'], null, [
+            'parties' => ['العملاء والموردون', ['customers', 'suppliers', 'parties'], ['sell', 'quote', 'return', 'purchase', 'collect', 'deliver', 'manage-cash', 'reports', 'settings'], [
                 'collect' => 'تحصيل دفعات العملاء من التطبيق (النقد عهدة على المحصّل)',
             ]],
             'price-lists' => ['قوائم الأسعار والمجموعات', ['price-lists', 'customer-groups'], ['settings']],
             'promotions' => ['العروض الترويجية والأهداف', ['promotions', 'sales-targets'], ['settings']],
+            'influencers' => ['المؤثرون والتسويق بالعمولة', ['influencers'], ['settings']],
+            'mail' => ['البريد الإلكتروني (الوارد والمرسل)', ['mail'], ['sell', 'quote', 'purchase', 'settings']],
+            'inbox' => ['المراسلة مع العملاء', ['inbox'], ['sell', 'settings']],
         ]],
         'service' => ['الصيانة والضمان', [
             'work-orders' => ['أوامر الشغل', ['work-orders'], ['sell', 'request-invoice', 'settings']],
             'warranty' => ['الضمانات والوكلاء', ['warranty'], ['sell', 'stock']],
+        ]],
+        'rental' => ['إيجار المعدات', [
+            'rentals' => ['عقود الإيجار وتقويم التوفر', ['rentals'], ['sell']],
+            'rental-items' => ['المعدات وأسعارها وإعدادات الإيجار', ['rentals.items', 'rentals.settings'], ['stock', 'settings']],
+            'vehicles' => ['السيارات: المواصفات والفئات والصور والمزايا', ['vehicles'], ['stock']],
+            'vehicle-settings' => ['مواصفات السيارات والتمويل والعربون', ['vehicles.settings'], ['settings']],
+            'gifting' => ['الهدايا والورد: جدول التوصيل وبطاقات الإهداء وصورة التسليم', ['gifting'], ['sell']],
+            'gifting-settings' => ['إعدادات الهدايا والمناسبات', ['gifting.settings'], ['settings']],
+            'appointments' => ['حجز المواعيد: التقويم والحضور وإعادة الجدولة', ['appointments'], ['sell']],
+            'appointment-settings' => ['الخدمات ومقدموها وسياسة الحجز', ['appointments.setup'], ['settings']],
+            'lab' => ['المختبر والأشعة: الطلبات والعينات والنتائج والتسليم', ['lab'], ['sell']],
+            'discount-cards' => ['بطاقات الخصم: الإصدار والتجديد والاستخدام', ['discount-cards'], ['sell']],
+            'discount-network' => ['شبكة الشركاء ومزاياهم والفئات والخطط', ['discount-cards.network'], ['settings']],
+            'gym' => ['النادي الرياضي: المشتركون والتجميد والتعويض والدخول', ['gym'], ['sell']],
+            'gym-settings' => ['باقات النادي الرياضي وإعداداته', ['gym.plans', 'gym.settings', 'gym.portal.design'], ['settings']],
+            'lab-catalog' => ['دليل الفحوص والقيم المرجعية والباقات', ['lab.catalog'], ['settings']],
+            'medical' => ['المجمع الطبي: المرضى والزيارات والموافقات والفوترة بالتأمين', ['medical'], ['sell']],
+            'medical-setup' => ['العيادات والأطباء وشركات التأمين وفئاتها', ['medical.setup'], ['settings']],
+            'medical-claims' => ['مطالبات التأمين الطبي وسدادها', ['medical.claims'], ['manage-cash', 'reports']],
+        ]],
+        'courier' => ['الشحن والتوصيل', [
+            'courier-shipments' => ['الشحنات: الإنشاء والبوليصة والحالة', ['courier.shipments'], ['deliver']],
+            'courier-sorting' => ['الفرز: المسح في المحطات وكشوف التحميل', ['courier.scan', 'courier.manifests'], ['stock', 'deliver']],
+            'courier-runs' => ['جولات المندوبين والتسليم', ['courier.runs'], ['deliver']],
+            'courier-network' => ['شبكة الشحن: الفروع ومراكز الفرز ونقاط الاستلام والخزائن', ['courier.network'], ['settings']],
+            'courier-merchants' => ['التجار: ربط متاجرهم بمفتاح', ['courier.merchants'], ['settings']],
+            'courier-remittances' => ['تسوية التجار: كشوف المحصَّل ودفعها', ['courier.remittances'], ['settings']],
+            'courier-setup' => ['أنواع الشحن وقوائم الأسعار', ['courier.types', 'courier.rates'], ['settings']],
         ]],
         'stock' => ['المخزون', [
             'products' => ['الأصناف', ['products', 'categories', 'pos.products', 'stock-planning'], null, [
@@ -91,6 +127,7 @@ class Permissions
             'stock-orders' => ['التعبئة والإنتاج والإتلاف', ['stock-orders'], ['stock-orders']],
             'labels' => ['ملصقات الباركود', ['labels'], ['stock', 'purchase']],
             'serials' => ['الأرقام التسلسلية', ['serials'], ['stock', 'sell']],
+            'digital' => ['المنتجات الرقمية', ['digital'], ['stock', 'sell']],
             'batches' => ['الدفعات والصلاحية', ['batches'], ['stock']],
             'recalls' => ['استدعاء المنتجات', ['recalls'], ['stock', 'sell']],
         ]],
@@ -99,6 +136,7 @@ class Permissions
             'purchases' => ['فواتير المشتريات', ['purchases'], ['purchase']],
             'smart-reorder' => ['الطلبيات الذكية', ['smart-reorder'], ['purchase']],
             'seasonality' => ['موسمية المبيعات', ['seasonality'], ['purchase', 'stock']],
+            'stock-turnover' => ['دوران المخزون', ['stock-turnover'], ['stock', 'purchase']],
         ]],
         'cash' => ['الصندوق', [
             'sessions' => ['الورديات', ['sessions'], null, [], ['edit' => 'open-registers']],
@@ -108,13 +146,14 @@ class Permissions
             'account-transfers' => ['التحويل بين الحسابات', ['account-transfers'], ['manage-cash']],
         ]],
         'accounting' => ['المحاسبة', [
-            'accounting' => ['النظرة المحاسبية والقوائم المالية', ['accounting.home', 'accounting.income', 'accounting.balance-sheet', 'accounting.trial-balance', 'accounting.statement', 'accounting.rebuild', 'accounting.lock'], ['accounting']],
+            'accounting' => ['النظرة المحاسبية والقوائم المالية', ['accounting.home', 'accounting.income', 'accounting.balance-sheet', 'accounting.trial-balance', 'accounting.statement', 'accounting.rebuild', 'accounting.lock', 'accounting.lfeen-points'], ['accounting']],
             'journal' => ['دفتر اليومية والقيود', ['accounting.journal', 'accounting.entries'], ['accounting']],
             'chart' => ['دليل الحسابات ومراكز التكلفة', ['accounting.chart', 'accounting.accounts', 'accounting.cost-centers'], ['accounting']],
             'budgets' => ['الموازنات', ['accounting.budgets'], ['accounting']],
             'vat' => ['الإقرار الضريبي', ['accounting.vat'], ['accounting']],
             'assets' => ['الأصول الثابتة', ['accounting.assets'], ['accounting']],
             'prepaids' => ['المصروفات المقدمة', ['accounting.prepaids'], ['accounting']],
+            'branch_costs' => ['ربح الفروع ودفع إيجارها وفواتير خدماتها', ['accounting.branch-profit', 'branch-lease-payments', 'branch-utilities.bills'], ['accounting']],
             'years' => ['السنوات المالية', ['accounting.years'], ['accounting']],
         ]],
         'hr' => ['الموارد البشرية', [
@@ -139,19 +178,40 @@ class Permissions
             ]],
         ]],
         'settings' => ['الإعدادات', [
-            'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches'], ['settings']],
+            'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'branch-leases', 'branch-utilities', 'domains', 'domain-ownership', 'branches-page-settings', 'sales-policies', 'payout-account', 'legal-request', 'activity-access'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
-            'financial-accounts' => ['الحسابات المالية', ['accounts'], ['settings']],
-            'print-templates' => ['الطباعة والقوالب', ['print-templates'], ['settings']],
+            'fill-documents' => ['تعبئة المستندات والاتفاقيات وقوالبها', ['fill-documents'], null],
+            'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
+            'display-screens' => ['شاشات العرض الإعلانية', ['display-screens'], ['settings']],
+            'customer-screen' => ['شاشة العميل', ['customer-screen'], ['settings']],
+            'desktop' => ['تطبيق سطح المكتب', ['desktop'], ['settings']],
+            'pos-favorites' => ['الأصناف المثبتة في نقطة البيع', ['pos-favorites'], ['settings']],
+            'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
+            'print-templates' => ['الطباعة والقوالب', ['print-templates', 'label-templates'], ['settings']],
+            'printers' => ['الطابعات وسجل الطباعة', ['printers'], ['settings']],
+            'mail-accounts' => ['ربط البريد الإلكتروني', ['mail-accounts'], ['settings']],
             'custom-fields' => ['الحقول الإضافية', ['custom-fields'], ['settings']],
             'taxes' => ['الضرائب', ['taxes'], ['settings']],
+            'tourist' => ['وضع السائح', ['tourist'], ['settings']],
+            'appearance' => ['تخصيص المظهر', ['appearance'], ['settings']],
+            'ai-assistants' => ['المساعدات الذكية', ['ai-assistants', 'mcp.oauth'], ['settings']],
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],
             'addons' => ['الإضافات', ['addons'], ['settings']],
-            'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],
+            'message-credits' => ['رصيد الرسائل', ['message-credits'], ['settings']],
+            'service-wallet' => ['رصيد الخدمات', ['service-wallet'], ['settings']],
+            'platform-services' => ['خدمات المنصة (الإعلان والترويج)', ['platform-services'], ['settings']],
+            'support' => ['دعم المنصة (تذاكر الدعم)', ['support'], ['settings']],
+            'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings'], [
+                'store-code' => 'الكود الخاص في المتجر: CSS أو JavaScript (المحرر المرئي ← تخصيص متقدم)',
+            ]],
+            'shipping' => ['الشحن والتوصيل', ['shipping'], ['settings']],
+            'online-payments' => ['الدفع الإلكتروني', ['online-payments'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],
-            'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty'], ['settings']],
+            'developers' => ['الواجهة البرمجية: المفاتيح والتطبيقات ونقاط Webhooks وسجل الطلبات', ['developers', 'oauth-apps'], ['settings']],
+            'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty', 'parties.cashback'], ['settings']],
             'imports' => ['استيراد البيانات', ['imports'], null],
-            'restaurant' => ['الطاولات وأقسام المطبخ والإضافات', ['restaurant.tables', 'restaurant.stations', 'restaurant.modifiers'], ['settings']],
+            'restaurant' => ['الطاولات وأقسام المطبخ والإضافات والمنيو الإلكتروني', ['restaurant.tables', 'restaurant.stations', 'restaurant.modifiers', 'menu-settings'], ['settings']],
+            'delivery-apps' => ['تطبيقات التوصيل', ['restaurant.delivery-apps'], ['settings']],
         ]],
         'access' => ['المستخدمون والصلاحيات', [
             'users' => ['المستخدمون', ['users'], ['users']],
@@ -261,6 +321,37 @@ class Permissions
         }
 
         return $keys;
+    }
+
+    /**
+     * صفحات لا تُعرض للمنشأة في نافذة الدور: صفحات إضافة غير مفعّلة بقاعدة القائمة الجانبية نفسها (Addons::routeOn، ‏BUG-5318)،
+     * وتحويل المخزون لفرع فعلي واحد (TAS-3532). صلاحياتها المحفوظة تبقى في الدور عند الحفظ.
+     *
+     * @return list<string>
+     */
+    public static function hiddenPages(?Establishment $est): array
+    {
+        $hidden = StockSites::hiddenPages($est);
+        if ($est?->exists) {
+            // قنوات المنشأة كالقائمة الجانبية: نقطة البيع وصناديقها وورديّاتها لمن يبيع من المحل (TAS-3558)، والمطبخ لنشاط مطعم فعّال
+            if (! in_array('pos', PosControls::scopes($est), true)) {
+                array_push($hidden, 'pos', 'invoice-requests', 'sessions', 'cash', 'registers', 'customer-screen', 'desktop', 'pos-favorites');
+            }
+            $food = in_array('restaurant', Activity::activeModes($est), true);
+            if (! $food) {
+                array_push($hidden, 'kitchen', 'menu-orders');
+            }
+            if (! $food && ! Addons::on($est, 'digital_menu')) {
+                $hidden[] = 'restaurant';
+            }
+        }
+        foreach (self::pages() as $key => $p) {
+            if (! collect($p['routes'])->contains(fn ($r) => Addons::routeOn($est, $r.'.'))) {
+                $hidden[] = $key;
+            }
+        }
+
+        return array_values(array_unique($hidden));
     }
 
     /** الصلاحية القديمة التي يحتاجها إجراء الصفحة داخل الكونترولرات (null = لا شيء) */

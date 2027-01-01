@@ -2,16 +2,24 @@
 
 namespace Tests\Feature;
 
-use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Models\Category;
 use App\Models\Establishment;
 use App\Models\LedgerAccount;
 use App\Models\Plan;
 use App\Models\PlatformAdmin;
+use App\Models\PlatformSetting;
+use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Notifications\UserInvitation;
+use App\Payments\Billing;
+use App\Support\Addons;
+use App\Support\Brand;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class PlatformTest extends TestCase
@@ -24,9 +32,9 @@ class PlatformTest extends TestCase
         $this->seed(DatabaseSeeder::class);
     }
 
-    private function signup(array $over = []): \Illuminate\Testing\TestResponse
+    private function signup(array $over = []): TestResponse
     {
-        return $this->post('/signup', $over + [
+        return $this->signupStore($over + [
             'store_name' => 'متجر الاختبار', 'owner_name' => 'خالد', 'email' => 'new@store.test', 'phone' => '0501112233',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'retail',
         ]);
@@ -35,23 +43,24 @@ class PlatformTest extends TestCase
     /** التسجيل: الفئة ثم النشاط تحتها، والنشاط يحدد اسم النشاط وتصنيفات البداية */
     public function test_signup_picks_an_activity_kind_under_the_category(): void
     {
-        $this->get('/signup?type=restaurant')->assertOk()->assertSee('name="business_kind"', false)->assertSee('سوبر ماركت')->assertSee('مخبز');
+        $this->signup(['until' => 'setup', 'business_mode' => 'restaurant'])->assertOk()->assertSee('name="business_kind"', false)->assertSee('سوبر ماركت')->assertSee('مخبز')
+            ->assertSee('name="business_mode" value="restaurant" class="mt-1" checked', false);
         $this->signup(['business_kind' => 'cafe'])->assertSessionHasErrors('business_kind'); // نوع من فئة أخرى
         $this->signup(['business_kind' => 'auto_parts'])->assertSessionHasNoErrors();
         $est = User::where('email', 'new@store.test')->firstOrFail()->establishment;
         $this->assertSame(['retail', 'auto_parts'], [$est->business_mode, $est->business_kind]);
         $this->assertSame(['mode' => 'retail', 'kind' => 'auto_parts', 'name' => 'قطع غيار'], $est->activities()->first()->only(['mode', 'kind', 'name']));
-        $this->assertContains('زيوت وفلاتر', \App\Models\Category::where('establishment_id', $est->id)->pluck('name')->all());
+        $this->assertContains('زيوت وفلاتر', Category::where('establishment_id', $est->id)->pluck('name')->all());
     }
 
     private function admin(): PlatformAdmin
     {
-        return PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        return PlatformAdmin::where('email', 'platform@lfeen.test')->first();
     }
 
     private function storeOwner(): User
     {
-        return User::where('email', 'trial@sabeel.test')->first();
+        return User::where('email', 'trial@lfeen.test')->first();
     }
 
     /** باقات محدودة (الاشتراك الواحد بلا حدود)، لاختبار الحدود وتعدد الباقات */
@@ -73,37 +82,46 @@ class PlatformTest extends TestCase
     public function test_home_shows_the_single_plan_with_the_refund_guarantee(): void
     {
         $this->assertSame(1, Plan::forPricing()->count());
-        $this->get('/')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('اشتراك واحد بكل المزايا')->assertSee('ضمان استرداد كامل لمدة سنتين')
-            ->assertSee('/signup?plan='.Plan::SINGLE, false)->assertSee(route('terms'), false)->assertDontSee('ابدأ التجربة المجانية');
-        $this->get('/signup?cycle=yearly')->assertOk()->assertSee('data-single-plan', false)->assertSee('value="yearly" checked', false)
-            ->assertSee('name="plan" value="'.Plan::SINGLE.'"', false)->assertDontSee('التجربة');
+        // التسعير حسب الخدمة (TAS-3498): الخدمات الأساسية بدل الاشتراك الواحد
+        // والسعر الأساسي الموحد (TAS-3635): سعر واحد لكل الأنشطة، والشريط العلوي يوافقه (BUG-4403)
+        $this->get('/')->assertOk()->assertSee('سعر واحد لكل الأنشطة')->assertSee('كان 90 وصار 62.5')->assertSee('نقطة البيع (الكاشير)')->assertSee('data-unified-pricing', false)->assertSee('ضمان استرداد كامل لمدة شهر')->assertDontSee('سنتين من أول دفعة')
+            ->assertDontSee('اشتراك واحد بكل المزايا')
+            ->assertSee(route('terms'), false)
+            // تجربة مجانية 3 أيام (TAS-3386): الزر والسؤال الشائع، ولا يبقى «لماذا لا توجد تجربة مجانية»
+            ->assertSee('ابدأ تجربتك المجانية 3 أيام')->assertSee('هل توجد تجربة مجانية؟')->assertDontSee('لماذا لا توجد تجربة مجانية');
+        $this->get('/signup?cycle=yearly')->assertOk()->assertSee('name="cycle" value="yearly"', false);
+        $this->signup(['until' => 'setup', 'cycle' => 'yearly'])->assertOk()->assertSee('data-services', false)->assertSee('value="yearly" checked', false)
+            ->assertSee('name="plan" value="'.Plan::SINGLE.'"', false)->assertSee('بتجربة مجانية 3 أيام دون دفع')->assertSee('إنشاء المتجر وبدء التجربة المجانية');
 
-        // لو أضاف المشرف باقات أخرى تُعرض كلها للاختيار
+        // لو أوقفت المنصة الخدمات وأضاف المشرف باقات أخرى تُعرض كلها للاختيار
+        \App\Models\CoreService::query()->update(['is_active' => false]);
         $this->limitedPlans();
         $this->get('/')->assertSee('الأساسية')->assertSee('المتقدمة')->assertSee('/signup?plan=basic', false);
-        $this->get('/signup?plan=pro&cycle=yearly')->assertOk()->assertSee('value="pro" checked', false);
+        $this->signup(['until' => 'setup', 'plan' => 'pro', 'cycle' => 'yearly'])->assertOk()->assertSee('value="pro" checked', false);
     }
 
     public function test_terms_pages_explain_the_guarantee(): void
     {
-        $this->get('/terms')->assertOk()->assertSee('dir="rtl"', false)->assertSee('ضمان الاسترداد الكامل (سنتان)')->assertSee('id="refund"', false)
+        $this->get('/terms')->assertOk()->assertSee('dir="rtl"', false)->assertSee('ضمان الاسترداد الكامل (شهر واحد)')->assertSee('خلال شهر (30 يومًا) من أول دفعة')->assertSee('id="refund"', false)
             ->assertSee('خلال '.config('platform.refund_days').' يوم عمل');
-        $this->get('/en/terms')->assertOk()->assertSee('dir="ltr"', false)->assertSee('Full refund guarantee (two years)')->assertDontSee('ضمان الاسترداد الكامل');
+        $this->get('/en/terms')->assertOk()->assertSee('dir="ltr"', false)->assertSee('Full refund guarantee (one month)')->assertDontSee('ضمان الاسترداد الكامل');
     }
 
-    public function test_signup_provisions_a_ready_store_awaiting_payment(): void
+    public function test_signup_provisions_a_ready_store_on_a_free_trial(): void
     {
-        $this->signup()->assertRedirect(route('subscription.show'));
+        $this->signup()->assertRedirect(route('onboarding', 'identity'));
         $owner = User::where('email', 'new@store.test')->first();
         $this->assertAuthenticatedAs($owner);
         $this->assertTrue($owner->isOwner());
 
         $est = $owner->establishment;
         $sub = $est->subscription;
-        $this->assertSame('pending', $sub->state());
+        // تجربة مجانية بلا دفع (TAS-3386)، والباقة والمدة المختارتان محفوظتان للدفع عند نهايتها
+        $this->assertSame(['trial', 'trial', 'monthly'], [$sub->status, $sub->state(), $sub->cycle]);
         $this->assertSame(Plan::SINGLE, $sub->plan->code);
-        $this->assertSame(config('platform.payment_days'), $sub->daysLeft());
-        $this->assertSame($sub->plan_id, $sub->requested_plan_id); // يظهر للمشرف طلب اشتراك جديد
+        $this->assertSame(3, $sub->daysLeft());
+        $this->assertNull($sub->pay_by);
+        $this->assertNull($sub->requested_plan_id); // ليس طلب دفع ينتظر المشرف
         $this->assertNull($sub->started_at);
         $this->assertSame(1, $est->branches()->count());
         $branch = $est->branches()->first();
@@ -111,18 +129,18 @@ class PlatformTest extends TestCase
         $this->assertTrue(LedgerAccount::where('establishment_id', $est->id)->exists());
         $this->assertTrue($owner->branches()->whereKey($branch->id)->exists());
 
-        // تعمل الشاشات الأساسية من أول دخول، مع تنبيه الدفع
-        $this->get('/')->assertOk()->assertSee('اشتراكك بانتظار الدفع');
+        // تعمل الشاشات الأساسية من أول دخول، مع شريط التجربة
+        $this->get('/')->assertOk()->assertSee('تجربتك المجانية مستمرة، والمتبقي 3 أيام');
         $this->get('/pos')->assertOk();
-        $this->get('/settings/subscription')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('بانتظار الدفع')->assertSee('يبدأ الضمان من أول دفعة')
-            ->assertSee(config('platform.bank.iban'));
+        $this->get('/settings/subscription')->assertOk()->assertSee('data-sub-services', false)->assertSee('تجربة مجانية')->assertSee('نهاية التجربة المجانية')->assertSee('data-trial-note', false)->assertSee('data-trial-expiry', false)->assertSee('لا مهلة بعد التجربة المجانية')->assertSee('يبدأ الضمان من أول دفعة')
+            ->assertSee('ادفع الاشتراك')->assertDontSee(config('platform.bank.iban')); // الدفع إلكتروني فقط (TAS-3030)
         // لا يرى بيانات المنشأة الأخرى
         $this->get('/products')->assertOk()->assertDontSee('كيبل USB-C');
     }
 
     public function test_signup_validation(): void
     {
-        $this->signup(['email' => 'admin@sabeel.test'])->assertSessionHasErrors('email');
+        $this->signup(['email' => 'admin@lfeen.test'])->assertSessionHasErrors('email');
         $this->signup(['phone' => '123'])->assertSessionHasErrors('phone');
         $this->signup(['password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors('password');
         $this->signup(['terms' => null])->assertSessionHasErrors('terms');
@@ -141,6 +159,8 @@ class PlatformTest extends TestCase
         $this->actingAs($owner)->get('/pos')->assertRedirect(route('subscription.show'));
         $this->get('/')->assertRedirect(route('subscription.show'));
         $this->get('/settings/subscription')->assertOk()->assertSee('منتهٍ');
+        config(['hyperpay.mode' => 'test', 'hyperpay.token' => null]); // الطلب بالتحويل البنكي بديل حين لا تعمل البوابة فقط (TAS-3030)
+        PlatformSetting::put(Billing::SETTING, (array) PlatformSetting::get(Billing::SETTING) + ['bnpl' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]); // ولا تقسيط بحساب المنصة (TAS-3178)
         $this->post('/settings/subscription/request', ['plan_id' => Plan::current()->id, 'cycle' => 'yearly'])->assertRedirect();
         $this->assertSame('yearly', $owner->establishment->subscription->fresh()->requested_cycle);
         $this->post('/logout')->assertRedirect('/login');
@@ -169,7 +189,7 @@ class PlatformTest extends TestCase
 
     public function test_establishment_without_subscription_is_unrestricted(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         Subscription::where('establishment_id', $owner->establishment_id)->delete();
         $this->actingAs($owner)->get('/')->assertOk()->assertDontSee('فترة التجربة');
         $this->post('/settings/manage/branch', ['name' => 'فرع جديد', 'code' => 'NEW1'])->assertSessionHasNoErrors();
@@ -190,7 +210,7 @@ class PlatformTest extends TestCase
         $this->post('/settings/manage/register', ['branch_id' => $branch->id, 'location_id' => $register->location_id, 'cash_account_id' => $register->cash_account_id, 'printer_type' => 'thermal80', 'code' => 'POS2', 'name' => 'صندوق 2'])
             ->assertSessionHasErrors('name');
 
-        $role = \App\Models\Role::where('establishment_id', $est->id)->value('id');
+        $role = Role::where('establishment_id', $est->id)->value('id');
         $user = fn ($n) => ['name' => 'موظف '.$n, 'email' => "u{$n}@store.test", 'password' => 'Secret123', 'role_id' => $role, 'branches' => [$branch->id], 'is_active' => '1'];
         $this->post('/settings/users', $user(1))->assertSessionHasNoErrors();
         $this->post('/settings/users', $user(2))->assertSessionHasNoErrors();
@@ -207,14 +227,14 @@ class PlatformTest extends TestCase
     {
         $this->get('/admin')->assertRedirect('/admin/login');
         // مستخدم المتجر ليس مشرفًا للمنصة
-        $this->actingAs(User::where('email', 'admin@sabeel.test')->first())->get('/admin/plans')->assertRedirect('/admin/login');
-        $this->post('/admin/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertSessionHasErrors('email');
+        $this->actingAs(User::where('email', 'admin@lfeen.test')->first())->get('/admin/plans')->assertRedirect('/admin/login');
+        $this->post('/admin/login', ['email' => 'admin@lfeen.test', 'password' => 'Admin@123'])->assertSessionHasErrors('email');
 
-        $this->post('/admin/login', ['email' => 'platform@sabeel.test', 'password' => 'Platform@123'])->assertRedirect('/admin/plans'); // يعود إلى الصفحة التي طلبها
+        $this->post('/admin/login', ['email' => 'platform@lfeen.test', 'password' => 'Platform@123'])->assertRedirect('/admin/plans'); // يعود إلى الصفحة التي طلبها
         $this->assertAuthenticatedAs($this->admin(), 'platform');
         $this->get('/admin')->assertOk()->assertSee('بقالة النخيل');
-        $this->get('/admin/stores')->assertOk()->assertSee('trial@sabeel.test');
-        $this->get('/admin/stores?state=pending')->assertOk()->assertSee('بقالة النخيل')->assertDontSee('مؤسسة سبيل التجارية');
+        $this->get('/admin/stores')->assertOk()->assertSee('trial@lfeen.test');
+        $this->get('/admin/stores?state=pending')->assertOk()->assertSee('بقالة النخيل')->assertDontSee('مؤسسة لفين التجارية');
         $this->get('/admin/stores?q=0551234567')->assertOk()->assertSee('بقالة النخيل');
         $this->get('/admin/plans')->assertOk()->assertSee('الاشتراك الكامل');
         $this->get('/admin/stores/'.$this->storeOwner()->establishment->public_id)->assertOk()->assertSee('سعد الحربي');
@@ -234,12 +254,15 @@ class PlatformTest extends TestCase
         $this->assertSame($pro->id, $sub->plan_id);
         $this->assertNull($sub->requested_plan_id);
         $this->assertNull($sub->pay_by);
-        $this->assertTrue($sub->inGuarantee()); // أول دفعة تبدأ ضمان السنتين
-        $this->assertTrue($sub->guaranteeEndsOn()->isSameDay(now()->addDays(config('platform.guarantee_days'))));
+        $this->assertTrue($sub->inGuarantee()); // أول دفعة تبدأ الضمان
+        $this->assertTrue($sub->guaranteeEndsOn()->isSameDay(now()->addDays(30))); // اشتراك سنة: ضمانه شهر من أول دفعة فقط (TAS-3179)
         $this->assertTrue($sub->ends_at->between(now()->addYear()->subMinute(), now()->addYear()->addMinute()));
 
         // دفعة ثانية تمدد من نهاية الفترة
         $this->post("/admin/stores/{$est->public_id}/payments", ['plan_id' => $pro->id, 'cycle' => 'monthly', 'periods' => 2, 'amount' => 398, 'method' => 'transfer'])->assertSessionHasNoErrors();
+        $this->assertTrue($est->subscription->fresh()->guaranteeEndsOn()->isSameDay(now()->addDays(30))); // التجديد لا يمدد الضمان
+        $long = $est->subscription->fresh()->forceFill(['ends_at' => now()->addYears(3)]);
+        $this->assertTrue($long->guaranteeEndsOn()->isSameDay(now()->addDays(config('platform.guarantee_days')))); // وحده الأقصى شهر
         $this->assertTrue($est->subscription->fresh()->ends_at->isSameDay($sub->ends_at->copy()->addMonthsNoOverflow(2)));
         $this->assertSame(2, $est->subscriptionPayments()->count());
 
@@ -254,15 +277,15 @@ class PlatformTest extends TestCase
 
     public function test_admin_creates_store_without_password_and_owner_is_invited(): void
     {
-        \Illuminate\Support\Facades\Notification::fake();
+        Notification::fake();
         $this->actingAs($this->admin(), 'platform');
         $this->post('/admin/stores', ['store_name' => 'متجر بالدعوة', 'owner_name' => 'هند', 'email' => 'hind@store.test',
             'plan_id' => Plan::current()->id, 'cycle' => 'monthly', 'trial_days' => 0])->assertSessionHasNoErrors()
             ->assertSessionHas('status', fn ($s) => str_contains($s, 'دعوة'));
-        $owner = \App\Models\User::where('email', 'hind@store.test')->firstOrFail();
+        $owner = User::where('email', 'hind@store.test')->firstOrFail();
         $this->assertTrue($owner->isOwner());
         $this->assertTrue($owner->isPendingInvite());
-        \Illuminate\Support\Facades\Notification::assertSentTo($owner, \App\Notifications\UserInvitation::class);
+        Notification::assertSentTo($owner, UserInvitation::class);
     }
 
     public function test_admin_creates_store_and_edits_plan(): void
@@ -275,7 +298,7 @@ class PlatformTest extends TestCase
         $this->assertSame(30, $est->subscription->daysLeft());
         $this->assertSame('trial', $est->subscription->state()); // مهلة منحها المشرف
         // المنشأة الجديدة تبدأ بإضافات البداية فقط، وتفعّل الباقي من قسم الإضافات
-        $this->assertSame(\App\Support\Addons::STARTER, $est->addons);
+        $this->assertSame(Addons::STARTER, $est->addons);
 
         $this->put("/admin/plans/{$basic->public_id}", ['code' => Plan::SINGLE, 'name' => 'الأساسية', 'price_monthly' => 79, 'price_yearly' => 790,
             'max_branches' => 2, 'max_users' => '', 'features' => "سطر أول\n\nسطر ثانٍ", 'is_active' => '1'])->assertSessionHasNoErrors();
@@ -301,27 +324,27 @@ class PlatformTest extends TestCase
     {
         $this->get('/')->assertOk()->assertSee('dir="rtl"', false)->assertSee('href="'.route('welcome.en').'"', false);
         $this->get('/en')->assertOk()->assertSee('lang="en" dir="ltr"', false)
-            ->assertSee('Everything your store needs')->assertSee('All-in-one')->assertSee('Fast touch and barcode point of sale')
-            ->assertSee('Full refund guarantee for two years')->assertSee(route('terms.en'), false)
-            ->assertSee('/en/signup?plan='.Plan::SINGLE, false)->assertDontSee('كل ما يحتاجه متجرك');
-        // باقة بلا نص إنجليزي تعرض اسمها العربي
-        Plan::where('code', Plan::SINGLE)->update(['name_en' => null, 'features_en' => null]);
-        $this->get('/en')->assertSee('الاشتراك الكامل')->assertSee('نقطة بيع سريعة باللمس والباركود');
+            ->assertSee('Everything your store needs')->assertSee('One price for every business')->assertSee('Was 90, now 62.5')->assertSee('Point of sale (POS)')
+            ->assertSee('Full refund guarantee for one month')->assertDontSee('two years of your first')->assertSee(route('terms.en'), false)
+            ->assertSee('/en/signup', false)->assertDontSee('كل ما يحتاجه متجرك');
+        // خدمة بلا نص إنجليزي تعرض اسمها العربي
+        \App\Models\CoreService::where('key', 'pos')->update(['name_en' => null]);
+        $this->get('/en')->assertSee('نقطة البيع (الكاشير)');
         $this->get('/en/signup')->assertOk()->assertSee('Register your store')->assertSee('name="lang" value="en"', false)
-            ->assertSee('data-single-plan', false)->assertSee('refund policy');
+            ->assertSee('refund policy')->assertSee('Step 1 of 5');
 
         // رسائل التحقق بلغة النموذج
         $this->from('/en/signup')->signup(['lang' => 'en', 'store_name' => '', 'phone' => '1'])
-            ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Business name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
-        $this->signup(['lang' => 'en'])->assertRedirect(route('subscription.show'))
-            ->assertSessionHas('status', 'Welcome to '.config('app.name').'. Your store is ready; complete the subscription payment within '.config('platform.payment_days').' days to keep access.');
+            ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Store name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
+        $this->signup(['lang' => 'en'])->assertRedirect(route('onboarding', 'identity'))
+            ->assertSessionHas('status', 'Welcome to '.Brand::name('en').'. Your store is ready, and your free trial lasts 3 days. Pay the subscription before it ends to keep access.');
         $this->assertAuthenticated();
     }
 
     public function test_validation_messages_are_arabic(): void
     {
         $this->signup(['store_name' => '', 'email' => 'not-an-email'])
-            ->assertSessionHasErrors(['store_name' => 'حقل اسم المنشأة مطلوب.', 'email' => 'اكتب البريد الإلكتروني بصيغة صحيحة.']);
+            ->assertSessionHasErrors(['store_name' => 'حقل اسم المتجر مطلوب.', 'email' => 'اكتب البريد الإلكتروني بصيغة صحيحة.']);
     }
 
     public function test_admin_saves_english_plan_texts(): void
@@ -333,6 +356,7 @@ class PlatformTest extends TestCase
         $basic->refresh();
         $this->assertSame(['Starter', 'One shop', ['One', 'Two']], [$basic->name_en, $basic->tagline_en, $basic->features_en]);
         $this->app['auth']->shouldUse('web'); // الزائر يرى الصفحة العامة، لا لوحة المعلومات
+        \App\Models\CoreService::query()->update(['is_active' => false]); // الباقة تُعرض حين توقف المنصة الخدمات كلها (TAS-3498)
         $this->get('/en')->assertSee('Starter')->assertSee('One shop');
         $this->get('/')->assertSee('الأساسية')->assertDontSee('Starter');
     }
@@ -341,7 +365,7 @@ class PlatformTest extends TestCase
     {
         $this->get('/no-such-page')->assertNotFound()->assertSee('الصفحة غير موجودة')->assertSee('dir="rtl"', false)->assertDontSee('Not Found');
         foreach (range(1, 6) as $i) {
-            $last = $this->post('/signup', []);
+            $last = $this->signupStore([]);
         }
         $last->assertStatus(429)->assertSee('طلبات كثيرة')->assertSee('انتظر دقيقة ثم أعد المحاولة.');
     }
@@ -427,27 +451,28 @@ class PlatformTest extends TestCase
 
     public function test_longer_periods_lower_the_monthly_price(): void
     {
+        \App\Models\CoreService::query()->update(['is_active' => false]); // التسعير بالباقة حين توقف المنصة الخدمات كلها (TAS-3498)
         $plan = Plan::current();
         $this->assertSame(['monthly', 'yearly', 'biennial'], $plan->cycles());
         $this->assertSame([150.0, 125.0, 90.0], array_map($plan->perMonth(...), $plan->cycles()));
         $this->assertSame([0, 17, 40], array_map($plan->savingPct(...), $plan->cycles()));
 
         $this->get('/')->assertOk()->assertSee('data-default="yearly"', false)->assertSee('data-price="biennial"', false)
-            ->assertSee('وفّر 40%')->assertSee('2,160 ريال تُدفع مرة واحدة كل سنتين، وتوفّر 1,440 ريال.');
-        $this->get('/en')->assertSee('Save 40%')->assertSee('SAR 2,160 billed once every two years, saving you SAR 1,440.');
-        $this->get('/signup?cycle=biennial')->assertSee('value="biennial" checked', false)->assertSee('data-cycle-card="monthly"', false);
+            ->assertSeeText('وفّر 40%')->assertSeeText('2,160 ريال تُدفع مرة واحدة كل سنتين، وتوفّر 1,440 ريال.'); // الأرقام في وسوم تتبدل بفئة النشاط (TAS-3164)
+        $this->get('/en')->assertSeeText('Save 40%')->assertSeeText('SAR 2,160 billed once every two years, saving you SAR 1,440.');
+        $this->signup(['until' => 'setup', 'cycle' => 'biennial'])->assertSee('value="biennial" checked', false)->assertSee('data-cycle-card="monthly"', false);
 
         // التسجيل لسنتين، ثم دفعة السنتين تمدد 24 شهرًا
-        $this->signup(['cycle' => 'biennial'])->assertRedirect(route('subscription.show'));
+        $this->signup(['cycle' => 'biennial'])->assertRedirect(route('onboarding', 'identity'));
         $est = User::where('email', 'new@store.test')->first()->establishment;
-        $this->assertSame('biennial', $est->subscription->requested_cycle);
+        $this->assertSame('biennial', $est->subscription->cycle);
         $this->get('/settings/subscription')->assertSee('سنتان')->assertSee('2,160.00');
         $this->actingAs($this->admin(), 'platform')->post("/admin/stores/{$est->public_id}/payments", ['plan_id' => $plan->id, 'cycle' => 'biennial', 'periods' => 1, 'amount' => 2160, 'method' => 'transfer'])
             ->assertSessionHasNoErrors();
         $sub = $est->subscription->fresh();
-        $this->assertTrue($sub->ends_at->isSameDay(now()->addMonthsNoOverflow(24)));
-        $this->get('/admin')->assertOk()->assertSee('في مهلة السداد'); // الإيراد الشهري يحسب السنتين بـ 90 للشهر والسنة بـ 125
-        $this->assertEqualsWithDelta(90 + 125, \App\Models\Subscription::with('plan')->where('status', 'active')->whereNotNull('ends_at')->get()->sum(fn ($s) => $s->plan->perMonth($s->cycle)), 0.01);
+        $this->assertTrue($sub->ends_at->isSameDay(now()->addDays(3)->addMonthsNoOverflow(24))); // تبدأ بعد التجربة المجانية (TAS-3386)
+        $this->get('/admin')->assertOk()->assertSee('الإيراد الشهري المتكرر'); // الإيراد الشهري يحسب السنتين بـ 90 للشهر والسنة بـ 125
+        $this->assertEqualsWithDelta(90 + 125, Subscription::with('plan')->where('status', 'active')->whereNotNull('ends_at')->get()->sum(fn ($s) => $s->plan->perMonth($s->cycle)), 0.01);
 
         // المشرف يوقف مدة السنتين فلا تُعرض ولا تُقبل
         $this->put("/admin/plans/{$plan->public_id}", ['code' => Plan::SINGLE, 'name' => $plan->name, 'price_monthly' => 150, 'price_yearly' => 1500, 'price_biennial' => '', 'is_active' => '1'])->assertSessionHasNoErrors();
@@ -458,15 +483,13 @@ class PlatformTest extends TestCase
         $this->signup(['email' => 'two@store.test', 'phone' => '0501112234', 'cycle' => 'biennial'])->assertSessionHasErrors('cycle');
     }
 
-    public function test_signup_saves_brand_name_and_has_no_city_field(): void
+    public function test_signup_starts_with_the_store_name_and_has_no_city_field(): void
     {
-        $this->get('/signup')->assertOk()->assertSee('اسم المنشأة')->assertSee('name="brand_name"', false)
-            ->assertDontSee('name="city"', false)->assertSee('أدر متجرك بثقة من شاشة واحدة');
+        $this->get('/signup')->assertOk()->assertSee('اسم المتجر')->assertDontSee('name="brand_name"', false)
+            ->assertDontSee('name="city"', false)->assertDontSee('name="password"', false)->assertSee('أدر متجرك بثقة من شاشة واحدة');
 
-        $this->signup(['brand_name' => '  روي  '])->assertRedirect();
-        $est = User::where('email', 'new@store.test')->first()->establishment;
-        $this->assertSame('متجر الاختبار', $est->name);
-        $this->assertSame('روي', $est->brand_name);
+        $this->signup()->assertRedirect();
+        $this->assertSame('متجر الاختبار', User::where('email', 'new@store.test')->first()->establishment->name);
     }
 
     public function test_login_page_uses_new_shell(): void

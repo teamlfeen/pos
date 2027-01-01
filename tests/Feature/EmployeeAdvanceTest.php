@@ -30,7 +30,7 @@ class EmployeeAdvanceTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-11-25 09:00', config('app.display_timezone')));
         $this->employee = Employee::create([
             'establishment_id' => $this->owner->establishment_id, 'branch_id' => \App\Models\Branch::where('code', 'MAIN')->value('id'), 'code' => 'EMP-ADV',
@@ -56,7 +56,7 @@ class EmployeeAdvanceTest extends TestCase
     {
         $bankBefore = (float) $this->bank->balance;
         $this->actingAs($this->owner)->post(route('hr.advances.store'), [
-            'employee_id' => $this->employee->id, 'amount' => 3000, 'installments' => 3, 'start_month' => $this->month(),
+            'employee_id' => $this->employee->id, 'advance_type_id' => \App\Models\AdvanceType::forEstablishment($this->owner->establishment_id)->firstWhere('name', 'سلفة بالأقساط')->id, 'amount' => 3000, 'installments' => 3, 'start_month' => $this->month(),
             'financial_account_id' => $this->bank->id, 'reason' => 'ظرف عائلي',
         ])->assertSessionHasNoErrors()->assertRedirect();
         $adv = EmployeeAdvance::firstOrFail();
@@ -163,10 +163,10 @@ class EmployeeAdvanceTest extends TestCase
 
         // الصندوق ما يصرف أكثر من رصيده، وأول قسط ما يكون قبل شهر الصرف
         $cash = FinancialAccount::where('type', 'cash')->where('is_active', true)->first();
-        $this->post(route('hr.advances.store'), ['employee_id' => $this->employee->id, 'amount' => (float) $cash->balance + 1000, 'installments' => 1,
+        $this->post(route('hr.advances.store'), ['employee_id' => $this->employee->id, 'advance_type_id' => \App\Models\AdvanceType::forEstablishment($this->owner->establishment_id)->firstWhere('name', 'سلفة بالأقساط')->id, 'amount' => (float) $cash->balance + 1000, 'installments' => 1,
             'start_month' => $this->month(), 'financial_account_id' => $cash->id])->assertSessionHasErrors('financial_account_id');
-        $this->post(route('hr.advances.store'), ['employee_id' => $this->employee->id, 'amount' => 100, 'installments' => 1,
+        $this->post(route('hr.advances.store'), ['employee_id' => $this->employee->id, 'advance_type_id' => \App\Models\AdvanceType::forEstablishment($this->owner->establishment_id)->firstWhere('name', 'سلفة بالأقساط')->id, 'amount' => 100, 'installments' => 1,
             'start_month' => now()->subMonths(2)->format('Y-m'), 'financial_account_id' => $this->bank->id])->assertSessionHasErrors('start_month');
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('hr.advances'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('hr.advances'))->assertForbidden();
     }
 }

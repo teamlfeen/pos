@@ -33,7 +33,7 @@
     <form method="POST" action="{{ route('accounting.budgets.control', $budget) }}" class="card mb-4 flex flex-wrap items-end gap-2 !p-3 print:hidden">
         @csrf
         <div class="me-2"><div class="font-semibold">{{ __('رقابة المصروفات') }}</div><div class="text-xs text-slate-500">{{ $budget->isApproved() ? __('تعمل الآن على تسجيل المصروفات في الصندوق.') : __('تبدأ بعد اعتماد الموازنة.') }}</div></div>
-        <div><label class="label !text-xs" for="b-control">{{ __('عند تجاوز موازنة الشهر') }}</label><select id="b-control" name="control" class="input !w-72">@foreach (App\Accounting\Budgets::CONTROLS as $k => $l)<option value="{{ $k }}" @selected($budget->control === $k)>{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label !text-xs" for="b-control">{{ __('عند تجاوز موازنة الشهر') }}</label><select required id="b-control" name="control" class="input !w-72">@foreach (App\Accounting\Budgets::CONTROLS as $k => $l)<option value="{{ $k }}" @selected($budget->control === $k)>{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label !text-xs" for="b-tol">{{ __('نسبة السماح %') }}</label><input id="b-tol" name="tolerance_pct" type="number" step="0.5" min="0" max="100" value="{{ (float) $budget->tolerance_pct }}" class="input !w-28" dir="ltr"></div>
         <button class="btn btn-ghost">{{ __('حفظ الرقابة') }}</button>
         @if ($overrides)<a href="{{ route('cash.index', ['category' => 'expense']) }}" class="ms-auto text-sm underline">{{ $overrides }} {{ __('مصروف سُجّل رغم التجاوز هذه السنة') }}</a>@endif

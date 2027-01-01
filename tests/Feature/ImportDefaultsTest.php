@@ -23,7 +23,7 @@ class ImportDefaultsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function upload(string $type, array $rows): DataImport
@@ -53,6 +53,18 @@ class ImportDefaultsTest extends TestCase
         $cheese = Product::where('establishment_id', $estId)->where('name', 'جبن أبيض')->firstOrFail();
         $this->assertSame(['stock', true, 'أغذية'], [$cheese->type, (bool) $cheese->is_weighed, Category::find($cheese->category_id)?->name]);
         $this->assertSame('مشروبات', Category::find(Product::where('establishment_id', $estId)->where('name', 'قهوة عربية')->value('category_id'))?->name);
+    }
+
+    public function test_weight_column_imports_the_shipping_weight(): void
+    {
+        // عمود «الوزن» (TAS-3774): يُحفظ بالكيلوجرام، والقيمة خارج المدى تحذير ويُضاف الصنف بدونها
+        $import = $this->upload('products', [['الاسم', 'السعر', 'الوزن'], ['ماسك الوجه', '149', '0.25'], ['عطر', '90', '-3']]);
+        $this->put(route('imports.update', $import), ['mode' => 'create', 'mapping' => $import->mapping(), 'location_id' => $import->options['location_id']])->assertRedirect();
+        $this->post(route('imports.run', $import))->assertRedirect();
+        $this->assertSame(2, $import->fresh()->created_count);
+        $estId = $this->owner->establishment_id;
+        $this->assertSame(0.25, Product::where('establishment_id', $estId)->where('name', 'ماسك الوجه')->value('weight') + 0.0);
+        $this->assertNull(Product::where('establishment_id', $estId)->where('name', 'عطر')->value('weight'));
     }
 
     public function test_default_can_satisfy_a_required_field_and_employee_choices(): void

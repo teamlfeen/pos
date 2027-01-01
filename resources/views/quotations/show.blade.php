@@ -147,7 +147,7 @@
                         @forelse ($q->invoices as $inv)
                             <tr><td dir="ltr" class="text-start"><a href="{{ route('invoices.show', $inv) }}" class="font-medium hover:underline">{{ $inv->number }}</a></td><td class="tabular-nums text-slate-500" dir="ltr">{{ $inv->issued_at?->timezone($tz)->format('Y-m-d H:i') }}</td><td class="text-end tabular-nums">{{ $f($inv->total) }}</td></tr>
                         @empty
-                            <tr><td colspan="3" class="py-6 text-center text-slate-500">{{ __('لم تصدر فواتير من هذا الأمر بعد.') }}</td></tr>
+                            <x-empty-row cols="3">{{ __('لم تصدر فواتير من هذا الأمر بعد.') }}</x-empty-row>
                         @endforelse
                         </tbody>
                     </table>
@@ -175,6 +175,7 @@
                                 <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="navigator.clipboard.writeText(document.getElementById('pubUrl').value); this.textContent = __('تم النسخ ✓')">{{ __('نسخ الرابط') }}</button>
                                 @if ($wa = $q->whatsappUrl())<a href="{{ $wa }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">{{ __('واتساب') }}</a>@endif
                                 <a href="{{ $publicUrl }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">{{ __('فتح') }}</a>
+                                @include('partials.mail-send', ['doc' => $q, 'action' => route('quotations.email', $q), 'btnClass' => 'btn btn-ghost !px-3 !py-1 text-xs'])
                             </div>
                             @if ($q->canRespond())<div class="text-xs text-slate-500">{{ __('يمكن للعميل قبول العرض أو رفضه من الرابط.') }}</div>@endif
                         </div>
@@ -303,7 +304,7 @@
                     <div><label class="label" for="qd-exp">{{ __('صالح حتى') }}</label><input id="qd-exp" name="expires_on" type="date" class="input" min="{{ now($tz)->toDateString() }}"></div>
                     @include('partials.pay-fields', ['prefix' => 'qd', 'registers' => $allRegisters])
                 </div>
-                <p class="text-xs text-slate-500">{{ __('يُخصم هذا العربون أولًا عند إصدار فاتورة الطلب.') }}@if ($q->establishment?->vat_number ?? auth()->user()->establishment->vat_number) {{ __('تصدر له فاتورة دفعة مقدمة ضريبية، والفاتورة النهائية تخصمها.') }}@endif</p>
+                <p class="text-xs text-slate-500">{{ __('يُخصم هذا العربون أولًا عند إصدار فاتورة الطلب.') }}@if (($q->establishment ?? auth()->user()->establishment)->vat_number && ($q->establishment ?? auth()->user()->establishment)->prepayment_invoice) {{ __('تصدر له فاتورة دفعة مقدمة ضريبية، والفاتورة النهائية تخصمها.') }}@else {{ __('يُصدر له سند قبض، وتصدر الفاتورة الضريبية عند البيع.') }}@endif</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('قبض وطباعة السند') }}</button></div>
             </form>
         </dialog>

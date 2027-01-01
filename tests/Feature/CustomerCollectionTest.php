@@ -14,6 +14,7 @@ use App\Services\AccountTransferService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class CustomerCollectionTest extends TestCase
@@ -32,7 +33,7 @@ class CustomerCollectionTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->with('openSession')->firstOrFail();
         $this->collector = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'سامي المحصّل', 'email' => 'collector@test.sa', 'role' => 'employee',
             'role_id' => Role::where('establishment_id', $this->owner->establishment_id)->where('name', 'مندوب توصيل')->value('id'), 'password' => 'Pass@1234', 'phone' => '0550002222']);
@@ -78,7 +79,7 @@ class CustomerCollectionTest extends TestCase
         $this->assertEquals(425, $this->client->fresh()->balance);
 
         // بدون صلاحية collect: يشوف الحساب بدون خيارات تحصيل، والتحصيل ممنوع
-        Sanctum::actingAs(User::where('email', 'cashier@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'cashier@lfeen.test')->first());
         $this->getJson('/api/v1/customers/'.$this->client->public_id.'/account')->assertOk()->assertJsonPath('data.collect', null);
         $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 10])->assertForbidden();
     }
@@ -213,7 +214,7 @@ class CustomerCollectionTest extends TestCase
         $this->assertNotNull($settled['settlement']['number']);
 
         // بدون collect ممنوع
-        Sanctum::actingAs(User::where('email', 'cashier@sabeel.test')->first());
+        Sanctum::actingAs(User::where('email', 'cashier@lfeen.test')->first());
         $this->getJson('/api/v1/collections/mine')->assertForbidden();
     }
 
@@ -253,5 +254,34 @@ class CustomerCollectionTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSee('عهدة نقدية تجاوزت الحد');
         $this->get(route('online-orders.drivers'))->assertSee('متجاوز');
+    }
+
+    public function test_cash_collection_locks_the_collector_before_reading_custody(): void
+    {
+        // تحصيلان نقديان متزامنان: كل منهما يقرأ العهدة قبل أن يُحفظ الآخر فيتجاوزان الحد معًا،
+        // وأول تحصيل لهما يُنشئ حسابَي عهدة للمحصّل نفسه. القفل على صف المحصّل يرتّبهما.
+        $this->collector->update(['custody_limit' => 250]);
+        $locked = false;
+        $order = [];
+        DB::listen(function ($q) use (&$locked, &$order) {
+            if (preg_match('/from [`"]users[`"].* for update/i', $q->sql)) {
+                $locked = true;
+            }
+            if (preg_match('/from [`"]financial_accounts[`"].*custodian_id/i', $q->sql)) {
+                $order[] = $locked;
+            }
+        });
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->collector->fresh());
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 120])->assertCreated();
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 120])->assertCreated();
+        $this->postJson('/api/v1/customers/'.$this->client->public_id.'/payments', ['method' => 'cash', 'amount' => 20])->assertUnprocessable()->assertJsonValidationErrors('amount');
+        $this->assertSame(1, \App\Models\FinancialAccount::where('custodian_id', $this->collector->id)->count());
+        $this->assertEquals(240, $this->collector->fresh()->custodyBalance());
+        if (DB::connection()->getDriverName() === 'mysql') {
+            // SQLite لا يكتب FOR UPDATE، فالترتيب يُفحص على MySQL
+            $this->assertNotEmpty($order);
+            $this->assertNotContains(false, $order, 'قُرئت العهدة قبل قفل صف المحصّل');
+        }
     }
 }

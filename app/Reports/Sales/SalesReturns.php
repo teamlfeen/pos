@@ -2,6 +2,7 @@
 
 namespace App\Reports\Sales;
 
+use App\Platform\PosControls;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use Illuminate\Support\Collection;
@@ -15,7 +16,7 @@ class SalesReturns extends Report
 
     public static function group(): string { return 'sales'; }
 
-    public static function description(): string { return __('كل إشعار دائن مع الفاتورة الأصلية والكاشير والمبلغ والضريبة.'); }
+    public static function description(): string { return PosControls::words(__('كل إشعار دائن مع الفاتورة الأصلية والكاشير والمبلغ والضريبة.'), __('كل إشعار دائن مع الفاتورة الأصلية والموظف والمبلغ والضريبة.')); }
 
     public function filters(): array { return ['range', 'branch', 'department', 'cashier']; }
 

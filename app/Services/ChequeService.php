@@ -85,7 +85,7 @@ class ChequeService
                 throw ValidationException::withMessages(['cheque' => __('الشيك :number أُعيد تقديمه من قبل.', ['number' => $c->number])]);
             }
             $register = \App\Models\CashRegister::with('branch', 'openSession')->findOrFail($c->voucher->cash_register_id);
-            $voucher = $this->vouchers->create($c->party, $register, 'in', ['method' => 'cheque', 'amount' => $c->amount, 'cheque_number' => $c->number,
+            $voucher = $this->vouchers->create($c->party, $register, 'in', ['system' => true, 'method' => 'cheque', 'amount' => $c->amount, 'cheque_number' => $c->number,
                 'cheque_bank' => $c->bank_name, 'due_date' => $dueDate], $user, 'إعادة تقديم شيك مرتد '.$c->number.' — '.$c->voucher->voucher_number);
             $new = $voucher->cheque;
             $new->update(['represented_from_id' => $c->id]);

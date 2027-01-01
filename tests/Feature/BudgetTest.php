@@ -24,7 +24,7 @@ class BudgetTest extends TestCase
         parent::setUp();
         Carbon::setTestNow(Carbon::parse('2026-11-25 10:00', config('app.display_timezone')));
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_create_from_average_edit_and_compare_with_books(): void
@@ -108,7 +108,7 @@ class BudgetTest extends TestCase
         $this->get(route('accounting.budgets.show', $budget))->assertOk();
         $this->put(route('accounting.budgets.save', $budget), ['center' => '99999', 'cells' => []])->assertSessionHasErrors('center');
 
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('accounting.budgets'))->assertForbidden();
         $this->actingAs($cashier)->get(route('accounting.budgets.show', $budget))->assertForbidden();
     }

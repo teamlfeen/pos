@@ -149,6 +149,7 @@
             @if ($errors->any())
                 @js(array_values($oldLines)).forEach(v => jvRow(v));
                 document.getElementById('dlg-jv').showModal();
+                document.querySelector('[data-fd-banner]')?.remove(); // الخطأ ظاهر داخل النافذة، فلا يتكرر في تنبيه خلفها (TAS-3072)
             @elseif (request('new'))
                 jvOpen();
             @endif

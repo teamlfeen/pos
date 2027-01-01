@@ -28,7 +28,7 @@ class PrintDocumentsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->est = $this->owner->establishment;
     }
 
@@ -63,7 +63,8 @@ class PrintDocumentsTest extends TestCase
             }
             foreach (PrintSamples::for($this->est, $doc)['urls'] as $f => $url) {
                 // القياسي: الشعار كما في الفاتورة، وبلا رسالة تذييل
-                $this->get($url)->assertOk()->assertSee('class="pb-logo"', false)->assertDontSee('رسالة التذييل للتجربة');
+                // أوراق أمر الشغل برأسها الخاص (WorkOrderPrint، TAS-3145): الشعار في الرأس
+                $this->get($url)->assertOk()->assertSee(match ($doc) { 'work_order' => 'src="data:image/png;base64', 'rental_contract' => 'class="lh-logo"', default => 'class="pb-logo"' }, false)->assertDontSee('رسالة التذييل للتجربة');
             }
         }
         // مستند غير معروف يرجع للفاتورة
@@ -97,7 +98,7 @@ class PrintDocumentsTest extends TestCase
         // A4 للسند نفسه يبقى بالقياسي، والمعاينة الحية للمالك فقط
         $this->get(route('vouchers.show', $v))->assertOk()->assertDontSee('حوّل على الحساب SA00');
         $this->get(route('vouchers.show', [$v, 'preview' => ['note' => 'ملاحظة معاينة', 'logo_place' => 'none']]))->assertSee('ملاحظة معاينة')->assertDontSee('class="pb-logo"', false);
-        $manager = User::where('email', 'manager@sabeel.test')->first();
+        $manager = User::where('email', 'manager@lfeen.test')->first();
         if ($manager && $manager->can('manage-cash')) {
             $this->actingAs($manager)->get(route('vouchers.show', [$v, 'preview' => ['note' => 'ملاحظة معاينة']]))->assertDontSee('ملاحظة معاينة');
         }

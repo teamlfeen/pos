@@ -38,7 +38,7 @@ class SampleInvoice
             $total = round($qty * $price - $discount, 2);
             $vat = round($total * $rate / (100 + $rate), 2);
             $item = (new InvoiceItem)->forceFill(['name' => $name, 'quantity' => $qty, 'unit_price' => $price, 'discount' => $discount, 'line_total' => $total,
-                'vat' => $vat, 'vat_rate' => $rate, 'tax_category' => $rate > 0 ? 'S' : null, 'warranty_months' => $warranty,
+                'vat' => $vat, 'vat_rate' => $rate, 'tax_category' => $rate > 0 ? 'S' : null, 'warranty_months' => $warranty, 'warranty_ends_on' => $warranty ? now()->addMonths($warranty)->toDateString() : null,
                 'description' => $i === 0 ? __('محمصة طازجة، تحميص متوسط') : null]);
             $item->setRelation('product', (new Product)->forceFill(['name_en' => $nameEn, 'sku' => $sku]));
             $item->setRelation('warrantyAgent', null);
@@ -57,7 +57,7 @@ class SampleInvoice
         ])->each(fn ($p) => $p->setRelation('terminal', null)->setRelation('financialAccount', null)->setRelation('giftCard', null));
 
         $invoice = (new Invoice)->forceFill([
-            'number' => 'INV-2026-000123', 'type' => $standard && $taxed ? 'standard' : 'simplified', 'kind' => 'sale', 'status' => 'issued',
+            'number' => '1-000123', 'type' => $standard && $taxed ? 'standard' : 'simplified', 'kind' => 'sale', 'status' => 'issued',
             'payment_status' => 'paid', 'subtotal' => round($total - $vat, 2), 'vat' => $vat, 'total' => $total, 'paid' => $total,
             'discount' => $items->sum('discount'), 'change_due' => 0, 'buyer_name' => $party->name, 'buyer_vat_number' => $party->vat_number,
             'notes' => __('هذه فاتورة عيّنة لمعاينة القالب.'),

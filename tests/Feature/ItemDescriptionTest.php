@@ -19,7 +19,7 @@ class ItemDescriptionTest extends TestCase
     public function test_description_is_kept_on_the_invoice_line_and_printed(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $user = User::where('email', 'manager@sabeel.test')->first();
+        $user = User::where('email', 'manager@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $user->branchIds())->first();
         $product = Product::where('establishment_id', $user->establishment_id)->where('type', 'stock')->where('track_serials', false)
             ->where('track_batches', false)->where('has_variants', false)->first();

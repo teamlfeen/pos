@@ -1,6 +1,6 @@
 {{-- دوام يوم: فترات الحضور والانصراف (دوام مقسوم أو استراحة)، تُفتح بـ Attendance::dayForm --}}
 <x-form-dialog id="dlg-day" :label="__('دوام يوم')" :action="$action">
-    <div class="sm:col-span-2"><label class="label">{{ __('التاريخ') }}</label><input name="date" type="date" class="input" readonly></div>
+    <div class="sm:col-span-2"><label class="label">{{ __('التاريخ') }}</label><input name="date" type="date" class="input" readonly required></div>
     <div class="sm:col-span-2 grid gap-2" data-periods>
         @for ($i = 0; $i < \App\Services\HrService::MAX_PERIODS; $i++)
             <div class="grid grid-cols-[auto_1fr_1fr] items-end gap-2" data-period @if ($i) hidden @endif>

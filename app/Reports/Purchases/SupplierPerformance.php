@@ -121,7 +121,7 @@ class SupplierPerformance extends Report
         $s = self::score($onTime, $fill, $priceDiff, $returns);
 
         return match (true) {
-            $s >= 90 => __('ممتاز'), $s >= 75 => __('جيد'), $s >= 60 => __('مقبول'), default => __('ضعيف'),
+            $s >= 90 => __('ممتاز'), $s >= 75 => __('جيد'), $s >= 60 => __('متوسط'), default => __('ضعيف'),
         }.' ('.number_format($s, 0).')';
     }
 

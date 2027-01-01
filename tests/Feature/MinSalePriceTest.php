@@ -28,8 +28,8 @@ class MinSalePriceTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
-        $this->manager = User::where('email', 'manager@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
+        $this->manager = User::where('email', 'manager@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereIn('branch_id', $this->cashier->branchIds())->first();
         $this->product = Product::where('establishment_id', $this->cashier->establishment_id)->where('type', 'stock')->where('branch_pricing', false)
             ->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->first();
@@ -78,7 +78,7 @@ class MinSalePriceTest extends TestCase
 
     public function test_product_form_validates_and_saves_the_minimum_and_pos_receives_it(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $form = ['name' => 'صنف الحد', 'sku' => 'MIN-1', 'type' => 'stock', 'unit' => 'حبة', 'price' => 50];
         $this->actingAs($owner)->post(route('products.store'), $form + ['min_price' => 60])->assertSessionHasErrors(['min_price' => 'أقل سعر بيع يجب ألا يتجاوز سعر البيع.']);
         $this->actingAs($owner)->post(route('products.store'), $form + ['min_price' => 45])->assertSessionHasNoErrors();

@@ -83,14 +83,14 @@
                                 @if ($m->budget_overrun)<span class="badge badge-warn" title="{{ __('سُجّل رغم تجاوز الموازنة') }}">{{ __('تجاوز الموازنة') }} {{ number_format($m->budget_overrun, 2) }}</span>@endif<div class="text-xs text-slate-500">{{ $m->description }}</div></td>
                             <td>{{ __(\App\Models\CashMovement::VOUCHER_METHODS[$m->method] ?? $m->method) }}@if ($m->terminal)<div class="text-xs text-slate-500" dir="ltr">TID {{ $m->terminal->terminal_id }}</div>@endif</td>
                             <td class="text-slate-500">{{ $m->financialAccount->name }}</td>
-                            <td dir="ltr" class="text-slate-500">{{ $m->reference }}</td>
+                            <td class="text-slate-500"><span dir="ltr">{{ $m->reference }}</span>@include('partials.pay-details', ['m' => $m])</td>
                             <td>{{ $m->user->name }}</td>
                             <td @class(['text-end font-semibold tabular-nums whitespace-nowrap', 'text-emerald-600' => $m->direction === 'in', 'text-rose-600' => $m->direction === 'out'])>
                                 {{ $m->direction === 'in' ? '+' : '−' }}{{ number_format($m->amount, 2) }}
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="py-6 text-center text-slate-500">{{ __('لا توجد حركات.') }}</td></tr>
+                        <x-empty-row cols="8">{{ __('لا توجد حركات.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>
@@ -122,11 +122,11 @@
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="label">{{ __('الاتجاه') }}</label>
-                    <select name="direction" class="input"><option value="in">{{ __('داخل') }}</option><option value="out" @selected(old('direction') === 'out')>{{ __('خارج') }}</option></select>
+                    <select required name="direction" class="input"><option value="in">{{ __('داخل') }}</option><option value="out" @selected(old('direction') === 'out')>{{ __('خارج') }}</option></select>
                 </div>
                 <div>
                     <label class="label">{{ __('النوع') }}</label>
-                    <select name="category" class="input" id="catSel">
+                    <select required name="category" class="input" id="catSel">
                         @foreach (['expense', 'income', 'deposit', 'withdrawal'] as $c)<option value="{{ $c }}" @selected(old('category') === $c)>{{ __($categories[$c]) }}</option>@endforeach
                     </select>
                 </div>
@@ -141,7 +141,7 @@
             </div>
             <div>
                 <label class="label">{{ __('الطريقة') }}</label>
-                <select name="method" class="input" id="method">
+                <select required name="method" class="input" id="method">
                     @foreach ($methods as $k => $l)<option value="{{ $k }}" @selected(old('method') === $k)>{{ __($l) }}</option>@endforeach
                 </select>
             </div>

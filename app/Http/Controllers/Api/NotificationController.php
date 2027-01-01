@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\NotificationText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
@@ -61,7 +62,7 @@ class NotificationController extends Controller
     private function payload(DatabaseNotification $n): array
     {
         return [
-            'id' => $n->id, 'kind' => $n->data['kind'] ?? null, 'title' => $n->data['title'] ?? '', 'body' => $n->data['body'] ?? '',
+            'id' => $n->id, 'kind' => $n->data['kind'] ?? null, 'title' => NotificationText::get($n, 'title'), 'body' => NotificationText::get($n, 'body'),
             'tone' => $n->data['tone'] ?? 'info', 'ref_type' => $n->data['ref_type'] ?? null, 'ref_id' => $n->data['ref_id'] ?? null,
             'ref_key' => self::refKey($n->data['ref_type'] ?? null, $n->data['ref_id'] ?? null),
             'read' => $n->read_at !== null, 'created_at' => $n->created_at->toIso8601String(),

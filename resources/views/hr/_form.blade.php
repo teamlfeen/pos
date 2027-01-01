@@ -6,7 +6,7 @@
     <div><label class="label">{{ __('الاسم بالإنجليزية') }}</label><input name="name_en" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('الجنسية') }}</label><select name="nationality" class="input" required>@foreach (Employee::NATIONALITIES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div class="grid grid-cols-2 gap-2">
-        <div><label class="label">{{ __('الجنس') }}</label><select name="gender" class="input">@foreach (Employee::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الجنس') }}</label><select required name="gender" class="input">@foreach (Employee::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الحالة الاجتماعية') }}</label><select name="marital_status" class="input"><option value="">—</option>@foreach (Employee::MARITAL as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     </div>
     <div><label class="label">{{ __('تاريخ الميلاد') }}</label><input name="birth_date" type="date" class="input"></div>
@@ -16,7 +16,7 @@
 
     <div class="fd-sec">{{ __('الوظيفة') }}</div>
     <div><label class="label">{{ __('المسمى الوظيفي') }}</label><input name="job_title" class="input" placeholder="{{ __('مثال: كاشير، أمين مستودع') }}"></div>
-    <div><label class="label">{{ __('نوع العقد') }}</label><select name="employment_type" class="input">@foreach (Employee::EMPLOYMENT_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div><label class="label">{{ __('نوع العقد') }}</label><select required name="employment_type" class="input">@foreach (Employee::EMPLOYMENT_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     {{-- جهة العمل (الكفالة): خانتا الاسم والرقم تظهران وتتغير تسميتهما حسب النوع --}}
     <div class="sm:col-span-2"><label class="label">{{ __('جهة العمل (الكفالة)') }}</label><select name="employer_type" class="input" data-employer>@foreach (Employee::EMPLOYER_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div class="hidden [form:has([data-employer]>[value=other\_cr]:checked)_&]:block [form:has([data-employer]>[value=hired]:checked)_&]:block [form:has([data-employer]>[value=other]:checked)_&]:block">
@@ -30,7 +30,7 @@
     <div><label class="label">{{ __('الفرع') }}</label><select name="branch_id" class="input" required>@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->code }} — {{ $b->name }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('القسم') }}</label><select name="department_id" class="input"><option value="">—</option>@foreach ($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('تاريخ المباشرة') }}</label><input name="hire_date" type="date" class="input" required value="{{ now(config('app.display_timezone'))->toDateString() }}"></div>
-    <div><label class="label">{{ __('الحالة') }}</label><select name="status" class="input">@foreach (Employee::STATUSES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div><label class="label">{{ __('الحالة') }}</label><select required name="status" class="input">@foreach (Employee::STATUSES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('تاريخ انتهاء الخدمة') }}</label><input name="end_date" type="date" class="input"></div>
     <div><label class="label">{{ __('سبب انتهاء الخدمة') }}</label><input name="end_reason" class="input" placeholder="{{ __('استقالة، انتهاء عقد…') }}"></div>
     {{-- ربط الموظف بمستخدم: حساب موجود غير مربوط، أو إنشاء حساب جديد ببريد ودور (تصله دعوة) (لمن يملك صلاحية المستخدمين) --}}
@@ -44,7 +44,7 @@
     @endif
 
     <div class="fd-sec">{{ __('الهوية') }}</div>
-    <div><label class="label">{{ __('نوع الهوية') }}</label><select name="id_type" class="input">@foreach (Employee::ID_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div><label class="label">{{ __('نوع الهوية') }}</label><select required name="id_type" class="input">@foreach (Employee::ID_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('رقم الهوية / الإقامة') }}</label><input name="id_number" class="input" dir="ltr" inputmode="numeric" maxlength="10"></div>
     <div><label class="label">{{ __('انتهاء الهوية / الإقامة') }}</label><input name="id_expiry" type="date" class="input"></div>
     <div><label class="label">{{ __('المهنة في الإقامة') }}</label><input name="profession_on_iqama" class="input"></div>

@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
+use App\Models\Concerns\HasPublicId;
+use App\Services\Loyalty;
+use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -37,19 +40,20 @@ class Party extends Model
         });
         // بطاقة ولاء لكل عميل يُضاف (من النافذة، ونقطة البيع، والاستيراد، و/join، والمتجر) ما دام برنامج الولاء مفعّلًا
         static::saved(function (Party $p) {
-            if ($p->is_customer && ($p->wasRecentlyCreated || $p->wasChanged('is_customer')) && $p->establishment && \App\Services\Loyalty::enabled($p->establishment)) {
+            if ($p->is_customer && ($p->wasRecentlyCreated || $p->wasChanged('is_customer')) && $p->establishment && Loyalty::enabled($p->establishment)) {
                 WalletPass::for($p);
             }
         });
     }
 
-    /** الرمز التالي (C-0001 / S-0001): يبدأ من العدد + 1 ويتخطى أي رمز مستخدم (بعد الحذف أو الإدخال اليدوي) */
+    /** الرمز التالي (C-0001 / S-0001): يبدأ من العدد + 1 ويتخطى أي رمز مستخدم (ولو لطرف محذوف، أو بالإدخال اليدوي) */
     public static function nextCode(int $estId, string $prefix): string
     {
-        $n = static::where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1;
+        // المحذوف حذفًا ناعمًا يبقى برمزه في الجدول (والرمز فريد في المنشأة)، فيُحسب ولا يُعاد استعماله
+        $n = static::withTrashed()->where('establishment_id', $estId)->where('code', 'like', $prefix.'%')->count() + 1;
         do {
             $code = $prefix.str_pad((string) $n++, 4, '0', STR_PAD_LEFT);
-        } while (static::where('establishment_id', $estId)->where('code', $code)->exists());
+        } while (static::withTrashed()->where('establishment_id', $estId)->where('code', $code)->exists());
 
         return $code;
     }
@@ -63,8 +67,12 @@ class Party extends Model
         return [
             'is_customer' => 'boolean',
             'is_supplier' => 'boolean',
+            'is_lead' => 'boolean',
             'address' => 'array',
             'custom_fields' => 'array',
+            'identity' => 'array',
+            'marketing_opt_in_at' => 'datetime',
+            'referred_at' => 'datetime',
             'credit_limit' => 'decimal:2',
             'payment_terms_days' => 'integer',
             'balance' => 'decimal:2',
@@ -77,6 +85,18 @@ class Party extends Model
     public function establishment(): BelongsTo
     {
         return $this->belongsTo(Establishment::class);
+    }
+
+    /** الفرع المتاح لعضو النادي (TAS-3620) */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    /** صورة وجه العضو للمطابقة عند الاستقبال: ملف خاص لا يُعرض إلا لموظف المنشأة */
+    public function photoUrl(): ?string
+    {
+        return $this->photo ? route('parties.photo', [$this, 'v' => substr(md5($this->photo), 0, 8)]) : null;
     }
 
     public function group(): BelongsTo
@@ -98,7 +118,7 @@ class Party extends Model
     /** رابط كشف الحساب العام، أو null لو ما انشارك */
     public function statementUrl(): ?string
     {
-        return $this->statement_token ? \App\Support\StoreDomain::route('parties.public-statement', $this->statement_token) : null;
+        return $this->statement_token ? StoreDomain::route('parties.public-statement', $this->statement_token) : null;
     }
 
     /** ينشئ رابط الكشف (أو يبدّله برمز جديد فيبطل القديم) */
@@ -116,6 +136,18 @@ class Party extends Model
     }
 
     /** عناوين التوصيل (عميل) والفروع (مورد)، الافتراضي أولًا */
+    /** الملف الطبي (TAS-2979) */
+    public function patientProfile(): HasOne
+    {
+        return $this->hasOne(PatientProfile::class);
+    }
+
+    /** الطرف حساب شركة تأمين طبي */
+    public function insuranceCompany(): HasOne
+    {
+        return $this->hasOne(InsuranceCompany::class);
+    }
+
     public function addresses(): HasMany
     {
         return $this->hasMany(PartyAddress::class)->orderByDesc('is_default')->orderBy('label');
@@ -139,7 +171,8 @@ class Party extends Model
 
         $o = (float) $this->opening_balance;
 
-        return ['opening_amount' => $o ? abs($o) : null, 'opening_side' => $o < 0 ? 'credit' : 'debit', 'opening_balance_on' => $this->opening_balance_on?->toDateString(), 'birth_date' => $this->birth_date?->toDateString()]
+        return ['opening_amount' => $o ? abs($o) : null, 'opening_side' => $o < 0 ? 'credit' : 'debit', 'opening_balance_on' => $this->opening_balance_on?->toDateString(), 'birth_date' => $this->birth_date?->toDateString(),
+            'nationality' => $this->identity['nationality'] ?? null, 'branch_id' => $this->branch_id, 'is_lead' => (int) $this->is_lead]
             + $this->only(['national_id', 'gender', 'kind', 'code', 'legacy_code', 'name', 'phone', 'email', 'vat_number', 'cr_number', 'iban', 'credit_limit', 'payment_terms_days', 'notes', 'customer_group_id', 'price_list_id', $role === 'supplier' ? 'is_customer' : 'is_supplier'])
             + collect($this->address ?? [])->mapWithKeys(fn ($v, $k) => ["address[$k]" => $v])->all()
             + collect($main?->only(PartyAddress::FIELDS) ?? [])->mapWithKeys(fn ($v, $k) => ["primary[$k]" => $v])->all()

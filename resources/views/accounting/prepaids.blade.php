@@ -41,7 +41,7 @@
                     <td><span class="{{ PrepaidExpense::TONES[$p->status] }}">{{ __(PrepaidExpense::STATUSES[$p->status]) }}</span></td>
                 </tr>
             @empty
-                <tr><td colspan="10" class="py-8 text-center text-slate-500">{{ __('لا توجد مصروفات مقدمة.') }}</td></tr>
+                <x-empty-row cols="10">{{ __('لا توجد مصروفات مقدمة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -50,7 +50,7 @@
 
     <x-form-dialog id="dlg-prepaid" :label="__('مصروف مدفوع مقدمًا')" :action="route('accounting.prepaids.store')" wide>
         <div class="sm:col-span-2"><label class="label" for="pp-desc">{{ __('البيان') }}</label><input id="pp-desc" name="description" class="input" maxlength="255" required placeholder="{{ __('مثال: إيجار معرض العليا — عقد 2027') }}" value="{{ old('description') }}"></div>
-        <div><label class="label" for="pp-type">{{ __('نوع المصروف') }}</label><select id="pp-type" name="expense_type" class="input">@foreach (CashMovement::EXPENSE_TYPES as $k => $l)<option value="{{ $k }}" @selected(old('expense_type', 'rent') === $k)>{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label" for="pp-type">{{ __('نوع المصروف') }}</label><select required id="pp-type" name="expense_type" class="input">@foreach (CashMovement::EXPENSE_TYPES as $k => $l)<option value="{{ $k }}" @selected(old('expense_type', 'rent') === $k)>{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="pp-dept">{{ __('القسم') }}</label><select id="pp-dept" name="department_id" class="input"><option value="">{{ __('قسم الصندوق (افتراضي)') }}</option>@foreach ($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id') == $d->id)>{{ $d->branch->code }} · {{ $d->name }}</option>@endforeach</select></div>
         <div><label class="label" for="pp-amount">{{ __('المبلغ المدفوع') }}</label><input id="pp-amount" name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr" oninput="ppPlan()" value="{{ old('amount') }}"></div>
         <div><label class="label" for="pp-party">{{ __('المستفيد (مؤجر/مورد)') }}</label><select id="pp-party" name="party_id" class="input" data-picker="supplier"><option value="">—</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}" @selected(old('party_id') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>

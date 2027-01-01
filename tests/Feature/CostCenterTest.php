@@ -21,7 +21,7 @@ class CostCenterTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_profit_by_department_and_branch_sums_to_income_statement(): void
@@ -65,6 +65,6 @@ class CostCenterTest extends TestCase
         $this->get(route('accounting.cost-centers', ['by' => 'branch', 'branch' => $dept->branch_id]))->assertOk();
         $this->get(route('accounting.cost-centers', ['export' => 'csv']))->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
         $this->get(route('accounting.journal', ['new' => 1]))->assertOk()->assertSee('مركز التكلفة');
-        $this->actingAs(User::where('email', 'cashier@sabeel.test')->first())->get(route('accounting.cost-centers'))->assertForbidden();
+        $this->actingAs(User::where('email', 'cashier@lfeen.test')->first())->get(route('accounting.cost-centers'))->assertForbidden();
     }
 }

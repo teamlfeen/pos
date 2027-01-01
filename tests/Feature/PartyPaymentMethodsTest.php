@@ -18,7 +18,7 @@ class PartyPaymentMethodsTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($this->owner);
     }
 
@@ -77,7 +77,7 @@ class PartyPaymentMethodsTest extends TestCase
         $p->update(['notes' => 'x']); // حفظ آخر لا يكرر
         $this->assertSame(1, $p->paymentMethods()->count());
 
-        $other = User::where('email', 'qa@sabeel.test')->first();
+        $other = User::where('email', 'qa@lfeen.test')->first();
         if ($other && $other->establishment_id !== $p->establishment_id) {
             $this->actingAs($other)->post(route('parties.payment-methods.store', $p), ['type' => 'cash'])->assertNotFound();
             $this->actingAs($other)->delete(route('parties.payment-methods.destroy', [$p, $m]))->assertNotFound();

@@ -20,7 +20,7 @@ class DocumentExportTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $register = \App\Models\CashRegister::whereHas('openSession')->first();
         $products = \App\Models\Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->whereNull('parent_id')
             ->where('has_variants', false)->where('track_batches', false)->where('track_serials', false)->take(2)->get();

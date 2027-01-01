@@ -17,7 +17,7 @@ class PosQuickProductTest extends TestCase
     public function test_pos_quick_product_with_opening_qty_at_register_location(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereIn('branch_id', $owner->branchIds())->first();
 
         $this->actingAs($owner)->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee('newDlg', false);
@@ -37,7 +37,7 @@ class PosQuickProductTest extends TestCase
         $this->postJson(route('pos.products.quick', $register), ['type' => 'stock', 'name' => 'سالب', 'price' => 5, 'opening_qty' => -1])->assertUnprocessable()->assertJsonValidationErrors('opening_qty');
 
         // الكاشير بدون صلاحية المخزون
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         if (! $cashier->can('stock')) {
             $this->actingAs($cashier)->postJson(route('pos.products.quick', $register), ['type' => 'stock', 'name' => 'x', 'price' => 1])->assertForbidden();
         }

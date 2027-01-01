@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local",
+  "description": "الشاشات المحلية (ui/): الترحيب والقفل والإلغاء ودون اتصال، واختيار الطابعة. أصل الخادم يأخذ صلاحياته وقت التشغيل (portal في lib.rs)",
+  "windows": ["main", "ask", "ptest-*"],
+  "permissions": ["allow-ui-info", "allow-ui-action"]
+}

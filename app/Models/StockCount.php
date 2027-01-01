@@ -84,4 +84,14 @@ class StockCount extends Model
             'progress' => $items->count() ? $counted->count() / $items->count() * 100 : 0,
         ];
     }
+
+    /** نطاق الجرد للعرض: كامل، أو تصنيف، أو ظروف تخزين (TAS-2887) */
+    public function scopeLabel(bool $long = false): string
+    {
+        return match ($this->scope) {
+            'category' => __('تصنيف: :name', ['name' => $this->category?->name]),
+            'storage' => __('التخزين: :name', ['name' => __(Product::STORAGE[$this->storage][0] ?? (string) $this->storage)]),
+            default => $long ? __('جرد كامل للموقع') : __('كامل'),
+        };
+    }
 }

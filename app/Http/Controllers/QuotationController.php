@@ -13,12 +13,14 @@ use App\Models\PriceList;
 use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Services\BelowCost;
 use App\Services\PrepaymentService;
 use App\Services\QuotationService;
 use App\Services\Reservations;
 use App\Support\Barcode;
 use App\Support\InvoicePdf;
 use App\Support\Spreadsheet;
+use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -169,10 +171,10 @@ class QuotationController extends Controller
         if ($request->input('after') === 'order') {
             $q = $this->service->toOrder($q, $request->user());
 
-            return redirect()->route('quotations.show', $q)->with('status', __('تم حفظ أمر البيع :number كمسودة — أكّده عندما تريد حجز الكميات.', ['number' => $q->order_number]));
+            return redirect()->route('quotations.show', $q)->with('status', __('تم حفظ أمر البيع :number كمسودة — أكّده عندما تريد حجز الكميات.', ['number' => $q->order_number]))->with('warning', $this->belowCostWarning());
         }
 
-        return redirect()->route('quotations.show', $q)->with('status', __('تم حفظ عرض السعر :number.', ['number' => $q->number]));
+        return redirect()->route('quotations.show', $q)->with('status', __('تم حفظ عرض السعر :number.', ['number' => $q->number]))->with('warning', $this->belowCostWarning());
     }
 
     public function update(Request $request, Quotation $quotation): RedirectResponse
@@ -186,7 +188,13 @@ class QuotationController extends Controller
             $q = $this->service->toOrder($q, $request->user());
         }
 
-        return redirect()->route('quotations.show', $q)->with('status', ($q->order_number ? __('تم تحديث أمر البيع :number.', ['number' => $q->order_number]) : __('تم تحديث العرض :number.', ['number' => $q->number])));
+        return redirect()->route('quotations.show', $q)->with('status', ($q->order_number ? __('تم تحديث أمر البيع :number.', ['number' => $q->order_number]) : __('تم تحديث العرض :number.', ['number' => $q->number])))->with('warning', $this->belowCostWarning());
+    }
+
+    /** تنبيه البيع بأقل من التكلفة بعد الحفظ (TAS-3045) */
+    private function belowCostWarning(): ?string
+    {
+        return $this->service->belowCost ? implode(' ', BelowCost::messages($this->service->belowCost)) : null;
     }
 
     public function show(Request $request, Quotation $quotation): View|\Symfony\Component\HttpFoundation\Response
@@ -214,7 +222,7 @@ class QuotationController extends Controller
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             'depositAvailable' => app(PrepaymentService::class)->available($q->party),
             'orderDeposit' => round((float) $q->deposits->where('status', 'open')->sum(fn ($d) => $d->remaining()), 2),
-            'publicUrl' => \App\Support\StoreDomain::route('quotations.public', $q->public_token),
+            'publicUrl' => StoreDomain::route('quotations.public', $q->public_token),
             'locations' => Location::where('branch_id', $q->branch_id)->where('is_active', true)->get(),
         ]);
     }
@@ -282,7 +290,7 @@ class QuotationController extends Controller
             'quantities' => ['nullable', 'array'],
             'quantities.*' => ['nullable', 'numeric', 'min:0'],
         ], ['reference.required_if' => __('اكتب رقم التحويل.')]);
-        $register = CashRegister::findOrFail($data['cash_register_id']);
+        $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
         $partial = $quotation->status === 'ordered' && $request->boolean('partial');
         $invoice = $this->service->invoice($quotation, $register, $data, $request->user(), $data['type'] ?? 'simplified', $partial ? array_map('floatval', $data['quantities'] ?? []) : null);
 
@@ -312,7 +320,7 @@ class QuotationController extends Controller
     {
         $this->authorizeQuote($request, $quotation);
 
-        return view('quotations.a4', $this->docData($quotation) + ['pdfUrl' => route('quotations.pdf', $quotation), 'backUrl' => route('quotations.show', $quotation)]);
+        return view('quotations.a4', self::docData($quotation) + ['pdfUrl' => route('quotations.pdf', $quotation), 'backUrl' => route('quotations.show', $quotation)]);
     }
 
     public function pdf(Request $request, Quotation $quotation): Response
@@ -328,7 +336,7 @@ class QuotationController extends Controller
     {
         $q = Quotation::where('public_token', $token)->whereNot('status', 'draft')->firstOrFail();
 
-        return view('quotations.a4', $this->docData($q) + ['pdfUrl' => \App\Support\StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond()]);
+        return view('quotations.a4', self::docData($q) + ['pdfUrl' => StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond(), 'public' => true]);
     }
 
     public function publicPdf(string $token): Response
@@ -349,10 +357,10 @@ class QuotationController extends Controller
 
     // ───────────────────────── مشترك ─────────────────────────
 
-    private function docData(Quotation $q, bool $forPdf = false): array
+    public static function docData(Quotation $q, bool $forPdf = false): array
     {
         $q->loadMissing('items.product:id,public_id,sku', 'party', 'branch', 'establishment', 'user', 'salesperson', 'deposits');
-        $url = \App\Support\StoreDomain::route('quotations.public', $q->public_token);
+        $url = StoreDomain::route('quotations.public', $q->public_token);
         $isOrder = (bool) $q->order_number;
 
         return [
@@ -370,7 +378,7 @@ class QuotationController extends Controller
 
     private function pdfResponse(Quotation $q): Response
     {
-        $data = $this->docData($q, true);
+        $data = self::docData($q, true);
 
         return response(InvoicePdf::fromHtml(view('quotations.a4', $data)->render(), $data['title'].' '.$q->displayNumber()), 200, [
             'Content-Type' => 'application/pdf',

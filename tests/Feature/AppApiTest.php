@@ -22,7 +22,7 @@ class AppApiTest extends TestCase
         DB::table('stock_levels')->update(['quantity' => 100]);
     }
 
-    private function login(string $email = 'employee@sabeel.test', string $password = 'Employee@123'): string
+    private function login(string $email = 'employee@lfeen.test', string $password = 'Employee@123'): string
     {
         return $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => $password, 'device_name' => 'iPhone 15'])
             ->assertOk()->assertJsonStructure(['token', 'user' => ['id', 'name', 'permissions', 'establishment', 'branches']])->json('token');
@@ -30,7 +30,7 @@ class AppApiTest extends TestCase
 
     public function test_login_rejects_wrong_password_and_protects_endpoints(): void
     {
-        $this->postJson('/api/v1/auth/login', ['email' => 'employee@sabeel.test', 'password' => 'wrong', 'device_name' => 'x'])
+        $this->postJson('/api/v1/auth/login', ['email' => 'employee@lfeen.test', 'password' => 'wrong', 'device_name' => 'x'])
             ->assertStatus(422)->assertJsonValidationErrors('email');
         $this->getJson('/api/v1/products')->assertUnauthorized();
         $this->getJson('/api/v1/me')->assertUnauthorized();
@@ -67,7 +67,7 @@ class AppApiTest extends TestCase
         $this->assertEqualsWithDelta($expected, $created['estimated_total'], 0.01);
 
         // الكاشير يحصّل الطلب من شاشة البيع
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->app['auth']->forgetGuards();
         $this->actingAs($cashier)->postJson(route('invoice-requests.accept', $created['key']), ['payments' => [['method' => 'cash', 'amount' => 1000]]])->assertCreated();
         $this->app['auth']->forgetGuards();
@@ -85,7 +85,7 @@ class AppApiTest extends TestCase
         $auth = ['Authorization' => 'Bearer '.$token];
         $p = Product::where('name', 'like', 'شاحن%')->first();
         $cable = Product::with('units')->where('name', 'كيبل USB-C')->first();
-        $register = CashRegister::whereIn('branch_id', User::where('email', 'employee@sabeel.test')->first()->branchIds())->first();
+        $register = CashRegister::whereIn('branch_id', User::where('email', 'employee@lfeen.test')->first()->branchIds())->first();
 
         $this->postJson('/api/v1/invoice-requests', ['cash_register_id' => 999999, 'items' => [['product_id' => $p->id, 'quantity' => 1]]], $auth)
             ->assertStatus(422)->assertJsonValidationErrors('cash_register_id');
@@ -103,7 +103,7 @@ class AppApiTest extends TestCase
     {
         $first = $this->login();
         $second = $this->login();
-        $user = User::where('email', 'employee@sabeel.test')->first();
+        $user = User::where('email', 'employee@lfeen.test')->first();
         $this->assertSame(1, $user->tokens()->count());
         $this->postJson('/api/v1/auth/logout', [], ['Authorization' => 'Bearer '.$second])->assertOk();
         $this->assertSame(0, $user->tokens()->count());
@@ -112,9 +112,9 @@ class AppApiTest extends TestCase
 
     public function test_cashier_creates_a_quote_from_the_app_and_the_customer_accepts_it(): void
     {
-        $token = $this->login('cashier@sabeel.test', 'Cashier@123');
+        $token = $this->login('cashier@lfeen.test', 'Cashier@123');
         $auth = ['Authorization' => 'Bearer '.$token];
-        $register = \App\Models\CashRegister::whereIn('branch_id', User::where('email', 'cashier@sabeel.test')->first()->branchIds())->first();
+        $register = \App\Models\CashRegister::whereIn('branch_id', User::where('email', 'cashier@lfeen.test')->first()->branchIds())->first();
         $product = \App\Models\Product::where('type', 'stock')->where('is_active', true)->first();
 
         $res = $this->postJson('/api/v1/quotations', ['cash_register_id' => $register->id, 'buyer_name' => 'زائر المعرض', 'buyer_phone' => '0501112233',

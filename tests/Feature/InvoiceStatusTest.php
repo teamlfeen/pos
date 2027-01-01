@@ -18,7 +18,7 @@ class InvoiceStatusTest extends TestCase
     public function test_status_badge_partial_then_full_return_hides_the_return_button_and_print_menu(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::with('openSession')->whereHas('openSession')->first();
         $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->where('price', '>', 0)->first();
         DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->update(['quantity' => 50]);

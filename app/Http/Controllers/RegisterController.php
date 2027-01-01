@@ -9,16 +9,6 @@ use Illuminate\View\View;
 
 class RegisterController extends Controller
 {
-    public function accounts(Request $request): View
-    {
-        abort_unless($request->user()->can('settings'), 403);
-
-        return view('accounts', [
-            'accounts' => FinancialAccount::with('branch')->where('establishment_id', $request->user()->establishment_id)->orderBy('type')->orderBy('name')->get(),
-            'branches' => Branch::where('establishment_id', $request->user()->establishment_id)->get(),
-        ]);
-    }
-
     public function __invoke(Request $request): View
     {
         abort_unless($request->user()->can('settings'), 403);

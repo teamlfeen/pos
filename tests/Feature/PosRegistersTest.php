@@ -23,7 +23,7 @@ class PosRegistersTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->closed = CashRegister::where('is_active', true)->whereDoesntHave('openSession')->firstOrFail();
     }
 
@@ -59,10 +59,10 @@ class PosRegistersTest extends TestCase
 
     public function test_opening_counts_the_drawer_by_denomination(): void
     {
-        $this->actingAs($this->owner)->post(route('sessions.open', $this->closed), ['opening_cash' => 999, 'denominations' => ['100' => 2, '50' => 1, '1' => 3, '0.5' => 2, '7' => 4]])
+        $this->actingAs($this->owner)->post(route('sessions.open', $this->closed), ['opening_cash' => 999, 'denominations' => ['100' => 2, '50' => 1, '1' => 3, '0.5' => 2, '7' => 4, '0.1' => 5, '0.05' => 6]])
             ->assertRedirect(route('pos', ['register' => $this->closed->id]));
         $s = RegisterSession::where('cash_register_id', $this->closed->id)->whereNull('closed_at')->firstOrFail();
-        $this->assertEquals(254.0, (float) $s->opening_cash); // 200 + 50 + 3 + 1 (الفئة 7 غير معروفة)
+        $this->assertEquals(254.0, (float) $s->opening_cash); // 200 + 50 + 3 + 1 (الفئة 7 غير معروفة، والهللات الصغيرة 0.10 و0.05 لا تُعدّ)
         $this->assertSame([100, 50, 1, 0.5], array_column($s->opening_denominations, 'value'));
         $this->get(route('sessions.show', $s))->assertOk()->assertSee('جرد الافتتاح');
 

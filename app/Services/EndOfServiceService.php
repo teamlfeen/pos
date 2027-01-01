@@ -187,9 +187,12 @@ class EndOfServiceService
 
     public function settle(Employee $e, array $d, User $by): EosSettlement
     {
-        if (EosSettlement::where(['employee_id' => $e->id, 'status' => 'paid'])->exists()) {
-            throw ValidationException::withMessages(['employee' => __('للموظف مخالصة مصروفة؛ ألغها أولًا إذا أردت إعادتها.')]);
-        }
+        $assertNone = function () use ($e) {
+            if (EosSettlement::where(['employee_id' => $e->id, 'status' => 'paid'])->exists()) {
+                throw ValidationException::withMessages(['employee' => __('للموظف مخالصة مصروفة؛ ألغها أولًا إذا أردت إعادتها.')]);
+            }
+        };
+        $assertNone();
         $endDate = Carbon::parse($d['end_date'], $this->tz())->toDateString();
         app(Journal::class)->assertOpen($e->establishment_id, $endDate);
         $q = $this->quote($e, $endDate, $d['reason'], isset($d['leave_days']) && $d['leave_days'] !== '' ? (float) $d['leave_days'] : null,
@@ -198,7 +201,10 @@ class EndOfServiceService
             throw ValidationException::withMessages(['other_deductions' => __('الاستقطاعات أكبر من المستحقات (:net).', ['net' => number_format($q['net'], 2)])]);
         }
 
-        return DB::transaction(function () use ($e, $d, $by, $endDate, $q) {
+        return DB::transaction(function () use ($e, $d, $by, $endDate, $q, $assertNone) {
+            // طلبان متزامنان (نقرتان أو مديران) يتتابعان على صف الموظف، فلا تُصرف المكافأة مرتين (BUG-4279)
+            Employee::whereKey($e->id)->lockForUpdate()->first();
+            $assertNone();
             $account = null;
             if ($q['net'] > 0.004) {
                 $account = FinancialAccount::where('establishment_id', $e->establishment_id)->where('is_active', true)->lockForUpdate()->find($d['financial_account_id'] ?? 0);

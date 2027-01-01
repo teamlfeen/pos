@@ -103,4 +103,97 @@ class Promotions
 
         return $best;
     }
+
+    /**
+     * الكميات التي يبدأ عندها عرض كمية على الصنف (TAS-3959): أقل كمية لعرض النسبة أو المبلغ أو السعر الخاص، وشرائح الكمية،
+     * و«اشترِ X واحصل على Y» بخصم جزئي (المجاني له قسم الهدية). الأصغر أولًا وثلاث على الأكثر، لبطاقات «2 بـ 159» في المتجر.
+     *
+     * @return list<int>
+     */
+    public static function qtySteps(Collection $running, Product $product): array
+    {
+        $steps = [];
+        foreach ($running as $p) {
+            if ($p->isOrder() || $p->isFreeGift() || ! $p->appliesTo($product)) {
+                continue;
+            }
+            $steps = [...$steps, ...match ($p->type) {
+                'qty_tiers' => array_column(Promotion::cleanTiers($p->tiers), 'min'),
+                'bxgy' => [$p->buy_qty + $p->get_qty],
+                default => [(float) $p->min_qty],
+            }];
+        }
+        $steps = array_values(array_unique(array_filter(array_map(fn ($n) => (int) ceil($n - 0.0005), $steps), fn ($n) => $n > 1 && $n <= 100)));
+        sort($steps);
+
+        return array_slice($steps, 0, 3);
+    }
+
+    /**
+     * عرض الهدية التلقائي لكل صنف (TAS-3955): «اشترِ X واحصل على Y مجانًا» بلا كود، الأقل في X أولًا.
+     *
+     * @param  iterable<Product>  $products
+     * @return array<int, Promotion>
+     */
+    public static function giftsFor(int $establishmentId, ?int $branchId, iterable $products): array
+    {
+        $free = self::running($establishmentId, $branchId)->filter(fn (Promotion $p) => $p->isFreeGift())->sortBy('buy_qty');
+        $out = [];
+        if ($free->isNotEmpty()) {
+            foreach ($products as $product) {
+                if ($g = $free->first(fn (Promotion $p) => $p->appliesTo($product))) {
+                    $out[$product->id] = $g;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * يضيف قطع الهدية إلى أسطر المتجر (TAS-3955): من اشترى X من صنف عليه «اشترِ X واحصل على Y مجانًا» تُضاف له Y تلقائيًا،
+     * فيدفع ما اختاره ويستلم الهدية معه (كما يفعل جرير). الكمية الكلية في quantity، والمجانية في free_qty.
+     * لا تُضاف إلا إن بقي العرض هو الأفضل للسطر بعد الزيادة (فلا يدفع العميل ثمنها)، وبحدود المتوفر إن مُرّر.
+     *
+     * @param  array<int, float|null>|null  $stock  المتوفر لكل صنف (null للصنف = بلا حد)
+     */
+    public static function withGifts(int $establishmentId, ?int $branchId, array $items, ?string $code = null, ?array $stock = null): array
+    {
+        $running = $items ? self::running($establishmentId, $branchId, null, $code) : collect();
+        $free = $running->filter(fn (Promotion $p) => $p->isFreeGift())->sortBy('buy_qty');
+        if ($free->isEmpty()) {
+            return $items;
+        }
+        $products = Product::whereIn('id', array_column($items, 'product_id'))->get()->keyBy('id');
+        $left = [];
+        foreach ($items as $i) {
+            $id = (int) $i['product_id'];
+            if (isset($stock[$id])) {
+                $left[$id] = ($left[$id] ?? (float) $stock[$id]) - (float) $i['quantity'];
+            }
+        }
+        foreach ($items as &$i) {
+            $p = $products[(int) $i['product_id']] ?? null;
+            $promo = $p ? $free->first(fn (Promotion $r) => $r->appliesTo($p)) : null;
+            $paid = (float) $i['quantity'];
+            if (! $promo || $paid + 0.0005 < $promo->buy_qty || abs($paid - round($paid)) > 0.0005) {
+                continue;
+            }
+            $gift = floor(($paid + 0.0005) / $promo->buy_qty) * $promo->get_qty;
+            if (isset($left[$p->id])) {
+                $gift = max(0, min($gift, floor($left[$p->id] + 0.0005)));
+            }
+            if ($gift <= 0 || self::best($running, $p, $paid + $gift, (float) $p->price, 1.0)['promotion']?->id !== $promo->id) {
+                continue;
+            }
+            if (isset($left[$p->id])) {
+                $left[$p->id] -= $gift;
+            }
+            $i['quantity'] = $paid + $gift;
+            $i['free_qty'] = $gift;
+        }
+        unset($i);
+
+        return $items;
+    }
 }

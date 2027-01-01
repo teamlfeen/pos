@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Support\StockSites;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,6 +18,12 @@ class TransferRequest extends Model
     public const TONES = ['pending' => 'badge-warn', 'sent' => 'badge-warn', 'received' => 'badge-good', 'rejected' => 'badge-bad', 'cancelled' => ''];
 
     protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        // التحويل المفتوح يُبقي شاشات التحويل ظاهرة (TAS-3532)
+        static::saved(fn (self $t) => StockSites::forget($t->establishment_id));
+    }
 
     protected function casts(): array
     {

@@ -19,7 +19,7 @@ class ServiceAppointmentTest extends TestCase
     public function test_booking_settings_public_page_capacity_and_arrival(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $branch = $owner->branchIds()->first();
         $center = Location::create(['branch_id' => $branch, 'type' => 'service_center', 'service_kind' => 'device', 'code' => 'SC9', 'name' => 'صيانة الجوالات', 'is_sellable' => true, 'is_active' => true]);
         $tz = config('app.display_timezone');

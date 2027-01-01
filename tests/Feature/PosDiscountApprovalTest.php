@@ -29,8 +29,8 @@ class PosDiscountApprovalTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->cashier = User::where('email', 'cashier@sabeel.test')->first();
-        $this->manager = User::where('email', 'manager@sabeel.test')->first();
+        $this->cashier = User::where('email', 'cashier@lfeen.test')->first();
+        $this->manager = User::where('email', 'manager@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->whereIn('branch_id', $this->cashier->branchIds())->first();
         $this->product = Product::where('establishment_id', $this->cashier->establishment_id)->where('type', 'stock')
             ->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->first();
@@ -125,7 +125,7 @@ class PosDiscountApprovalTest extends TestCase
 
     public function test_owner_has_no_limit(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($owner)->postJson(route('pos.store'), [
             'cash_register_id' => $this->register->id,
             'items' => [['product_id' => $this->product->id, 'quantity' => 2, 'discount' => 150]],
@@ -135,14 +135,14 @@ class PosDiscountApprovalTest extends TestCase
 
     public function test_users_and_roles_screens_manage_pin_and_limit(): void
     {
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         // الدور الأساسي ثابت: حد الخصم يُضبط في دور خاص
         $this->actingAs($owner)->post(route('roles.store'), ['name' => 'كاشير الفرع', 'permissions' => ['pos.view', 'pos.create', 'discount'], 'max_discount_percent' => 5])->assertSessionHasNoErrors();
         $role = Role::where('establishment_id', $owner->establishment_id)->where('name', 'كاشير الفرع')->firstOrFail();
         $this->assertEquals(5, $role->max_discount_percent);
         $this->assertTrue($role->users()->doesntExist() && in_array('discount', $role->permissions, true) && in_array('sell', $role->permissions, true));
 
-        $payload = fn (array $x) => ['name' => 'كاشير الفرع الرئيسي', 'email' => 'cashier@sabeel.test', 'role_id' => $role->id, 'branches' => $this->cashier->branches->pluck('id')->all(), 'is_active' => 1, ...$x];
+        $payload = fn (array $x) => ['name' => 'كاشير الفرع الرئيسي', 'email' => 'cashier@lfeen.test', 'role_id' => $role->id, 'branches' => $this->cashier->branches->pluck('id')->all(), 'is_active' => 1, ...$x];
         // رمز مستخدم عند المشرف
         $this->actingAs($owner)->from(route('users.index'))->put(route('users.update', $this->cashier), $payload(['pos_pin' => '1234']))->assertSessionHasErrors('pos_pin');
         $this->actingAs($owner)->put(route('users.update', $this->cashier), $payload(['pos_pin' => '4321']))->assertSessionHasNoErrors();
@@ -153,7 +153,7 @@ class PosDiscountApprovalTest extends TestCase
         $this->actingAs($owner)->put(route('users.update', $this->cashier), $payload(['clear_pin' => 1]))->assertSessionHasNoErrors();
         $this->assertNull($this->cashier->fresh()->pos_pin);
 
-        $this->actingAs($owner)->get(route('roles.index'))->assertOk()->assertSee('حد الخصم: 5% على السطر');
+        $this->actingAs($owner)->get(route('roles.index'))->assertOk()->assertSeeInOrder(['حد الخصم', 'كاشير', '5% على السطر']);
         $this->actingAs($owner)->get(route('users.index'))->assertOk()->assertSee('🔑 رمز موافقة');
     }
 
@@ -162,7 +162,7 @@ class PosDiscountApprovalTest extends TestCase
         $token = $this->approve('1234', 25)->json('token');
         $this->sale(50, $token)->assertCreated();
         $this->approve('1234', 12);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $this->actingAs($owner)->get(route('reports.show', 'discount-approvals'))->assertOk()
             ->assertSee('مشرف الفرع')->assertSee('عميل دائم')->assertSee('استُخدمت')->assertSee('سارية');
     }

@@ -20,7 +20,7 @@ class TerminalIntegrationTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function integrated(): PaymentTerminal
@@ -72,11 +72,16 @@ class TerminalIntegrationTest extends TestCase
     public function test_provider_without_driver_fails_safely(): void
     {
         $terminal = $this->integrated();
-        $terminal->update(['driver' => 'surepay']);
+        $terminal->update(['driver' => 'stc_pay']);
 
         $this->actingAs($this->owner)->post(route('terminals.charge', $terminal), ['amount' => 10])
             ->assertSessionHasErrors('amount');
         $this->assertSame('failed', TerminalTransaction::first()->status);
+
+        // هلا وشور باي يعملان من خلف شاشة العميل (TAS-3614)، فلا يرسل الخادم إليهما شيئًا
+        $terminal->update(['driver' => 'surepay']);
+        $this->post(route('terminals.charge', $terminal), ['amount' => 10])->assertSessionHasErrors('amount');
+        $this->assertSame(1, TerminalTransaction::count());
     }
 
     public function test_local_terminal_is_not_charged_from_the_server(): void

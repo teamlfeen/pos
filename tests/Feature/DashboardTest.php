@@ -20,7 +20,7 @@ class DashboardTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     public function test_dashboard_compares_with_previous_period_and_shows_stock_value(): void
@@ -70,7 +70,7 @@ class DashboardTest extends TestCase
 
     public function test_target_requires_settings_permission_and_own_branches(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $branch = Branch::first();
         $this->actingAs($cashier)->post(route('sales-targets.store'), ['month' => now()->format('Y-m'), 'targets' => [$branch->id => 100]])->assertForbidden();
         $this->actingAs($cashier)->get(route('dashboard'))->assertOk()->assertDontSee('تحديد هدف');

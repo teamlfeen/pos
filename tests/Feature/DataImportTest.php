@@ -23,7 +23,7 @@ class DataImportTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
     }
 
     private function csv(array $rows): UploadedFile
@@ -126,7 +126,7 @@ class DataImportTest extends TestCase
 
     public function test_permissions_and_errors_file(): void
     {
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $this->actingAs($cashier)->get(route('imports.template', ['products', 'csv']))->assertNotFound();
         $this->actingAs($cashier)->post(route('imports.store'), ['type' => 'products', 'file' => $this->csv([['name'], ['x']])])->assertSessionHasErrors('type');
 

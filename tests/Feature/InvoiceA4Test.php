@@ -21,7 +21,7 @@ class InvoiceA4Test extends TestCase
     private function sell(?Party $party): Invoice
     {
         $this->seed(DatabaseSeeder::class);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
         $register = CashRegister::whereHas('openSession')->first();
         $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->first();
         DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->update(['quantity' => 50]);
@@ -53,6 +53,19 @@ class InvoiceA4Test extends TestCase
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
     }
 
+    /** BUG-3858: الصفحة تطبع نفسها فور اكتمال تحميلها وخطوطها، بلا انتظار ثابت يؤخر نافذة الطباعة */
+    public function test_autoprint_pages_print_as_soon_as_loaded(): void
+    {
+        $invoice = $this->sell(null);
+
+        foreach (['thermal', 'a4'] as $format) {
+            $this->get(route('invoices.print', [$invoice, 'format' => $format, 'autoprint' => 1]))->assertOk()
+                ->assertSee("addEventListener('load', () => (document.fonts?.ready ?? Promise.resolve()).then(() => print()))", false)
+                ->assertDontSee('setTimeout(() => print()', false);
+            $this->get(route('invoices.print', [$invoice, 'format' => $format]))->assertOk()->assertDontSee('.then(() => print())', false);
+        }
+    }
+
     public function test_public_link_shows_simplified_invoice_for_walk_in_customer(): void
     {
         $invoice = $this->sell(null);
@@ -67,7 +80,7 @@ class InvoiceA4Test extends TestCase
     public function test_owner_sets_closing_message_and_terms_printed_on_front_back_and_thermal(): void
     {
         $invoice = $this->sell(null);
-        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $owner = User::where('email', 'admin@lfeen.test')->first();
 
         $this->actingAs($owner)->put(route('manage.invoice-settings'), [
             'closing' => 'نسعد بخدمتكم دائمًا', 'position' => 'front', 'thermal' => 1,
@@ -101,7 +114,7 @@ class InvoiceA4Test extends TestCase
     public function test_only_owner_can_change_invoice_terms(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $other = User::where('email', '!=', 'admin@sabeel.test')->get()->first(fn ($u) => ! $u->isOwner() && $u->can('settings')) ?? User::where('email', '!=', 'admin@sabeel.test')->get()->first(fn ($u) => ! $u->isOwner());
+        $other = User::where('email', '!=', 'admin@lfeen.test')->get()->first(fn ($u) => ! $u->isOwner() && $u->can('settings')) ?? User::where('email', '!=', 'admin@lfeen.test')->get()->first(fn ($u) => ! $u->isOwner());
         $this->assertFalse($other->isOwner());
         $this->actingAs($other)->put(route('manage.invoice-settings'), ['position' => 'front'])->assertForbidden();
     }

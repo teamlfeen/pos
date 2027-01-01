@@ -24,7 +24,7 @@ class PosQuickPayTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->owner = User::where('email', 'admin@lfeen.test')->first();
         $this->register = CashRegister::whereHas('openSession')->first();
     }
 
@@ -84,7 +84,7 @@ class PosQuickPayTest extends TestCase
             ->assertSee('في اي بي')->assertSee($est->fresh()->logoUrl(), false);
 
         // صندوق فرع ما يتبع المستخدم = 404
-        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@lfeen.test')->first();
         $cashier->branches()->sync([$this->register->branch_id]);
         $other = CashRegister::where('branch_id', '!=', $this->register->branch_id)->firstOrFail();
         $this->actingAs($cashier->fresh())->get(route('pos.display', ['register' => $other->id]))->assertNotFound();

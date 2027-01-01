@@ -7,14 +7,21 @@ use App\Models\FinancialAccount;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\PayRequest;
 use App\Models\ProductRecall;
 use App\Models\ProductRecallContact;
+use App\Platform\PosControls;
+use App\Services\BranchChannels;
+use App\Services\FreeItems;
 use App\Services\ReleaseSlips;
 use App\Services\ReturnService;
-use App\Support\InvoicePdf;
 use App\Support\Barcode;
+use App\Support\InvoicePdf;
 use App\Support\InvoiceView;
 use App\Support\Spreadsheet;
+use App\Support\StoreDomain;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -26,17 +33,23 @@ class InvoiceController extends Controller
     public function index(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
         $user = $request->user();
-        $filters = $request->only(['q', 'kind', 'branch_id', 'payment_status', 'zatca_status', 'from', 'to']);
-        $query = Invoice::with('branch', 'cashRegister', 'user')
+        $filters = $request->only(['q', 'kind', 'channel', 'branch_id', 'payment_status', 'zatca_status', 'receipt', 'from', 'to']);
+        // قنوات المنشأة (TAS-3922): عمود «المصدر» وفلتر «القناة» لمن يبيع بأكثر من قناة، والصندوق والكاشير لمن يبيع من نقطة البيع
+        $channels = BranchChannels::forEstablishment($user->establishment);
+        $pos = PosControls::sellsPos($user->establishment);
+        $query = Invoice::with(array_merge(['branch', 'cashRegister', 'user'], count($channels) > 1 ? ['restaurantOrder.menuRequest'] : []))
             ->where('establishment_id', $user->establishment_id)
             ->whereIn('branch_id', $user->branchIds())
             ->when($filters['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('buyer_name', 'like', "%{$v}%")))
             ->when($filters['kind'] ?? null, fn ($q, $v) => match ($v) {
                 'prepayment' => $q->whereIn('kind', Invoice::PREPAYMENT_KINDS), 'offline' => $q->whereNotNull('offline_at'), default => $q->where('kind', $v)
             })
+            ->when(isset(Invoice::CHANNELS[$filters['channel'] ?? '']), fn ($q) => $q->channel($filters['channel']))
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('branch_id', $v))
             ->when($filters['payment_status'] ?? null, fn ($q, $v) => $q->where('payment_status', $v))
             ->when($filters['zatca_status'] ?? null, fn ($q, $v) => $q->where('zatca_status', $v))
+            // سند استلام العميل (TAS-2757): غير مستلم أو مستلم
+            ->when(in_array($filters['receipt'] ?? null, ['pending', 'signed'], true), fn ($q) => $q->whereHas('deliveryReceipt', fn ($r) => $filters['receipt'] === 'pending' ? $r->whereNull('signed_at') : $r->whereNotNull('signed_at')))
             ->when($filters['from'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '>=', $v))
             ->when($filters['to'] ?? null, fn ($q, $v) => $q->whereDate('issued_at', '<=', $v));
 
@@ -44,23 +57,42 @@ class InvoiceController extends Controller
             $kinds = ['sale' => __('بيع'), 'credit_note' => __('مرتجع'), 'prepayment' => __('دفعة مقدمة'), 'prepayment_refund' => __('رد دفعة مقدمة')];
             $pay = ['paid' => __('مدفوعة'), 'partial' => __('جزئي'), 'unpaid' => __('آجل')];
 
+            // بلا نقطة بيع: لا عمود للصندوق، و«الكاشير» هو الموظف الذي أصدرها. وعمود «المصدر» لمن يبيع بأكثر من قناة
+            $multi = count($channels) > 1;
+            $cols = [[__('الرقم'), true], [__('التاريخ'), true], [__('النوع'), true], [__('المصدر'), $multi], [__('العميل'), true], [__('الرقم الضريبي للعميل'), true], [__('الفرع'), true], [__('الصندوق'), $pos], [$pos ? __('الكاشير') : __('الموظف'), true],
+                [__('الخصم'), true], [__('قبل الضريبة'), true], [__('الضريبة'), true], [__('الإجمالي'), true], [__('المدفوع'), true], [__('حالة الدفع'), true], [__('الهيئة'), true], [__('ملاحظة'), true]];
+            $keep = array_column($cols, 1);
+
             return Spreadsheet::download('invoices-'.now(config('app.display_timezone'))->format('Y-m-d'),
-                [__('الرقم'), __('التاريخ'), __('النوع'), __('العميل'), __('الرقم الضريبي للعميل'), __('الفرع'), __('الصندوق'), __('الكاشير'), __('الخصم'), __('قبل الضريبة'), __('الضريبة'), __('الإجمالي'), __('المدفوع'), __('حالة الدفع'), __('الهيئة'), __('ملاحظة')],
-                $query->latest('issued_at')->latest('id')->limit(Spreadsheet::MAX_ROWS * 4)->get()->map(fn ($i) => [
-                    $i->number, $i->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'), $kinds[$i->kind] ?? $i->kind,
+                array_values(array_column(array_filter($cols, fn ($c) => $c[1]), 0)),
+                $query->latest('issued_at')->latest('id')->limit(Spreadsheet::MAX_ROWS * 4)->get()->map(fn ($i) => array_values(array_filter([
+                    $i->number, $i->issued_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'), $kinds[$i->kind] ?? $i->kind, $multi ? __(Invoice::CHANNELS[$i->channel()]) : null,
                     $i->buyer_name ?? __('عميل نقدي'), $i->buyer_vat_number, $i->branch->name, $i->cashRegister?->name, $i->user->name,
                     (float) $i->discount, round((float) $i->total - (float) $i->vat, 2), (float) $i->vat, (float) $i->total, (float) $i->paid,
                     $pay[$i->payment_status] ?? $i->payment_status, $i->zatcaBadge()[0], $i->notes,
-                ]), $format, __('الفواتير'));
+                ], fn ($v, $k) => $keep[$k], ARRAY_FILTER_USE_BOTH))), $format, __('الفواتير'));
         }
 
         $totals = (clone $query)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('kind')->get()->keyBy('kind');
 
+        // طلبات نقطة البيع على رابط دفع لم يُدفع بعد (TAS-3017): لا فاتورة لها حتى يُدفع
+        $pendingLinks = PayRequest::with('party:id,name,phone', 'register:id,name,branch_id')->where('establishment_id', $user->establishment_id)
+            ->whereNull('invoice_id')->whereNotNull('cash_register_id')->where('status', 'open')->where('expires_at', '>', now())
+            ->whereHas('register', fn ($q) => $q->whereIn('branch_id', $user->branchIds()))->latest('id')->limit(20)->get();
+
+        // مسودات «لم يتم الدفع» (TAS-3279): طلبات لم يكتمل دفعها، تُكمل من نقطة البيع أو تُحذف
+        $unpaidDrafts = PayRequest::with('party:id,name,phone', 'register:id,name,branch_id')->where('establishment_id', $user->establishment_id)->unpaidDrafts()
+            ->whereHas('register', fn ($q) => $q->whereIn('branch_id', $user->branchIds()))->latest('id')->limit(30)->get();
+
         return view('invoices.index', [
+            'pendingLinks' => $pendingLinks,
+            'unpaidDrafts' => $unpaidDrafts,
             'invoices' => $query->withSum('creditNotes as returned_total', 'total')->latest('issued_at')->latest('id')->paginate(25)->withQueryString(),
             'totals' => $totals,
             'filters' => $filters,
             'branches' => $user->establishment->branches()->whereIn('id', $user->branchIds())->get(),
+            'channels' => $channels,
+            'pos' => $pos,
         ]);
     }
 
@@ -68,9 +100,9 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice($request, $invoice);
         if ($request->header('X-Peek')) { // نافذة التفاصيل المنبثقة من القائمة
-            return view('invoices._peek', ['invoice' => $invoice->load('items', 'payments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'creditNotes:id,public_id,original_invoice_id,number,issued_at,total'), 'view' => \App\Support\InvoiceView::data($invoice)]);
+            return view('invoices._peek', ['invoice' => $invoice->load('items', 'payments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'creditNotes:id,public_id,original_invoice_id,number,issued_at,total'), 'view' => InvoiceView::data($invoice)]);
         }
-        $invoice->load('items.location.branch', 'releaseSlips', 'payments.terminal', 'payments.financialAccount', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'quotation:id,public_id,number,order_number');
+        $invoice->load('items.location.branch', 'releaseSlips', 'payments.terminal', 'payments.financialAccount', 'payments.movement.attachments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'quotation:id,public_id,number,order_number');
         $returned = InvoiceItem::whereIn('original_item_id', $invoice->items->pluck('id'))
             ->selectRaw('original_item_id, SUM(quantity) q')->groupBy('original_item_id')->pluck('q', 'original_item_id');
 
@@ -79,7 +111,9 @@ class InvoiceController extends Controller
             'returned' => $returned,
             'creditNotes' => Invoice::where('original_invoice_id', $invoice->id)->get(),
             'releaseGroups' => ReleaseSlips::for($invoice),
-            'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $invoice->branch_id)->where('is_active', true)->get(),
+            // وصندوق القناة لفرع بلا محل (بلا وردية)، فيُرد مبلغ طلب المنيو أو المتجر هناك (TAS-3929)
+            'registers' => CashRegister::with('openSession', 'terminals')->where('branch_id', $invoice->branch_id)->where('is_active', true)->get()
+                ->when(CashRegister::forOrders($invoice->branch), fn ($c, $ch) => $c->push($ch->load('openSession', 'terminals'))),
             'accounts' => FinancialAccount::where('establishment_id', $invoice->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
             // قادم من استدعاء منتج: نافذة المرتجع تُفتح بسطر القطعة وسبب الاستدعاء
             'recallContact' => $request->filled('recall') ? ProductRecallContact::with('recall')->where('invoice_id', $invoice->id)
@@ -97,6 +131,21 @@ class InvoiceController extends Controller
             'releaseGroups' => ReleaseSlips::for($invoice),
             'coupons' => [],
         ] : [];
+        // إعادة طباعة من نقطة البيع (TAS-2892): علامة «نسخة» على المطبوع، وتُسجَّل في سجل الفاتورة (من طبع ومتى وبأي مقاس)
+        if ($request->query('copy') === 'reprint') {
+            $accounting = [];
+            // من معاينة نقطة البيع (log=print): لا تُسجَّل بفتح المعاينة ولا بتبديل المقاس، بل حين يضغط «طباعة» في النافذة (TAS-3608)
+            if ($request->query('log') === 'print') {
+                $accounting['printLogUrl'] = route('invoices.reprinted', [$invoice, 'format' => $request->query('format') === 'a4' ? 'a4' : 'thermal']);
+                $n = count($invoice->meta['reprints'] ?? []) + 1;
+            } else {
+                // autoprint (طباعة آخر فاتورة، والتطبيق) طبعة فعلية بكل فتح، وفتح الصفحة يدويًا يُحدَّث بلا تكرار
+                $this->logReprint($request, $invoice, $request->boolean('autoprint') ? 5 : 60);
+                $n = max(1, count($invoice->meta['reprints'] ?? []));
+            }
+            // رقم الإعادة على النسخة (طلب حسن 21/12)، بالعربية كبقية الفاتورة المطبوعة لا بلغة واجهة الكاشير (BUG-3685)
+            $accounting['copyLabel'] = 'نسخة — إعادة طباعة رقم '.$n;
+        }
 
         // قالب الطباعة: ?tpl لقالب بعينه، وpreview خيارات غير محفوظة للمعاينة الحية (لصاحب إعدادات الطباعة)
         $tplKey = $request->filled('tpl') ? (string) $request->query('tpl') : null;
@@ -105,7 +154,7 @@ class InvoiceController extends Controller
         if ($format === 'a4') {
             return view('invoices.a4', $accounting + InvoiceView::printable($invoice, 'a4', false, $tplKey, $preview) + [
                 'pdfUrl' => route('invoices.pdf', [$invoice, 'download' => 1, 'tpl' => $tplKey]),
-                'formats' => $this->printFormats($invoice, 'a4', (bool) $accounting),
+                'formats' => $this->printFormats($invoice, 'a4', (string) $request->query('copy'), $request->query('log') === 'print'),
             ]);
         }
 
@@ -117,14 +166,55 @@ class InvoiceController extends Controller
             'width' => $width,
             'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width, 'download' => 1, 'tpl' => $tplKey]),
             'backUrl' => route('invoices.show', $invoice),
-            'formats' => $this->printFormats($invoice, (string) $width, (bool) $accounting),
+            'formats' => $this->printFormats($invoice, (string) $width, (string) $request->query('copy'), $request->query('log') === 'print'),
         ]);
     }
 
-    /** مقاسات الطباعة (A4 والحراري 80 و58): أزرار في شريط الصفحة، وتنقلها نافذة المعاينة إلى رأسها */
-    private function printFormats(Invoice $invoice, string $current, bool $accounting): array
+    /** «طباعة» في نافذة المعاينة: نسخة واحدة في سجل الطباعة بالمقاس المعروض */
+    public function reprinted(Request $request, Invoice $invoice): JsonResponse
     {
-        $copy = $accounting ? ['copy' => 'accounting'] : [];
+        $this->authorizeInvoice($request, $invoice);
+        $request->validate(['format' => ['nullable', 'in:a4,thermal']]);
+        $this->logReprint($request, $invoice, 5);
+
+        return response()->json(['reprints' => count($invoice->meta['reprints'] ?? [])]);
+    }
+
+    /** إضافة مجانية بعد إصدار الفاتورة (TAS-3965): صرف خامة مرتبط بالفاتورة دون تغيير مبلغها */
+    public function freeItems(Request $request, Invoice $invoice, FreeItems $free): JsonResponse|RedirectResponse
+    {
+        $this->authorizeInvoice($request, $invoice);
+        $data = $request->validate([
+            'free' => ['required', 'array', 'min:1', 'max:20'],
+            'free.*.product_id' => ['required', 'integer'],
+            'free.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'free.*.invoice_item_id' => ['nullable', 'integer'],
+        ]);
+        $free->addAfter($invoice, $data['free'], $request->user());
+        $message = __('سُجّلت الإضافة المجانية على الفاتورة :number وخُصمت من المخزون.', ['number' => $invoice->number]);
+
+        return $request->expectsJson() ? response()->json(['message' => $message, 'free' => FreeItems::lines($invoice)]) : back()->with('status', $message);
+    }
+
+    /** سجل إعادة الطباعة في meta.reprints (آخر 50)؛ تحديث صفحة الطباعة نفسها خلال دقيقة لا يُكرر السطر، و«طباعة» الصريحة تمنع النقرة المزدوجة فقط (5 ثوانٍ)، فكل طبعة بعدها نسخة جديدة برقمها */
+    private function logReprint(Request $request, Invoice $invoice, int $window = 60): void
+    {
+        $meta = $invoice->meta ?? [];
+        $log = $meta['reprints'] ?? [];
+        $format = $request->query('format') === 'a4' ? 'a4' : 'thermal';
+        $prev = end($log) ?: null;
+        if ($prev && $prev['user_id'] === $request->user()->id && $prev['format'] === $format && now()->diffInSeconds(Carbon::parse($prev['at'])->addSeconds($window), false) > 0) {
+            return;
+        }
+        $log[] = ['user_id' => $request->user()->id, 'name' => $request->user()->name, 'at' => now()->toIso8601String(), 'format' => $format];
+        $invoice->forceFill(['meta' => ['reprints' => array_slice($log, -50)] + $meta])->saveQuietly();
+    }
+
+    /** مقاسات الطباعة (A4 والحراري 80 و58): أزرار في شريط الصفحة، وتنقلها نافذة المعاينة إلى رأسها */
+    private function printFormats(Invoice $invoice, string $current, string $copyOf, bool $logOnPrint = false): array
+    {
+        $copy = in_array($copyOf, ['accounting', 'reprint'], true) ? ['copy' => $copyOf] : [];
+        $copy += $logOnPrint && $copyOf === 'reprint' ? ['log' => 'print'] : [];
 
         return collect(['a4' => 'A4', '80' => 'حراري 80 ملم', '58' => 'حراري 58 ملم'])->map(fn ($label, $key) => [
             'label' => __($label),
@@ -196,7 +286,7 @@ class InvoiceController extends Controller
     {
         $invoice = Invoice::where('public_token', $token)->where('status', 'issued')->firstOrFail();
 
-        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => \App\Support\StoreDomain::route('invoices.public.pdf', $token)]);
+        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => StoreDomain::route('invoices.public.pdf', $token), 'public' => true]);
     }
 
     public function publicPdf(string $token): Response
@@ -215,15 +305,16 @@ class InvoiceController extends Controller
             'items' => ['required', 'array'],
             'items.*.invoice_item_id' => ['required', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
-            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card'])],
+            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'bnpl', 'online'])],
             'refund.payment_terminal_id' => ['nullable', 'integer'],
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'restock_codes' => ['boolean'], // رموز المنتجات الرقمية المرتجعة تعود إلى المخزون (إن لم يُعرض الرمز في صفحة التسليم)
             'items.*.serials' => ['nullable', 'string', 'max:2000'],
             'recall_id' => ['nullable', 'integer'],
         ]);
-        $register = CashRegister::where('branch_id', $invoice->branch_id)->findOrFail($data['cash_register_id']);
+        $register = CashRegister::withoutGlobalScope(CashRegister::CHANNEL)->where('branch_id', $invoice->branch_id)->findOrFail($data['cash_register_id']);
         $note = $returns->create($invoice, $register, $data, $request->user());
         $recall = ! empty($data['recall_id']) ? ProductRecall::where('establishment_id', $invoice->establishment_id)->find($data['recall_id']) : null;
         if ($recall) {

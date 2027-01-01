@@ -10,11 +10,17 @@ class JsLang
     public static function current(): array|object
     {
         $locale = app()->getLocale();
-        if ($locale === 'ar') {
-            return (object) [];
-        }
+        $lines = $locale === 'ar' ? [] : (self::$cache[$locale] ??= $locale === 'en' ? self::file('en') : self::file($locale) + self::file('en'));
+        // اسم قسم التجهيز حسب النشاط (TAS-3925): «المطبخ» في النصوص يصير «ركن التحضير» أو «المعمل» أو «قسم التجهيز»
+        $prep = PrepStation::jsLines($lines);
 
-        return self::$cache[$locale] ??= $locale === 'en' ? self::file('en') : self::file($locale) + self::file('en');
+        return $prep || $lines ? $prep + $lines : (object) [];
+    }
+
+    /** كل مفاتيح نصوص السكربت (النص العربي) */
+    public static function keys(): array
+    {
+        return self::$cache['en'] ??= self::file('en');
     }
 
     private static function file(string $locale): array
