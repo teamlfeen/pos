@@ -31,7 +31,7 @@
     .ps-wrap.is-hold .ps-bars i.is-on::after, .ps-wrap.is-hold .ps-scene * { animation-play-state: paused !important }
     @keyframes ps-bar { to { width: 100% } }
     .ps-inline { border-radius: 1.25rem; overflow: hidden } .ps-inline .ps-stage { height: 16.5rem } .ps-inline .ps-cap { padding-top: .5rem }
-    .ps-inline [data-ps-close], .ps-wrap:not(.ps-inline) [data-ps-full] { display: none } .ps-inline .ps-ding { inset-inline: auto .4rem }
+    .ps-inline [data-ps-close], .ps-wrap:not(.ps-inline) [data-ps-full] { display: none } .ps-inline .ps-ding { inset-inline: .4rem auto }
     .ps-x { position: absolute; inset-inline-end: .6rem; top: 1.25rem; z-index: 6; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 9999px; background: rgb(255 255 255 / .75); color: #3b2414 }
     .ps-stage { position: relative; height: 19rem; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none }
     .ps-scene { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; visibility: hidden; transition: opacity .35s ease }
