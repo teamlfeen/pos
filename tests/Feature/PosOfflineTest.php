@@ -176,6 +176,11 @@ class PosOfflineTest extends TestCase
         $this->assertSame('4-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $far), ['device' => 'dev-eeee-5555'])->json('numbers.0'));
         // البيع المتصل يأخذ التالي في سلسلة الصندوق نفسها، بعد الأرقام المحجوزة للأجهزة
         $this->assertSame('1-000041', $this->sale()->assertCreated()->json('number'));
+        // ومن جهاز له أرقام محجوزة يأخذ أولها، فيتسلسل الجهاز متصلًا ودون اتصال. والرقم المستخدم أو الغريب لا يرفض البيع
+        $this->assertSame($nums[0], $this->sale(['offline_number' => $nums[0]])->assertCreated()->json('number'));
+        $this->assertSame('1-000042', $this->sale(['offline_number' => $nums[0]])->assertCreated()->json('number'));
+        $this->assertSame('1-000043', $this->sale(['offline_number' => '9-999999'])->assertCreated()->json('number'));
+        $this->assertSame(array_slice($nums, 1), array_slice($this->numbers(), 0, 19)); // الجهاز يكمل من الثاني
         $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $this->register), ['device' => 'x'])->assertUnprocessable();
     }
 
@@ -192,12 +197,14 @@ class PosOfflineTest extends TestCase
         $this->assertNotContains($nums[0], $next);
         $this->assertCount(20, $next);
 
-        // رقم مستخدم أو لصندوق آخر أو بيع متصل: الفاتورة لا تُرفض، وتأخذ رقمها من سلسلة الفرع
+        // رقم مستخدم أو لصندوق آخر: الفاتورة لا تُرفض، وتأخذ التالي في سلسلة الصندوق
         $again = $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => $at->toIso8601String(), 'offline_number' => $nums[0], 'expected_total' => 100])->assertCreated();
-        $this->assertStringNotContainsString('-1-', $again->json('number'));
+        $this->assertNotSame($nums[0], $again->json('number'));
+        $this->assertMatchesRegularExpression('/^\d+-\d{6}$/', $again->json('number'));
+        // والبيع المتصل من الجهاز يأخذ أول رقم محجوز له
         $online = $this->sale(['offline_number' => $next[0]])->assertCreated();
-        $this->assertNotSame($next[0], $online->json('number'));
-        $this->assertNull(DB::table('offline_invoice_numbers')->where('number', $next[0])->value('invoice_id'));
+        $this->assertSame($next[0], $online->json('number'));
+        $this->assertSame($online->json('id') ?? Invoice::where('number', $next[0])->value('id'), DB::table('offline_invoice_numbers')->where('number', $next[0])->value('invoice_id'));
     }
 
     public function test_pos_prints_a_simplified_tax_invoice_when_offline(): void

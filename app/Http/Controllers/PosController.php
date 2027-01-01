@@ -504,12 +504,12 @@ class PosController extends Controller
         try {
             $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, $draftId, &$tickets) {
                 $data['payments'] = app(PaymentMethods::class)->checkAll($register, $data['payments'], $request->user(), isset($extra['offline_at']));
-                // الفاتورة الضريبية طُبعت دون اتصال برقم محجوز للجهاز (BUG-5335): تُسجَّل به، وإلا بالتالي في سلسلة الفرع
-                if (isset($extra['offline_at']) && ($number = OfflineNumbers::claim($register, $data['offline_number'] ?? null))) {
+                // رقم محجوز للجهاز (BUG-5335): طُبعت به الفاتورة دون اتصال، أو يأخذه البيع المتصل فيتسلسل الجهاز 1، 2، 3 متصلًا
+                // ودون اتصال. وإن لم يكن صالحًا فالتالي في سلسلة الصندوق (SaleService)
+                if ($number = OfflineNumbers::claim($register, $data['offline_number'] ?? null)) {
                     $extra['number'] = $number;
                 }
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
-                isset($extra['number']) && OfflineNumbers::used($register, $invoice);
                 $draftId && PosPayLinks::closeDraft($draftId, $invoice, isset($extra['offline_at']));
                 Pharmacy::dispensed($invoice);
                 if ($food) {
@@ -1324,7 +1324,7 @@ class PosController extends Controller
             // بيع بدون اتصال: يُقبل خلال 72 ساعة (زاتكا تطلب الإبلاغ خلال 24 ساعة من المزامنة)
             'offline_at' => ['nullable', 'date', 'after:-72 hours', 'before:+5 minutes'],
             'expected_total' => ['nullable', 'numeric', 'min:0'],
-            'offline_number' => ['nullable', 'string', 'max:60'], // رقم الفاتورة المطبوعة دون اتصال (BUG-5335)
+            'offline_number' => ['nullable', 'string', 'max:60'], // رقم محجوز للجهاز: المطبوع دون اتصال، أو أول رقم عنده في البيع المتصل (BUG-5335)
             'party_id' => ['nullable', 'integer'],
             'price_list_id' => ['nullable', 'integer'],
             'promo_code' => ['nullable', 'string', 'max:40'],

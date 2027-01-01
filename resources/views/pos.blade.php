@@ -2877,10 +2877,15 @@
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, due_date: p.method === 'credit' ? (p.due_date || dueDefault()) : null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
+            // البيع المتصل يأخذ أول رقم محجوز للجهاز فيتسلسل الجهاز متصلًا ودون اتصال (BUG-5335). يُعلَّم مستخدمًا قبل الإرسال:
+            // إن انقطع الرد ورجعنا إلى البيع دون اتصال فلا يُطبع الرقم نفسه مرتين، ويُعاد للجهاز إن رفض الخادم البيع
+            const devNum = !requestId && !isLink ? numPool()[0] || null : null;
+            if (devNum) { body.offline_number = devNum; markUsed(devNum); }
             try {
                 let res;
                 try { res = await post(url, body); } catch { throw new NetError(); }
                 if (res.status >= 502 && res.status <= 504) throw new NetError(); // الخادم وراء بروكسي ما يرد
+                if (!res.ok && devNum) unmarkUsed(devNum);
                 const data = await res.json();
                 if (res.status === 422 && data.errors?.below_cost) { waWin?.close(); askBelowCost(data.errors.below_cost); return; }
                 if (!res.ok) throw new Error(errText(data));
@@ -3303,6 +3308,7 @@
             } catch {} finally { numLoading = false; }
         }
         const markUsed = n => { if (n) localStorage.setItem(UKEY, JSON.stringify([n, ...jget(UKEY).filter(x => x !== n)].slice(0, 200))); };
+        const unmarkUsed = n => localStorage.setItem(UKEY, JSON.stringify(jget(UKEY).filter(x => x !== n)));
 
         function saveOffline(body) {
             const t = totals(), paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
