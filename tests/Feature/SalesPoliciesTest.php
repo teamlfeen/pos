@@ -178,25 +178,26 @@ class SalesPoliciesTest extends TestCase
         $this->get(route('store.policies', $store->slug))->assertNotFound();
     }
 
-    /** TAS-3280: التاجر يضبط بادئة كل مستند وخاناته ورقم بدايته، ولا ينزل الرقم عن آخر ما صدر ولا تتكرر بادئة */
+    /** TAS-3280: التاجر يضبط بادئة كل مستند وخاناته ورقم بدايته، ولا ينزل الرقم عن آخر ما صدر ولا تتكرر بادئة. وفاتورة المبيعات أرقام فقط (BUG-5335) */
     public function test_document_numbering_is_configurable_and_never_repeats_a_number(): void
     {
         $first = $this->sale();
-        $code = $this->register->branch->code;
-        $this->assertMatchesRegularExpression('/^INV-'.preg_quote($code, '/').'-\d{6}$/', $first->number);
+        $this->assertMatchesRegularExpression('/^\d+-\d{6}$/', $first->number); // رقم الصندوق ثم تسلسله، بلا حروف
+        [$no] = explode('-', $first->number);
 
         $conf = collect(DocumentNumber::CONFIGURABLE)->map(fn ($l, $t) => ['prefix' => DocumentNumber::PREFIXES[$t], 'digits' => 6])->all();
-        $conf['invoice'] = ['prefix' => 'fac', 'digits' => 8, 'start' => 5000];
-        $conf['credit_note'] = ['prefix' => 'RET', 'digits' => 6, 'start' => 1];
+        $conf['invoice'] = ['digits' => 8, 'start' => 5000];
+        $conf['credit_note'] = ['prefix' => 'ret', 'digits' => 6, 'start' => 1];
         $this->actingAs($this->cashier)->put(route('sales-policies.update', 'numbering'), ['numbering' => $conf])->assertForbidden();
         $this->actingAs($this->owner)->put(route('sales-policies.update', 'numbering'), ['numbering' => $conf])->assertSessionHasNoErrors();
-        $this->assertSame('FAC-'.$code.'-00005000', $this->sale()->number);
-        $this->actingAs($this->owner)->get(route('sales-policies.index'))->assertOk()->assertSee('FAC-'.$code.'-00005001');
+        $this->assertSame($no.'-00005000', $this->sale()->number);
+        $this->actingAs($this->owner)->get(route('sales-policies.index'))->assertOk()->assertSee('1-00005001');
 
-        // رقم بداية أقل من الحالي لا يرجع بالتسلسل
-        $conf['invoice'] = ['prefix' => 'FAC', 'digits' => 8, 'start' => 1];
+        // رقم بداية أقل من الحالي لا يرجع بالتسلسل، والفاتورة لا تقبل بادئة
+        $conf['invoice'] = ['digits' => 8, 'start' => 1];
         $this->actingAs($this->owner)->put(route('sales-policies.update', 'numbering'), ['numbering' => $conf])->assertSessionHasNoErrors();
-        $this->assertSame('FAC-'.$code.'-00005001', $this->sale()->number);
+        $this->assertSame($no.'-00005001', $this->sale()->number);
+        $this->actingAs($this->owner)->put(route('sales-policies.update', 'numbering'), ['numbering' => ['invoice' => ['prefix' => 'FAC', 'digits' => 8]] + $conf])->assertSessionHasErrors('numbering.invoice.prefix');
 
         // بادئة مستند آخر، أو بادئة كانت للفواتير، أو بادئتان متماثلتان: مرفوضة
         $bad = $conf;
@@ -211,7 +212,7 @@ class SalesPoliciesTest extends TestCase
         $branch = $this->register->branch->replicate(['public_id']);
         $branch->code = 'NORTH-2';
         $branch->save();
-        $this->assertSame('FAC-NORTH-2-00000001', DocumentNumber::next($branch->establishment_id, $branch->id, 'invoice', $branch->code));
+        $this->assertSame('RET-NORTH-2-000001', DocumentNumber::next($branch->establishment_id, $branch->id, 'credit_note', $branch->code));
     }
 
     public function test_rounding_policy_hides_the_fraction_button(): void

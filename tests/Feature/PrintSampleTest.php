@@ -31,7 +31,7 @@ class PrintSampleTest extends TestCase
         $before = Invoice::count();
         foreach (['a4', '80', '58'] as $f) {
             $this->actingAs($this->owner)->get(route('print-templates.sample', ['invoice', $f]))->assertOk()
-                ->assertSee('INV-2026-000123')->assertSee('قهوة عربية فاخرة 500 غ');
+                ->assertSee('1-000123')->assertSee('قهوة عربية فاخرة 500 غ');
         }
         $this->assertSame($before, Invoice::count());
         $this->get(route('print-templates.sample', ['quotation', '80']))->assertNotFound();
@@ -43,7 +43,7 @@ class PrintSampleTest extends TestCase
         $this->est->forceFill(['vat_number' => null])->save();
         foreach (['a4', '80', '58'] as $f) {
             $html = $this->actingAs($this->owner)->get(route('print-templates.sample', ['invoice', $f, 'tpl' => 'standard']))->assertOk()
-                ->assertSee('INV-2026-000123')->getContent();
+                ->assertSee('1-000123')->getContent();
             $this->assertStringNotContainsString('alt="ZATCA QR"', $html);
             $this->assertStringNotContainsString('حتى ‎‎', $html); // سطر الضمان بتاريخ انتهائه لا «حتى» فارغ
             $this->assertStringContainsString(now()->addYear()->format('Y-m-d'), $html);

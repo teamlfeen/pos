@@ -25564,5 +25564,7 @@
     "إزالة الصورة": "Remove image",
     "كيس المنتج أو علبته كما يستلمها العميل، ويفضَّل PNG بخلفية شفافة. تحل محل العبوة العامة في أول مشهد.": "The product bag or box as the customer receives it, preferably a PNG with a transparent background. It replaces the generic pack in the first scene.",
     "تُحسب زيارات الزوار فقط، لا زياراتك أنت ولا روابط المعاينة.": "Only shopper visits are counted, not your own visits or preview links.",
-    "التفاصيل: :name": "Details: :name"
+    "التفاصيل: :name": "Details: :name",
+    "وفاتورة المبيعات أرقام فقط: رقم الصندوق ثم تسلسله، متصلًا ودون اتصال.": "Sales invoices use digits only: the register number, then its sequence, online and offline.",
+    "وفاتورة المبيعات أرقام فقط بلا حروف.": "Sales invoices use digits only, with no letters."
 }

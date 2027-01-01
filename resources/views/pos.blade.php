@@ -1027,7 +1027,7 @@
     <dialog id="retDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="rTitle" class="text-lg font-bold">{{ __('مرتجع / استبدال') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <form id="rFind" class="flex gap-2">
-            <input id="rQ" class="input text-lg" dir="ltr" placeholder="INV-MAIN-000035" autocomplete="off" aria-label="{{ __('رقم الفاتورة أو باركود الإيصال') }}">
+            <input id="rQ" class="input text-lg" dir="ltr" placeholder="1-000035" autocomplete="off" aria-label="{{ __('رقم الفاتورة أو باركود الإيصال') }}">
             <button class="btn btn-ghost whitespace-nowrap">{{ __('بحث') }}</button>
         </form>
         <p id="rHint" class="mt-1 text-xs text-slate-500">{{ __('امسح باركود الإيصال أو QR الرابط، أو اكتب رقم الفاتورة (تكفي الأرقام الأخيرة إذا لم تتكرر).') }}</p>

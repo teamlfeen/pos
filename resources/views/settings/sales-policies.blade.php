@@ -136,7 +136,7 @@
             @endif
 
             {{-- ترقيم المستندات (TAS-3280): بادئة كل نوع وخاناته ورقمه التالي --}}
-            @php $numForm = collect($numbering)->flatMap(fn ($n, $t) => ["numbering[$t][prefix]" => $n['prefix'], "numbering[$t][digits]" => $n['digits']])->all(); @endphp
+            @php $numForm = collect($numbering)->flatMap(fn ($n, $t) => [...(in_array($t, \App\Support\DocumentNumber::REGISTER_SERIES, true) ? [] : ["numbering[$t][prefix]" => $n['prefix']]), "numbering[$t][digits]" => $n['digits']])->all(); @endphp
             <section id="numbering" class="card scroll-mt-20" data-policy="numbering">
                 <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('ترقيم المستندات') }}</h2>{!! $edit('dlg-numbering', $numForm, route('sales-policies.update', 'numbering')) !!}</div>
                 <dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -144,7 +144,7 @@
                         <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __(\App\Support\DocumentNumber::CONFIGURABLE[$t]) }}</dt><dd class="text-end font-medium" dir="ltr" data-next="{{ $t }}">{{ $n['example'] }}</dd></div>
                     @endforeach
                 </dl>
-                <p class="mt-2 text-xs text-slate-500">{{ __('الرقم المعروض هو الذي سيصدر للمستند التالي. ويُضاف رمز الفرع بعد البادئة، فلكل فرع تسلسله. ولا ينزل الرقم التالي عن آخر رقم صدر، حتى لا يتكرر رقم.') }}</p>
+                <p class="mt-2 text-xs text-slate-500">{{ __('الرقم المعروض هو الذي سيصدر للمستند التالي. ويُضاف رمز الفرع بعد البادئة، فلكل فرع تسلسله. ولا ينزل الرقم التالي عن آخر رقم صدر، حتى لا يتكرر رقم.') }}@if ($sellsPos) {{ __('وفاتورة المبيعات أرقام فقط: رقم الصندوق ثم تسلسله، متصلًا ودون اتصال.') }}@else {{ __('وفاتورة المبيعات أرقام فقط بلا حروف.') }}@endif</p>
             </section>
 
             {{-- بداية اليوم التجاري (TAS-3280): للمطاعم التي تعمل بعد منتصف الليل --}}
@@ -263,7 +263,11 @@
             <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                 <legend class="px-1 text-sm font-medium">{{ __($l) }}</legend>
                 <div class="grid grid-cols-3 gap-2">
+                    @if (in_array($t, \App\Support\DocumentNumber::REGISTER_SERIES, true))
+                    <div><span class="text-xs text-slate-500">{{ __('الشكل') }}</span><p class="input flex items-center text-slate-500" dir="ltr">1-{{ str_repeat('0', 3) }}…</p></div>
+                    @else
                     <div><label class="text-xs text-slate-500" for="num-{{ $t }}-p">{{ __('البادئة') }}</label><input id="num-{{ $t }}-p" name="numbering[{{ $t }}][prefix]" class="input uppercase" dir="ltr" required maxlength="6" pattern="[A-Za-z0-9]{1,6}" aria-label="{{ __('بادئة :doc', ['doc' => __($l)]) }}"></div>
+                    @endif
                     <div><label class="text-xs text-slate-500" for="num-{{ $t }}-d">{{ __('عدد الخانات') }}</label><select id="num-{{ $t }}-d" name="numbering[{{ $t }}][digits]" class="input" dir="ltr" required aria-label="{{ __('خانات :doc', ['doc' => __($l)]) }}">@foreach (\App\Support\DocumentNumber::DIGITS as $d)<option value="{{ $d }}">{{ $d }}</option>@endforeach</select></div>
                     <div><label class="text-xs text-slate-500" for="num-{{ $t }}-s">{{ __('ابدأ من') }}</label><input id="num-{{ $t }}-s" name="numbering[{{ $t }}][start]" type="number" class="input" dir="ltr" min="1" max="999999999" inputmode="numeric" placeholder="{{ $numbering[$t]['next'] }}" aria-label="{{ __('بداية :doc', ['doc' => __($l)]) }}"></div>
                 </div>

@@ -129,7 +129,7 @@ class SalesSamples
         });
         $slip = (new ReleaseSlip)->forceFill(['number' => 'RS-2026-000017', 'prints' => 1, 'first_printed_at' => now(), 'last_printed_at' => now()]);
 
-        $invoice = (new Invoice)->forceFill(['number' => 'INV-2026-000123', 'kind' => 'sale', 'status' => 'issued', 'buyer_name' => __('شركة الأفق التجارية')]);
+        $invoice = (new Invoice)->forceFill(['number' => '1-000123', 'kind' => 'sale', 'status' => 'issued', 'buyer_name' => __('شركة الأفق التجارية')]);
         $invoice->issued_at = now();
         $invoice->public_id = Str::lower(Str::random(20));
         $invoice->setRelation('establishment', $est)->setRelation('branch', $branch)->setRelation('party', self::party($est))
@@ -153,7 +153,7 @@ class SalesSamples
 
             return $item->setRelation('product', (new Product)->forceFill(['sku' => $sku]));
         });
-        $invoice = (new Invoice)->forceFill(['number' => 'INV-2026-000123', 'kind' => 'sale', 'status' => 'issued', 'buyer_name' => __('شركة الأفق التجارية')]);
+        $invoice = (new Invoice)->forceFill(['number' => '1-000123', 'kind' => 'sale', 'status' => 'issued', 'buyer_name' => __('شركة الأفق التجارية')]);
         $invoice->issued_at = now();
         $invoice->setRelation('establishment', $est)->setRelation('branch', self::branch($est))->setRelation('party', self::party($est))
             ->setRelation('user', $user)->setRelation('cashRegister', null)->setRelation('items', $items);

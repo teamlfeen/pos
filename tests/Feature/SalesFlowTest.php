@@ -83,7 +83,7 @@ class SalesFlowTest extends TestCase
         $this->assertSame('30.00', $invoice->vat);
         $this->assertSame('200.00', $invoice->subtotal);
         $this->assertSame('paid', $invoice->payment_status);
-        $this->assertStringStartsWith('INV-MAIN-', $invoice->number);
+        $this->assertMatchesRegularExpression('/^\d+-\d{6}$/', $invoice->number); // أرقام فقط: رقم الصندوق ثم تسلسله (BUG-5335)
         $this->assertSame(8.0, $this->stock($p));
 
         // النقد المسجّل = الإجمالي − الشبكة (الباقي رجع للعميل)

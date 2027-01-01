@@ -219,8 +219,8 @@
                                         </div>
                                         <div class="tm-card !p-0">
                                             <div class="tm-th"><span>{{ __('الفاتورة') }}</span><span>{{ __('المبلغ') }}</span></div>
-                                            <div class="tm-td"><span>INV-1024</span><span class="tabular-nums">250.00</span></div>
-                                            <div class="tm-td"><span>INV-1025</span><span class="tabular-nums">97.50</span></div>
+                                            <div class="tm-td"><span dir="ltr">1-001024</span><span class="tabular-nums">250.00</span></div>
+                                            <div class="tm-td"><span dir="ltr">1-001025</span><span class="tabular-nums">97.50</span></div>
                                         </div>
                                         <div class="flex items-center gap-1.5">
                                             <span class="tm-input">{{ __('بحث عن صنف') }}</span>

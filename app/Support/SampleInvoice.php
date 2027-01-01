@@ -57,7 +57,7 @@ class SampleInvoice
         ])->each(fn ($p) => $p->setRelation('terminal', null)->setRelation('financialAccount', null)->setRelation('giftCard', null));
 
         $invoice = (new Invoice)->forceFill([
-            'number' => 'INV-2026-000123', 'type' => $standard && $taxed ? 'standard' : 'simplified', 'kind' => 'sale', 'status' => 'issued',
+            'number' => '1-000123', 'type' => $standard && $taxed ? 'standard' : 'simplified', 'kind' => 'sale', 'status' => 'issued',
             'payment_status' => 'paid', 'subtotal' => round($total - $vat, 2), 'vat' => $vat, 'total' => $total, 'paid' => $total,
             'discount' => $items->sum('discount'), 'change_due' => 0, 'buyer_name' => $party->name, 'buyer_vat_number' => $party->vat_number,
             'notes' => __('هذه فاتورة عيّنة لمعاينة القالب.'),

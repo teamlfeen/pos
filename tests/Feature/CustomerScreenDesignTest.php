@@ -121,7 +121,7 @@ class CustomerScreenDesignTest extends TestCase
         $this->actingAs($this->owner);
         $this->post(route('customer-screen.preview'), $this->form(['welcome' => 'مسودة الترحيب', 'state' => 'idle']))->assertOk()->assertSee('مسودة الترحيب');
         $this->post(route('customer-screen.preview'), $this->form(['state' => 'sale', 'lang' => 'en']))->assertOk()->assertSee('Specialty coffee')->assertSee('"type":"cart"', false);
-        $this->post(route('customer-screen.preview'), $this->form(['state' => 'done', 'thanks' => 'شكر المسودة']))->assertOk()->assertSee('شكر المسودة')->assertSee('INV-1024');
+        $this->post(route('customer-screen.preview'), $this->form(['state' => 'done', 'thanks' => 'شكر المسودة']))->assertOk()->assertSee('شكر المسودة')->assertSee('1-001024');
         // صورة مختارة قبل الحفظ تظهر ولا تُحفظ
         $this->post(route('customer-screen.preview'), $this->form(['slides_add' => [UploadedFile::fake()->image('d.jpg', 800, 450)]]))->assertOk()->assertSee('data:image/webp;base64,', false);
         $this->assertSame([], CustomerScreenDesign::defaults($this->owner->establishment->fresh())['slides']);

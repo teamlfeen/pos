@@ -67,7 +67,7 @@ class PosOfflineTest extends TestCase
 
         $invoice = Invoice::findOrFail($res->json('id'));
         $this->assertGreaterThan($before, $invoice->id);
-        $this->assertStringStartsWith('INV-', $invoice->number); // الرقم الضريبي من الخادم، مو رقم الجهاز المؤقت
+        $this->assertStringStartsNotWith('OFF-', $invoice->number); // الرقم الضريبي من الخادم، مو رقم الجهاز المؤقت
         $this->assertTrue($invoice->issued_at->equalTo($at));
         $this->assertTrue($invoice->offline_at->equalTo($at));
         $this->assertStringContainsString('format=a4', $res->json('a4_url'));
@@ -174,9 +174,8 @@ class PosOfflineTest extends TestCase
         $branch = Branch::create(['establishment_id' => $this->register->branch->establishment_id, 'name' => 'فرع 5335', 'code' => 'B5335']);
         $far = CashRegister::create(['branch_id' => $branch->id, 'location_id' => $this->register->location_id, 'cash_account_id' => $this->register->cash_account_id, 'code' => 'F1', 'name' => 'صندوق الفرع']);
         $this->assertSame('4-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $far), ['device' => 'dev-eeee-5555'])->json('numbers.0'));
-        // سلسلة الفرع لا تتأثر
-        $online = $this->sale()->assertCreated()->json('number');
-        $this->assertStringNotContainsString('-1-', $online);
+        // البيع المتصل يأخذ التالي في سلسلة الصندوق نفسها، بعد الأرقام المحجوزة للأجهزة
+        $this->assertSame('1-000041', $this->sale()->assertCreated()->json('number'));
         $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $this->register), ['device' => 'x'])->assertUnprocessable();
     }
 

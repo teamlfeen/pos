@@ -154,7 +154,8 @@ class SalesPolicyController extends Controller
         $request->merge(['numbering' => $input]);
         $rules = [];
         foreach ($types as $t) {
-            $rules["numbering.$t.prefix"] = ['required', 'regex:/^[A-Z0-9]{1,6}$/', Rule::notIn(DocumentNumber::reserved($est, $t))];
+            $rules["numbering.$t.prefix"] = in_array($t, DocumentNumber::REGISTER_SERIES, true) ? ['prohibited']
+                : ['required', 'regex:/^[A-Z0-9]{1,6}$/', Rule::notIn(DocumentNumber::reserved($est, $t))];
             $rules["numbering.$t.digits"] = ['required', 'integer', Rule::in(DocumentNumber::DIGITS)];
             $rules["numbering.$t.start"] = ['nullable', 'integer', 'min:1', 'max:999999999'];
         }
@@ -166,13 +167,13 @@ class SalesPolicyController extends Controller
             'numbering.*.prefix.not_in' => __('هذه البادئة لمستند آخر الآن أو سابقًا، فاختر غيرها حتى لا يتكرر رقم.'),
         ], $names)['numbering'];
 
-        $prefixes = array_column($data, 'prefix');
+        $prefixes = array_filter(array_column($data, 'prefix'));
         if (count($prefixes) !== count(array_unique($prefixes))) {
             return back()->withErrors(['numbering' => __('لكل مستند بادئة مختلفة.')])->withInput();
         }
 
         DocumentNumber::configure($est, collect($data)->map(fn ($c) => [
-            'prefix' => $c['prefix'], 'digits' => (int) $c['digits'], 'start' => isset($c['start']) ? (int) $c['start'] : null,
+            'prefix' => $c['prefix'] ?? '', 'digits' => (int) $c['digits'], 'start' => isset($c['start']) ? (int) $c['start'] : null,
         ])->all());
 
         return redirect(route('sales-policies.index').'#numbering')->with('status', __('تم حفظ ترقيم المستندات.'));

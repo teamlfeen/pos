@@ -8,7 +8,8 @@ use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
 
 /**
- * أرقام الفواتير المحجوزة لجهاز نقطة البيع (BUG-5335). الجهاز يحتفظ بعدد منها وهو متصل، فإذا انقطع الاتصال
+ * رقم فاتورة البيع أرقامًا فقط بلا حروف، متصلًا ودون اتصال (BUG-5335، طلب حسن 01/01): سلسلة واحدة لكل صندوق
+ * <رقم الصندوق>-000042. البيع المتصل يأخذ التالي منها (next)، وأرقام الفواتير المحجوزة لجهاز نقطة البيع (pool). الجهاز يحتفظ بعدد منها وهو متصل، فإذا انقطع الاتصال
  * أصدر الفاتورة الضريبية المبسطة برقمها النهائي ورمز QR وطبعها فورًا، وعند المزامنة تُسجَّل بالرقم نفسه
  * ثم تُوقَّع وتُرفع إلى الهيئة. لكل صندوق سلسلة مستقلة أرقامًا فقط بلا حروف: رقم الصندوق ثم التسلسل (1-000042)،
  * ورقم الصندوق رمز مسجّل فريد في المنشأة لا يُعاد لصندوق آخر ولو حُذف، فلا يتكرر رقم بين الصناديق ولا الفروع (طلب حسن 01/01).
@@ -29,7 +30,7 @@ class OfflineNumbers
             if ($need <= 0) {
                 return $have;
             }
-            $seq = (int) DB::table('offline_invoice_numbers')->where('cash_register_id', $register->id)->max('seq');
+            $seq = self::lastSeq($register);
             $no = self::registerNo($register);
             $digits = self::digits($register);
             $rows = [];
@@ -43,7 +44,27 @@ class OfflineNumbers
         });
     }
 
-    /** عدد خانات التسلسل، من ترقيم فواتير المبيعات الذي ضبطه التاجر (البادئة ورمز الفرع حروف فلا تدخل في الرقم) */
+    /** الرقم التالي لبيع متصل على الصندوق (داخل معاملة البيع): يُسجَّل في السلسلة نفسها فلا يأخذه جهاز، ويُربط بالفاتورة في used() */
+    public static function next(CashRegister $register): string
+    {
+        CashRegister::whereKey($register->id)->lockForUpdate()->first();
+        $seq = self::lastSeq($register) + 1;
+        $number = self::registerNo($register).'-'.str_pad((string) $seq, self::digits($register), '0', STR_PAD_LEFT);
+        DB::table('offline_invoice_numbers')->insert(['establishment_id' => $register->branch->establishment_id, 'cash_register_id' => $register->id,
+            'device' => 'server', 'seq' => $seq, 'number' => $number, 'created_at' => now(), 'updated_at' => now()]);
+
+        return $number;
+    }
+
+    /** آخر تسلسل في سلسلة الصندوق، ولا ينزل عن «ابدأ من» في ترقيم فاتورة المبيعات */
+    private static function lastSeq(CashRegister $register): int
+    {
+        $start = (int) (DocumentNumber::settings((int) $register->branch->establishment_id)['invoice']['start'] ?? 1);
+
+        return max((int) DB::table('offline_invoice_numbers')->where('cash_register_id', $register->id)->max('seq'), $start - 1);
+    }
+
+    /** عدد خانات التسلسل، من ترقيم فواتير المبيعات الذي ضبطه التاجر (لا بادئة ولا رمز فرع: الرقم أرقام فقط) */
     public static function digits(CashRegister $register): int
     {
         return (int) (DocumentNumber::settings((int) $register->branch->establishment_id)['invoice']['digits'] ?? 6);

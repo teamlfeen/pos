@@ -69,6 +69,9 @@ class DocumentNumber
 
     public const DIGITS = [4, 5, 6, 7, 8, 9, 10];
 
+    /** أنواع ترقيمها أرقام فقط في سلسلة لكل صندوق بلا بادئة (BUG-5335، ‏OfflineNumbers): الخانات و«ابدأ من» فقط */
+    public const REGISTER_SERIES = ['invoice'];
+
     public static function next(int $establishmentId, ?int $branchId, string $type, ?string $branchCode = null): string
     {
         return DB::transaction(function () use ($establishmentId, $branchId, $type, $branchCode) {
@@ -119,11 +122,20 @@ class DocumentNumber
             ->orderBy('branch_id')->get()->groupBy('type');
         $code = $est->branches()->orderBy('id')->value('code');
 
-        return collect(self::CONFIGURABLE)->mapWithKeys(function ($label, $type) use ($conf, $rows, $code) {
+        return collect(self::CONFIGURABLE)->mapWithKeys(function ($label, $type) use ($conf, $rows, $code, $est) {
             $prefix = $conf[$type]['prefix'] ?? self::PREFIXES[$type];
             $row = $rows->get($type)?->first();
             $digits = (int) ($row->digits ?? $conf[$type]['digits'] ?? 6);
             $next = (int) ($row->next_number ?? max(1, (int) ($conf[$type]['start'] ?? 1)));
+
+            if (in_array($type, self::REGISTER_SERIES, true)) {
+                $seq = (int) DB::table('offline_invoice_numbers')->whereIn('cash_register_id', DB::table('cash_registers')->join('branches', 'branches.id', '=', 'cash_registers.branch_id')
+                    ->where('branches.establishment_id', $est->id)->where('cash_registers.invoice_no', 1)->select('cash_registers.id'))->max('seq');
+                $next = max($seq + 1, (int) ($conf[$type]['start'] ?? 1));
+                $digits = (int) ($conf[$type]['digits'] ?? 6);
+
+                return [$type => ['prefix' => '', 'digits' => $digits, 'next' => $next, 'example' => '1-'.str_pad((string) $next, $digits, '0', STR_PAD_LEFT)]];
+            }
 
             return [$type => ['prefix' => $prefix, 'digits' => $digits, 'next' => $next,
                 'example' => self::format($row->prefix ?? ($code ? $prefix.'-'.$code : $prefix), $next, $digits)]];
@@ -153,6 +165,12 @@ class DocumentNumber
             $old = self::settings($est);
             $used = $settings['numbering_used'] ?? [];
             foreach ($config as $type => $c) {
+                if (in_array($type, self::REGISTER_SERIES, true)) {
+                    $c['start'] = max((int) ($c['start'] ?? 0), (int) ($old[$type]['start'] ?? 0)) ?: null; // لا ينزل فيتكرر رقم صدر
+                    $config[$type] = ['digits' => $c['digits'], 'start' => $c['start']];
+
+                    continue;
+                }
                 $was = $old[$type]['prefix'] ?? self::PREFIXES[$type];
                 $used[$was] = $type;
                 $used[$c['prefix']] = $type;

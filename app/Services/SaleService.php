@@ -20,7 +20,6 @@ use App\Models\TerminalTransaction;
 use App\Models\User;
 use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
-use App\Support\DocumentNumber;
 use App\Support\SalesPolicy;
 use App\Support\ZatcaQr;
 use App\Zatca\Invoicer;
@@ -219,8 +218,8 @@ class SaleService
                 'price_list_id' => collect($lines)->pluck('price_list_id')->filter()->first(),
                 'buyer_name' => $data['buyer_name'] ?? $party?->name,
                 'buyer_vat_number' => $data['buyer_vat_number'] ?? $party?->vat_number,
-                // الرقم المطبوع على فاتورة بيعت دون اتصال (BUG-5335)، وإلا التالي في سلسلة الفرع
-                'number' => $extra['number'] ?? DocumentNumber::next($est->id, $register->branch_id, 'invoice', $register->branch->code),
+                // أرقام فقط في سلسلة الصندوق (BUG-5335): الرقم المطبوع على فاتورة بيعت دون اتصال، وإلا التالي
+                'number' => $extra['number'] ?? OfflineNumbers::next($register),
                 'type' => $type,
                 'kind' => 'sale',
                 'status' => 'issued',
@@ -236,6 +235,7 @@ class SaleService
                 'influencer_id' => Influencers::attribute($est, $code),
                 ...array_diff_key($extra, ['custody_account_id' => 1]),
             ]);
+            OfflineNumbers::used($register, $invoice);
             if ($approval) {
                 app(PosApprovalService::class)->consume($approval, $invoice->id);
             }

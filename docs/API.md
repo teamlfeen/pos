@@ -162,7 +162,7 @@
   "items": [{"product_id": 12, "name": "كيبل USB-C", "unit_id": 5, "unit": "علبة", "quantity": 1, "price": 270, "discount": 0, "line_total": 270}],
   "estimated_total": 328,
   "created_at": "2026-11-27T04:40:00+00:00", "processed_at": "...",
-  "invoice": {"id": 91, "number": "INV-MAIN-000091", "total": 328, "vat": 42.78, "public_url": ".../i/<token>", "pdf_url": ".../i/<token>/pdf"}
+  "invoice": {"id": 91, "number": "1-000091", "total": 328, "vat": 42.78, "public_url": ".../i/<token>", "pdf_url": ".../i/<token>/pdf"}
 }
 ```
 - `estimated_total` تقدير بأسعار الفرع الحالية؛ الإجمالي النهائي في `invoice.total` بعد الإصدار.

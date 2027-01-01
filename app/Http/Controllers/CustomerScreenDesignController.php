@@ -113,7 +113,7 @@ class CustomerScreenDesignController extends Controller
             ], 'net' => 45.91, 'vat' => 6.89, 'total' => 52.8, 'save' => 1.2, 'paid' => 0, 'rest' => 52.8, 'paying' => false, 'methods' => [], 'points' => null];
         }
         if ($state === 'done') {
-            return ['type' => 'done', 'number' => 'INV-1024', 'total' => 52.8, 'change' => 7.2, 'methods' => [$ar ? 'نقدًا' : 'Cash'],
+            return ['type' => 'done', 'number' => '1-001024', 'total' => 52.8, 'change' => 7.2, 'methods' => [$ar ? 'نقدًا' : 'Cash'],
                 'qr' => Barcode::qrDataUri('https://example.com/i/preview', 220), 'points_earned' => 0, 'points_balance' => 0];
         }
 
