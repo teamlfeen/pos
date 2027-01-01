@@ -2877,8 +2877,8 @@
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, due_date: p.method === 'credit' ? (p.due_date || dueDefault()) : null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
-            // البيع المتصل يأخذ أول رقم محجوز للجهاز فيتسلسل الجهاز متصلًا ودون اتصال (BUG-5335). يُعلَّم مستخدمًا قبل الإرسال:
-            // إن انقطع الرد ورجعنا إلى البيع دون اتصال فلا يُطبع الرقم نفسه مرتين، ويُعاد للجهاز إن رفض الخادم البيع
+            // البيع المتصل يأخذ أول رقم محجوز للجهاز فيتسلسل الجهاز متصلًا ودون اتصال (BUG-5335). يُعلَّم مستخدمًا أثناء الإرسال،
+            // ويعود للجهاز إن رفض الخادم البيع أو انقطع الاتصال
             const devNum = !requestId && !isLink ? numPool()[0] || null : null;
             if (devNum) { body.offline_number = devNum; markUsed(devNum); }
             try {
@@ -2906,6 +2906,8 @@
                 let msg = e.message;
                 if (e instanceof NetError) {
                     setNet(false);
+                    // الرقم يعود للجهاز فيطبع به البيع دون اتصال: client_uuid واحد، فإن كان الخادم سجّله أرجع الفاتورة نفسها برقمها
+                    if (devNum) unmarkUsed(devNum);
                     msg = offlineBlock();
                     if (!msg) { saveOffline(body); return; }
                 }
