@@ -3489,7 +3489,7 @@
         }).catch(() => {});
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('/pos-sw.js', {scope: '/pos'}).catch(() => {}); // تفتح الشاشة من الكاش لو انقطع الاتصال (https أو localhost فقط)
         $('oPrint').addEventListener('click', () => printReceipt(lastOff));
-        refillNumbers(); // أرقام الفواتير دون اتصال جاهزة على الجهاز قبل أي انقطاع
+        refillNumbers(true); // أرقام الفواتير دون اتصال جاهزة على الجهاز قبل أي انقطاع، وبآخر شكل من الخادم
         const syncDlg = () => { renderSync(); $('syncDlg').showModal(); if (online) syncNow(); else ping(); };
 
         // ===== حقول طريقة الدفع ومرفقاتها (كما حددها المالك في «طرق الدفع») =====

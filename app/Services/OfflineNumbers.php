@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * أرقام الفواتير المحجوزة لجهاز نقطة البيع (BUG-5335). الجهاز يحتفظ بعدد منها وهو متصل، فإذا انقطع الاتصال
  * أصدر الفاتورة الضريبية المبسطة برقمها النهائي ورمز QR وطبعها فورًا، وعند المزامنة تُسجَّل بالرقم نفسه
- * ثم تُوقَّع وتُرفع إلى الهيئة. لكل صندوق سلسلة مستقلة (البادئة + الفرع + R<الصندوق>).
+ * ثم تُوقَّع وتُرفع إلى الهيئة. لكل صندوق سلسلة مستقلة أرقامًا فقط: البادئة + الفرع + رقم الصندوق في فرعه (1، 2…)،
+ * ورقم الصندوق رمز مسجّل لا يُعاد لصندوق آخر ولو حُذف، فلا يتكرر رقم بين الصناديق (طلب حسن 01/01).
  */
 class OfflineNumbers
 {
@@ -41,13 +42,26 @@ class OfflineNumbers
         });
     }
 
-    /** بادئة سلسلة الصندوق وعدد خاناتها، من ترقيم فواتير المبيعات الذي ضبطه التاجر */
+    /** بادئة سلسلة الصندوق وعدد خاناتها، من ترقيم فواتير المبيعات الذي ضبطه التاجر (داخل معاملة pool بعد قفل الصندوق) */
     public static function series(CashRegister $register): array
     {
         $conf = DocumentNumber::settings((int) $register->branch->establishment_id)['invoice'] ?? [];
         $code = $register->branch?->code;
 
-        return [($conf['prefix'] ?? DocumentNumber::PREFIXES['invoice']).($code ? '-'.$code : '').'-R'.$register->id, (int) ($conf['digits'] ?? 6)];
+        return [($conf['prefix'] ?? DocumentNumber::PREFIXES['invoice']).($code ? '-'.$code : '').'-'.self::registerNo($register), (int) ($conf['digits'] ?? 6)];
+    }
+
+    /** رقم الصندوق في فرعه: يُسجَّل عند أول حجز بالتالي بعد أكبر رقم في الفرع، والصناديق المحذوفة تحتفظ بأرقامها */
+    public static function registerNo(CashRegister $register): int
+    {
+        $no = (int) DB::table('cash_registers')->where('id', $register->id)->value('invoice_no');
+        if (! $no) {
+            DB::table('branches')->where('id', $register->branch_id)->lockForUpdate()->first(); // صندوقان جديدان معًا في الفرع
+            $no = (int) DB::table('cash_registers')->where('branch_id', $register->branch_id)->max('invoice_no') + 1;
+            DB::table('cash_registers')->where('id', $register->id)->update(['invoice_no' => $no]);
+        }
+
+        return $no;
     }
 
     /**

@@ -158,14 +158,21 @@ class PosOfflineTest extends TestCase
         $nums = $this->numbers();
         $code = $this->register->branch->code;
         $this->assertCount(20, $nums);
-        $this->assertSame('INV-'.$code.'-R'.$this->register->id.'-000001', $nums[0]);
+        $this->assertSame('INV-'.$code.'-1-000001', $nums[0]); // رقم الصندوق في فرعه أرقامًا، لا معرّفه في القاعدة
         $this->assertSame($nums, $this->numbers()); // لا تُحجز أرقام جديدة قبل استخدام المحجوز
         $other = $this->numbers('dev-bbbb-2222'); // جهاز ثانٍ على الصندوق نفسه: أرقام أخرى
         $this->assertSame([], array_intersect($nums, $other));
-        $this->assertSame('INV-'.$code.'-R'.$this->register->id.'-000021', $other[0]);
+        $this->assertSame('INV-'.$code.'-1-000021', $other[0]);
+        // الصندوق الثاني في الفرع رقمه 2، ولا يعود رقم صندوق محذوف لصندوق جديد
+        $second = CashRegister::where('branch_id', $this->register->branch_id)->whereKeyNot($this->register->id)->first()
+            ?? CashRegister::create(['branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id, 'cash_account_id' => $this->register->cash_account_id, 'code' => 'T2', 'name' => 'صندوق 2']);
+        $this->assertSame('INV-'.$code.'-2-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $second), ['device' => 'dev-cccc-3333'])->json('numbers.0'));
+        $second->delete();
+        $third = CashRegister::create(['branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id, 'cash_account_id' => $this->register->cash_account_id, 'code' => 'T3', 'name' => 'صندوق 3']);
+        $this->assertSame('INV-'.$code.'-3-000001', $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $third), ['device' => 'dev-dddd-4444'])->json('numbers.0'));
         // سلسلة الفرع لا تتأثر
         $online = $this->sale()->assertCreated()->json('number');
-        $this->assertStringNotContainsString('-R'.$this->register->id.'-', $online);
+        $this->assertStringNotContainsString('-1-', $online);
         $this->actingAs($this->owner)->postJson(route('pos.offline-numbers', $this->register), ['device' => 'x'])->assertUnprocessable();
     }
 
@@ -184,7 +191,7 @@ class PosOfflineTest extends TestCase
 
         // رقم مستخدم أو لصندوق آخر أو بيع متصل: الفاتورة لا تُرفض، وتأخذ رقمها من سلسلة الفرع
         $again = $this->sale(['client_uuid' => (string) Str::uuid(), 'offline_at' => $at->toIso8601String(), 'offline_number' => $nums[0], 'expected_total' => 100])->assertCreated();
-        $this->assertStringNotContainsString('-R'.$this->register->id.'-', $again->json('number'));
+        $this->assertStringNotContainsString('-1-', $again->json('number'));
         $online = $this->sale(['offline_number' => $next[0]])->assertCreated();
         $this->assertNotSame($next[0], $online->json('number'));
         $this->assertNull(DB::table('offline_invoice_numbers')->where('number', $next[0])->value('invoice_id'));
